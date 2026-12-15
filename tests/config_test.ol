@@ -21,7 +21,7 @@ test "a setting left out keeps its default; one given wins" {
 }
 
 test "a wrong value is named, not guessed at" {
-    assert_eq(config_from_text("theme = \"neon\""), Err("theme is neon: use one of auto, terminal"))
+    assert_eq(config_from_text("theme = \"neon\""), Err("theme is neon: use one of auto, ink, paper, terminal"))
     assert_eq(config_from_text("[hn]\nstories = 0"), Err("hn.stories must be from 5 to 100"))
     assert(is_err(config_from_text("this is = = not toml")))
 }

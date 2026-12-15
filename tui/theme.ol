@@ -1,5 +1,6 @@
 //! theme: how ohmen looks. Ink is the dark face and Paper the light one;
-//! Heddle picks between them by the terminal's background. One accent
+//! `auto` lets Heddle pick between them by the terminal's background,
+//! and `ink` or `paper` pins one, its own page colour painted under it. One accent
 //! marks what has the focus and what is unread; green and red appear
 //! only on signed numbers (a price's move), amber only on what is late.
 //! The `terminal` theme pins every token to one of the terminal's own
@@ -7,8 +8,11 @@
 
 use heddle { theme }
 
-/// Ink (on dark) and Paper (on light).
-share let INK_AND_PAPER = theme({
+// The page Ink and Paper are drawn on when one of them is pinned.
+let PAGE = { light: "#fbfaf7", dark: "#15191e" }
+
+// Ink's and Paper's tokens: each a light and a dark colour.
+let INK_AND_PAPER_TOKENS = {
     fg: { light: "#24292f", dark: "#d5d9de" },
     quiet: { light: "#3f4750", dark: "#b4bbc3" },
     muted: { light: "#626a73", dark: "#8b939c" },
@@ -21,7 +25,13 @@ share let INK_AND_PAPER = theme({
     focus: { light: "#1d5fa6", dark: "#7eb0e6", dark16: 12, light16: 4 },
     heading: { light: "#24292f", dark: "#eef1f4" },
     code: { light: "#4b5560", dark: "#b8c0c8" },
-})
+}
+
+/// Ink (on dark) and Paper (on light), on the terminal's own background.
+share let INK_AND_PAPER = theme(INK_AND_PAPER_TOKENS)
+
+/// Ink or Paper pinned, on its own page colour.
+share let PINNED_INK_AND_PAPER = theme({ ...INK_AND_PAPER_TOKENS, bg: PAGE })
 
 /// The terminal's own sixteen colours: each token pinned to an ANSI
 /// entry, so the terminal's colour scheme decides how ohmen looks.
@@ -41,4 +51,17 @@ share let TERMINAL_COLOURS = theme({
 })
 
 /// The theme a setting names.
-share fn theme_named(name: String) -> Map = if name == "terminal" => TERMINAL_COLOURS else => INK_AND_PAPER
+share fn theme_named(name: String) -> Map = match name {
+    "terminal" => TERMINAL_COLOURS,
+    "ink" => PINNED_INK_AND_PAPER,
+    "paper" => PINNED_INK_AND_PAPER,
+    _ => INK_AND_PAPER,
+}
+
+/// The side of the theme a setting pins: `"dark"` for Ink, `"light"`
+/// for Paper, `()` to follow the terminal.
+share fn pinned_background(name: String) -> String | () = match name {
+    "ink" => "dark",
+    "paper" => "light",
+    _ => (),
+}

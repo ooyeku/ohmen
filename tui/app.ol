@@ -22,7 +22,7 @@ use tui.model { Boot, Model, Message, PANELS, new_model, with_rows, selected_row
 use tui.view { draw_ohmen, reader_body_rows, LEAST_SIZE }
 use tui.plan { layout_panels, with_tops }
 use tui.keys { OHMEN_KEYS }
-use tui.theme { theme_named }
+use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_detail_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
@@ -48,6 +48,7 @@ share fn ohmen_program(boot: Boot) -> Map = {
     subscriptions: (model) => subscriptions(boot, model),
     keys: OHMEN_KEYS,
     theme: theme_named(boot.config.theme),
+    background: pinned_background(boot.config.theme),
     min_size: LEAST_SIZE,
     runtime_messages: true,
     handles: HANDLED_TAGS,

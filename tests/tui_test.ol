@@ -2,9 +2,10 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
+use heddle.lib.theme { style_bg }
 use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
 use core.config { default_config }
 use core.item { new_item }
@@ -225,6 +226,13 @@ test "f stars a symbol to the top, J and K order the stars, d removes and u brin
     let back = removed |> press("u")
     assert(contains(back.model().watchlist, second_star))
     assert(contains(back.model().favourites, second_star))
+}
+
+test "paper is drawn on its own page on a dark terminal; auto leaves the terminal's" {
+    let paper = drive(ohmen_program({ ...TEST_BOOT, config: { ...TEST_BOOT.config, theme: "paper" } }), #{ "size": (120, 40), "effects": STUBS, "caps": #{ "bg": "dark", "depth": 24 } })
+    assert(style_bg(cells(paper).st[39][60]) != 0)
+    let auto = drive(PROGRAM, #{ "size": (120, 40), "effects": STUBS, "caps": #{ "bg": "dark", "depth": 24 } })
+    assert_eq(style_bg(cells(auto).st[39][60]), 0)
 }
 
 test "less motion skips the opening mark; the mouse's side buttons walk the history" {

@@ -162,7 +162,7 @@ A to-do takes its date from the end of what you typed:
 `~/.config/ohmen/config.toml` is written with commented defaults the first time ohmen runs. Changes apply while it runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
 
 ```toml
-theme = "auto"          # or "terminal": the terminal's own 16 colours
+theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours
 layout = "overview"
 open_command = ""       # empty: open on macOS, xdg-open elsewhere
 
