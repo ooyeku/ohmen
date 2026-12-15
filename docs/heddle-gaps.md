@@ -56,4 +56,12 @@ Written against olang 1.1.3 and Heddle 0.2.0 (the shelf copy). Nothing here was 
 
 **`spawn(() => f(x))` runs nothing.** Written as a call with a lambda it neither raises nor runs `f`; `spawn f(x)` does. `olang check` passes both.
 
+**Record shapes, list elements and tuple elements are not checked when the program runs.** A parameter or return typed with a shape accepts any record, with fields missing or of the wrong type; `-> [Int]` accepts `[1.5]`; `[(String, Any)]` accepts `[(1, ())]`. Only scalars at the top (`Int` against `Float` is refused) and a Result's payload are enforced. `olang check` did not report the two wrong shapes typing found in ohmen either (`Place.words` typed `String` but always a list, `Model.command` typed `String` but a Heddle input state). So a shape in ohmen documents the record and lets the checker read its fields, and the tests are what proves it right.
+
+**A function type's arity is not checked.** A two-parameter lambda passes where `(Int) -> Int` is declared.
+
+**No type for a database handle.** `typeof(db.open(...))` answers `"Connection"`, but `connection: Connection` fails when the function is first called ("unknown type 'Connection'"), and `olang check` passes it. The store's functions take `connection: Any`.
+
+**An unknown type name is found only when it is checked.** `olang check` passes a type name that is neither declared nor imported; the program fails when that annotation is first checked.
+
 **Top-level values aren't hoisted.** A `let` that refers to functions defined below it fails, although functions are hoisted. Workaround: `YAHOO_PROVIDER` sits at the bottom of `core/providers/quotes.ol`.
