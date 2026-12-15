@@ -85,6 +85,7 @@ Everywhere:
 | `ctrl+p` | the palette |
 | `Esc` `h` `Backspace` `alt+Left` | go back |
 | `l` `alt+Right` | go forward |
+| the mouse's back and forward buttons | go back, forward |
 | `g r` | recent places, to jump back to one |
 | `q` | quit |
 
@@ -116,7 +117,7 @@ In the reader:
 | `o` `y` `s` `t` | as in a panel |
 | `[` `]` | back, forward |
 
-A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it.
+A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it. The reader's frame shows how far down you are.
 
 ## Commands
 
@@ -203,6 +204,8 @@ keywords = []
 animation = true        # the mark drawn as ohmen opens
 prefetch = true         # fetch the article or comments of what you rest on
 ```
+
+`HEDDLE_REDUCED_MOTION=1` in the environment skips the mark too, as does any program built on Heddle.
 
 With `prefetch` on, a story or entry that stays selected for a moment has its article or comments fetched in the background, and so do the first few unread ones after a refresh, so the reader opens at once. What has been read is kept in the cache for 14 days.
 
