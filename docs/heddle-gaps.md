@@ -34,6 +34,12 @@ Written against olang 1.1.3 and Heddle 0.2.0 (the shelf copy). Nothing here was 
 
 **No reduced-motion signal.** Nothing in Heddle says whether the person asked for less motion, so the opening animation has its own switches (`OHMEN_NO_ANIMATION=1`, `[ui] animation = false`).
 
+**The renderer starts afresh only when the width changes.** `diff` in `lib/render_cells.ol` clears and repaints when `old.w != new.w`, but not when only the height changes. A terminal that loses rows moves its contents up to keep the cursor on screen, so the next frame is drawn as differences against rows that have moved. Old rows stay on screen, one or more rows too high. That is the stale, shifted screen seen in Olang Studio's terminal after its pane changed height. The fix in Heddle is one line: treat any change of size as a new screen. Workaround: `tui/terminal.ol` wraps the terminal backend and follows each resize that changes the height, and the window taking the focus back, with the `cont` signal, after which the runtime drops its grid and repaints every cell. `tests/tui_test.ol` checks the emulated screen against the frame through such resizes.
+
+**A program can't ask for a full repaint.** There is no effect for it. The only ways to drop the runtime's grid are the `cont` signal and handing the terminal to `$EDITOR`.
+
+**The layout is not cached.** `memo` saves building a subtree's view, but layout and drawing run over the whole tree every frame. At 180×45 that is about 6 ms of the 8 ms a key costs, and measuring text is most of it (`text_width` walks every non-ASCII span a glyph at a time, three times a node). Caching a memo's laid-out ops by its inputs and rectangle would make a key in one list cost what that list costs.
+
 **Internals.** `heddle.vt` (the headless terminal) isn't public, so a captured byte stream can't be turned back into a screen outside Heddle's own tests. `lib.engine` is public, but only as `heddle.lib.engine`, while the error message suggests `heddle.engine`.
 
 ## olang
@@ -47,5 +53,7 @@ Written against olang 1.1.3 and Heddle 0.2.0 (the shelf copy). Nothing here was 
 **`db.execute` refuses a PRAGMA that answers rows.** `PRAGMA journal_mode = WAL` errors through `execute`. Workaround: `db.query`.
 
 **`xs[i] ?? fallback` still raises when `i` is out of bounds.** `??` covers `()` only. Workaround: check `len` first, or use `first`/`last`/`skip`.
+
+**`spawn(() => f(x))` runs nothing.** Written as a call with a lambda it neither raises nor runs `f`; `spawn f(x)` does. `olang check` passes both.
 
 **Top-level values aren't hoisted.** A `let` that refers to functions defined below it fails, although functions are hoisted. Workaround: `YAHOO_PROVIDER` sits at the bottom of `core/providers/quotes.ol`.
