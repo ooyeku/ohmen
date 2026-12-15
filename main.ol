@@ -16,9 +16,9 @@ use tui.model { Boot }
 let arguments = program_args(skip(os.args(), 1))
 
 // The opening mark plays only in a terminal, and not when it is turned
-// off: OHMEN_NO_ANIMATION=1, or animation = false under [ui].
-fn wants_animation(boot: Boot) -> Bool =
-    os.is_tty() && (os.env("OHMEN_NO_ANIMATION") ?? "") != "1" && boot.config.ui.animation
+// off with animation = false under [ui]. Heddle stops it when the person
+// asked for less motion (HEDDLE_REDUCED_MOTION=1).
+fn wants_animation(boot: Boot) -> Bool = os.is_tty() && boot.config.ui.animation
 
 match read_boot() {
     Err(why) => {

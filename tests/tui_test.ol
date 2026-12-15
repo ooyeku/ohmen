@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
+use heddle.test { drive, send, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
 use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
@@ -225,6 +225,14 @@ test "f stars a symbol to the top, J and K order the stars, d removes and u brin
     let back = removed |> press("u")
     assert(contains(back.model().watchlist, second_star))
     assert(contains(back.model().favourites, second_star))
+}
+
+test "less motion skips the opening mark; the mouse's side buttons walk the history" {
+    let opening = drive(ohmen_program({ ...TEST_BOOT, animate: true }), #{ "size": (120, 40), "effects": STUBS }) |> settle()
+    assert_eq((opening |> send({ tag: "heddle.motion", arg: "reduced" })).model().splash, ())
+    let reading = started() |> press("enter")
+    assert_eq((reading |> press("back")).model().mode, "dashboard")
+    assert_eq((reading |> press("back") |> press("forward")).model().mode, "reader")
 }
 
 test "the opening mark plays, ends by itself, and any key skips it" {

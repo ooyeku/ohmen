@@ -37,7 +37,7 @@ As ohmen starts it draws the logo a few columns at a time over eight frames of 4
 It doesn't play:
 
 - when ohmen isn't in a terminal
-- with `OHMEN_NO_ANIMATION=1` in the environment
+- with `HEDDLE_REDUCED_MOTION=1` in the environment (less motion, for any Heddle program)
 - with `animation = false` under `[ui]` in config.toml
 
 Terminals don't report a reduced-motion setting, so those two switches are how to turn it off.

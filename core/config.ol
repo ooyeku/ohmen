@@ -109,7 +109,7 @@ zone = \"local\"
 keywords = []
 
 [ui]
-# The mark drawn as ohmen opens. Off as well when OHMEN_NO_ANIMATION=1
+# The mark drawn as ohmen opens. Off as well when HEDDLE_REDUCED_MOTION=1
 # is set, or when ohmen is not in a terminal.
 animation = true
 # Fetch articles and comments ahead, so the reader opens at once.

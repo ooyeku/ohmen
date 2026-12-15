@@ -92,8 +92,8 @@ share let OHMEN_KEYS = [
     key(["z"], "Zoom the panel, or back", "zoom"),
     key(["L"], "Next layout", "layout.next"),
     key(["esc"], "Go back", "back", { when: (model) => model.mode != "dashboard" || len(model.filters[model.focus] ?? "") > 0 || len(model.history.back) > 0 }),
-    key(["backspace", "h", "alt+left"], "Go back", "back"),
-    key(["l", "alt+right"], "Go forward", "forward"),
+    key(["backspace", "h", "alt+left", "back"], "Go back", "back"),
+    key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
     key(["q"], "Quit", "quit"),
 ]

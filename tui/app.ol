@@ -62,7 +62,7 @@ let HANDLED_TAGS = [
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "stored", "opened", "copied",
-    "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "resumed",
+    "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
 
 // The fetches start at once; the mark plays over them when `boot`
@@ -105,6 +105,7 @@ fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
 
 fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
+    "heddle.motion" => (model, []),
     "forward" => step_history(boot, model, 1),
     "history.recent" => open_recent(model),
     _ => {
@@ -117,6 +118,7 @@ fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if mod
 // else); everything else is answered as usual underneath.
 fn splash_update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     if message.tag == "splash.frame" => return step_splash(model)
+    if message.tag == "heddle.motion" && message.arg == "reduced" => return end_splash(model)
     if message.source == "key" || message.source == "mouse" || message.tag == "splash.skip" => return end_splash(model)
     let (changed, effects) = route(boot, model, message)
     (changed, effects)
