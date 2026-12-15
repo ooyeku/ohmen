@@ -1,0 +1,12 @@
+version = 1
+olang = "1.1.3"
+
+[package.heddle]
+version = "0.2.0"
+checksum = "1b280753673c21d0ff8bbf81f45c1aec69ac886d85ad49b4d4e25c737482eab8"
+dependencies = []
+
+[package.heddle.source]
+kind = "shelf"
+shelf = "heddle"
+rev = "52a8578e4fcb9eaa8c0eaa96b2fabaa0a63517dc"
