@@ -81,6 +81,11 @@ share fn new_model(boot) = {
         headline_words: #{},
         feed_links: #{},
         headline_key: "",
+        detail_symbol: (),
+        chart_symbol: meta.chart_symbol,
+        favourites: meta.favourites ?? config.markets.favourites ?? [],
+        recent: [],
+        recent_at: 0,
         unread: #{},
     }
     with_rows(model)

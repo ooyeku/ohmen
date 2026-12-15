@@ -1,5 +1,6 @@
 //! Markets and weather: Yahoo's chart read into a Quote, the market's
 //! state, staleness, braille charts, alerts; Open-Meteo read into words.
+use core.chart { nice_ticks, tick_words, time_label }
 use core.providers.quotes { parse_yahoo_chart, market_state_at, is_stale, price_words, signed_words, signed_percent_words, braille_chart, parse_alert, alert_words, is_alert_met, yahoo_quote_url, YAHOO_PROVIDER }
 use core.weather { parse_forecast, weather_words, sky_words, forecast_url }
 
@@ -53,6 +54,9 @@ test "a braille chart: one row a cell per two points, rising left to right" {
     assert_eq(str.length(rising[0]), 2)
     assert_eq(braille_chart([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0], 4, 2) |> len, 2)
     assert_eq(braille_chart([5.0], 3, 1), ["   "])
+    // a cell with no dot is a space, never the empty braille pattern
+    assert(!any(braille_chart([1.0, 1.0, 9.0, 9.0], 4, 3), (line) => str.contains(line, "\u{2800}")))
+    assert_eq(braille_chart([1.0, 1.0, 1.0, 1.0], 2, 2)[0], "  ")
 }
 
 test "alerts: read from words, said back, met by a quote" {
@@ -73,4 +77,26 @@ test "Open-Meteo's forecast in words" {
     assert(str.starts_with(weather_words(weather), "17° Overcast · "))
     assert_eq(len(weather.daily), 3)
     assert(str.contains(forecast_url(40.71, -74.01), "latitude=40.71"))
+}
+
+test "a chart's ticks are round and cover the prices" {
+    assert_eq(nice_ticks(101.3, 118.9, 4), [100.0, 110.0, 120.0])
+    assert_eq(nice_ticks(101.3, 118.9, 5), [100.0, 105.0, 110.0, 115.0, 120.0])
+    assert_eq(nice_ticks(0.42, 0.47, 3), [0.4, 0.425, 0.45, 0.475])
+    assert_eq(tick_words(1250.0, 250.0), "1,250")
+    assert_eq(tick_words(0.44, 0.02), "0.44")
+}
+
+test "the time axis speaks the range's language" {
+    let moment = 1797355673
+    assert_eq(time_label(moment, "1d", 0), "17:27")
+    assert_eq(time_label(moment, "5d", 0), "Tue 15")
+    assert_eq(time_label(moment, "1mo", 0), "Dec 15")
+    assert_eq(time_label(moment, "1y", 0), "Dec '26")
+}
+
+test "a chart's points carry their times" {
+    let quote = unwrap(parse_yahoo_chart(unwrap(fs.read_file("tests/fixtures/yahoo_chart_aapl.json")), 1797355673))
+    assert_eq(len(quote.times), len(quote.points))
+    assert(quote.times[0] > 0)
 }

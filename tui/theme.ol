@@ -16,7 +16,7 @@ share let INK_AND_PAPER = theme({
     warn: { light: "#8a5300", dark: "#e2b45c", dark16: 11, light16: 3 },
     danger: { light: "#b3302b", dark: "#ef8a82", dark16: 9, light16: 1 },
     border: { light: "#868e96", dark: "#5f6873", dark16: 8, light16: 8 },
-    selection: { light: "#dfe8f3", dark: "#28323e" },
+    selection: { light: "#d3e2f4", dark: "#2d3c4e" },
     focus: { light: "#1d5fa6", dark: "#7eb0e6", dark16: 12, light16: 4 },
     heading: { light: "#24292f", dark: "#eef1f4" },
     code: { light: "#4b5560", dark: "#b8c0c8" },

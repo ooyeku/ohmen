@@ -28,6 +28,7 @@ share type Quote = {
     fetched_at: Int,
     range: String,
     points: [Float],
+    times: [Int],
 }
 
 /// An alert on a symbol: `kind` `"move"` (the day's change passes
@@ -66,7 +67,10 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") = {
     if result == () => return Err("no data for this symbol")
     let meta = result.meta
     let closes = first(result.indicators.quote ?? [])
-    let points = filter((closes ?? {}).close ?? [], (price) => price != ()) |> map(to_float)
+    let stamps = result.timestamp ?? []
+    let closes_with_times = filter(enumerate((closes ?? {}).close ?? []), ((index, price)) => price != ())
+    let points = map(closes_with_times, ((index, price)) => to_float(price))
+    let times = map(closes_with_times, ((index, price)) => if index < len(stamps) => stamps[index] else => 0)
     let price = to_float(meta.regularMarketPrice ?? last(points) ?? 0)
     let previous_close = to_float(meta.chartPreviousClose ?? meta.previousClose ?? price)
     let reference_close = if range == "1d" => to_float(meta.previousClose ?? previous_close) else => previous_close
@@ -89,6 +93,7 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") = {
         fetched_at: now,
         range: range,
         points: points,
+        times: times,
     })
 }
 
@@ -125,16 +130,21 @@ share fn signed_percent_words(percent: Float) -> String = signed_words(percent) 
 /// tall (each cell is two points across and four dots up): a list of
 /// `rows` strings, top first. Fewer points than columns are spread out;
 /// more are sampled.
-share fn braille_chart(points, width: Int, rows: Int = 1) -> [String] = {
+///
+/// The scale runs from the lowest point to the highest unless `scale`
+/// gives `(low, high)` (a chart with an axis passes its ticks' ends). A
+/// cell with no dot is a space: the empty braille pattern shows as faint
+/// dots in many fonts.
+share fn braille_chart(points, width: Int, rows: Int = 1, scale = ()) -> [String] = {
     let columns = max(1, width) * 2
     let dots_tall = max(1, rows) * DOTS_A_CELL
     if len(points) < 2 => return map(0..rows, (unused) => str.repeat(" ", max(1, width)))
     let samples = map(0..columns, (column) => points[column * (len(points) - 1) / max(1, columns - 1)])
-    let low = min(samples)
-    let high = max(samples)
+    let low = if scale == () => min(samples) else => scale[0]
+    let high = if scale == () => max(samples) else => scale[1]
     let spread = if high - low == 0.0 => 1.0 else => high - low
     // Each column's dot height, 0 at the bottom.
-    let heights = map(samples, (price) => math.round((price - low) / spread * to_float(dots_tall - 1)) |> to_int)
+    let heights = map(samples, (price) => clamp(math.round((price - low) / spread * to_float(dots_tall - 1)) |> to_int, 0, dots_tall - 1))
     let mut cells = map(0..(rows * max(1, width)), (unused) => 0)
     for column in 0..columns {
         let height = heights[column]
@@ -153,7 +163,7 @@ share fn braille_chart(points, width: Int, rows: Int = 1) -> [String] = {
     }
     map(0..rows, (row) => {
         let start = row * max(1, width)
-        str.join(map(start..(start + max(1, width)), (cell) => str.from_char_code(BRAILLE_BASE + cells[cell])), "")
+        str.join(map(start..(start + max(1, width)), (cell) => if cells[cell] == 0 => " " else => str.from_char_code(BRAILLE_BASE + cells[cell])), "")
     })
 }
 

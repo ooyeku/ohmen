@@ -1,19 +1,22 @@
 //! view: what the window shows. The dashboard is planned in cells from
 //! the terminal's size (three columns from 160 wide, two from 100, one
-//! panel with a strip of tabs below that), so each panel knows its width
-//! and lays out its own rows: titles truncated with an ellipsis, the
-//! facts on the right, a column dropped before a title is squeezed. The
-//! reader is one centred column at a reading measure.
+//! panel with a strip of tabs below that); each panel is framed, its
+//! title in the top edge, and lays out its own rows. The top bar carries
+//! the mark, the time and where you are; the bottom line the status or
+//! an input. The reader is one centred column at a reading measure.
 
-use heddle { column, row, text, rich, list_view, input, box, text_width, truncate, pad_right, pad_left }
+use heddle { column, row, text, rich, list_view, input, box, text_width }
 use core.item { age_words, short_count, domain_of }
-use core.hn { HN_TABS, is_rising }
-use core.providers.quotes { price_words, signed_percent_words, braille_chart, is_stale, signed_words, QUOTE_RANGES, alert_words, is_alert_met }
+use core.hn { HN_TABS }
 use core.weather { weather_words }
-use core.times { clock_words, day_words, relative_day_words, date_to_day_number }
+use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
-use tui.model { PANELS, PANEL_TITLES, panel_key, unread_count, today_of, is_watched, feed_folders, selected_row }
+use tui.model { PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
+use tui.frame { framed, framed_body_width, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain, FRAME_ROWS }
+use tui.rows { row_content, empty_words }
+use tui.chart_panel { draw_chart_panel }
+use tui.brand { MARK_SIGN, MARK_NAME }
 
 /// The widest the dashboard is drawn at three columns, and at two.
 share let THREE_COLUMNS_FROM = 160
@@ -24,16 +27,11 @@ share let LEAST_SIZE = (40, 12)
 
 // Rows the top bar, the gap under it and the status bar take.
 let CHROME_ROWS = 3
-let COLUMN_GAP = 3
-let SIDE_MARGIN = 1
-// A list keeps two cells for the selection's marker and one for its
-// scroll bar.
-let LIST_CHROME_COLUMNS = 3
-let SOURCE_WIDTH = 16
-let SPARKLINE_WIDTH = 14
-let CHART_ROWS = 10
-// A stacked panel's header and two rows of its list.
-let LEAST_PANEL_ROWS = 3
+let COLUMN_GAP = 1
+// A stacked panel's frame and two rows of its list.
+let LEAST_PANEL_ROWS = FRAME_ROWS + 2
+let CRUMB_SEPARATOR = "  ›  "
+let MOST_CRUMB_WIDTH = 48
 
 // Each layout's panels: by column when there is room for columns.
 let LAYOUT_PANELS = #{
@@ -42,6 +40,9 @@ let LAYOUT_PANELS = #{
     "markets": [["markets"], ["chart"]],
     "focus": [["todos"], ["headlines"]],
 }
+
+/// The layouts' names as the top bar says them.
+share let LAYOUT_TITLES = #{ "overview": "Overview", "reading": "Reading", "markets": "Markets", "focus": "Focus" }
 
 /// The whole window.
 share fn draw_ohmen(model) = {
@@ -56,15 +57,39 @@ share fn draw_ohmen(model) = {
 share fn layout_panels(layout: String) -> [String] =
     flatten(LAYOUT_PANELS[layout] ?? LAYOUT_PANELS.overview) |> filter((panel) => contains(PANELS, panel))
 
+/// Where the window is, as the top bar's trail says it: the layout or
+/// the panel, then what is open in it.
+share fn place_words(model) -> [String] = match model.mode {
+    "reader" => {
+        let reader = model.reader
+        let item = model.items[reader.item_id] ?? reader.item
+        let panel = PANEL_TITLES[if item.kind == "hn" => "hn" else if item.kind == "headline" => "headlines" else => "feeds"]
+        let what = if reader.kind == "discussion" => "Comments" else => "Article"
+        [panel, item.title, what]
+    },
+    "zoom" => [PANEL_TITLES[model.focus] ?? "", "Zoomed"],
+    "detail" => ["Markets", model.detail_symbol ?? ""],
+    "recent" => ["Recent"],
+    _ => {
+        let layout = LAYOUT_TITLES[model.layout] ?? "Overview"
+        let search = if model.search != () && model.focus == "hn" => ["Search: " + model.search.query] else => []
+        let panel = PANEL_TITLES[model.focus] ?? ""
+        (if panel == layout => [layout] else => [layout, panel]) + search
+    },
+}
+
 fn draw_dashboard(model, width, height) = {
     let body_height = max(1, height - CHROME_ROWS)
-    let body_width = max(1, width - 2 * SIDE_MARGIN)
-    let body = if model.mode == "zoom" => draw_panel(model, model.focus, body_width, body_height)
-        else => draw_columns(model, body_width, body_height)
+    let body = match model.mode {
+        "zoom" => draw_panel(model, model.focus, width, body_height),
+        "detail" => draw_chart_panel(model, model.detail_symbol, chart_quote(model, model.detail_symbol), (width, body_height), true),
+        "recent" => draw_recent(model, width, body_height),
+        _ => draw_columns(model, width, body_height),
+    }
     column([
         top_bar(model, width),
         text("gap", ""),
-        box({ key: "body", dir: "row", pad: [0, SIDE_MARGIN], height: body_height }, [body]),
+        box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]),
         bottom_line(model, width),
     ])
 }
@@ -101,74 +126,80 @@ fn column_widths(count, width) = {
 }
 
 // Panels one above another in a column: markets as tall as its symbols,
-// the rest sharing what is left, a blank row between.
+// the rest sharing what is left.
 fn stack_panels(model, every_panel, width, height) = {
     let panels = panels_that_fit(every_panel, model.focus, height)
-    let gaps = len(panels) - 1
-    let fixed = map(panels, (panel) => if panel == "markets" && len(panels) > 1 => min(len(model.watchlist) + 2, height / 2) else => 0)
+    let others_least = (len(panels) - 1) * LEAST_PANEL_ROWS
+    let markets_rows = clamp(len(model.watchlist) + FRAME_ROWS, LEAST_PANEL_ROWS, max(LEAST_PANEL_ROWS, min(height / 2, height - others_least)))
+    let fixed = map(panels, (panel) => if panel == "markets" && len(panels) > 1 => markets_rows else => 0)
     let fixed_total = sum(fixed)
     let flexible = len(filter(fixed, (rows) => rows == 0))
-    let share_each = if flexible == 0 => 0 else => (height - gaps - fixed_total) / flexible
+    let share_each = if flexible == 0 => 0 else => (height - fixed_total) / flexible
     let mut heights = map(fixed, (rows) => if rows > 0 => rows else => share_each)
     // The last flexible panel takes the rows the division left over.
-    let leftover = height - gaps - sum(heights)
+    let leftover = height - sum(heights)
     let last_flexible = last(filter(0..len(panels), (index) => fixed[index] == 0))
     if last_flexible != () => { heights = col.set(heights, last_flexible, heights[last_flexible] + leftover) }
-    let drawn = map(enumerate(panels), ((index, panel)) => draw_panel(model, panel, width, max(2, heights[index])))
-    column(drawn, { gap: 1, width: width, height: height })
+    let drawn = map(enumerate(panels), ((index, panel)) => draw_panel(model, panel, width, max(LEAST_PANEL_ROWS, heights[index])))
+    column(drawn, { width: width, height: height })
 }
 
 // A column too short for all its panels keeps the focused one and as
-// many of the rest, in order, as have room for a header and two rows;
+// many of the rest, in order, as have room for a frame and two rows;
 // the others are still a digit away.
 fn panels_that_fit(panels, focus, height) = {
-    let room = max(1, (height + 1) / (LEAST_PANEL_ROWS + 1))
+    let room = max(1, height / LEAST_PANEL_ROWS)
     if len(panels) <= room => return panels
     let others = take(filter(panels, (panel) => panel != focus), if contains(panels, focus) => room - 1 else => room)
     filter(panels, (panel) => panel == focus || contains(others, panel))
 }
 
-// Under 100 columns: one panel at a time, a strip of the layout's panels
-// above it.
+// Under 100 columns: one panel at a time, a strip of the panels above it.
 fn narrow_view(model, width, height) = {
     let panels = layout_panels(model.layout)
     let strip = flatten(map(enumerate(PANELS), ((index, panel)) => {
-        let style = if panel == model.focus => { fg: "focus", bold: true } else => "muted"
-        [(`${index + 1} ${PANEL_TITLES[panel]}`, style), ("  ", ())]
+        let chosen = panel == model.focus
+        [(` ${index + 1} `, if chosen => { fg: "focus", bold: true } else => "muted"), (PANEL_TITLES[panel], if chosen => { fg: "focus", bold: true } else => "muted"), ("  ", ())]
     }))
     let shown = if contains(PANELS, model.focus) => model.focus else => first(panels) ?? "hn"
     column([
         rich(strip, { key: "strip", truncate: "end" }),
-        draw_panel(model, shown, width, max(2, height - 2)),
-    ], { gap: 1, width: width, height: height })
+        draw_panel(model, shown, width, max(LEAST_PANEL_ROWS, height - 1)),
+    ], { width: width, height: height })
 }
 
 fn draw_panel(model, panel, width, height) = {
-    if panel == "chart" => return draw_chart_panel(model, width, height)
+    if panel == "chart" => {
+        let row_entry = selected_row(model, "markets")
+        let symbol = if row_entry == () => model.chart_symbol else => row_entry.id
+        return draw_chart_panel(model, symbol, chart_quote(model, symbol), (width, height), false)
+    }
     let focused = model.focus == panel
     let rows = model.rows[panel] ?? []
-    let content_width = max(8, width - LIST_CHROME_COLUMNS)
+    let list_rows = max(1, height - FRAME_ROWS)
+    let scrolls = len(rows) > list_rows
+    let row_width = framed_row_width(width)
     let list = list_view(panel_key(panel), (), model.at[panel] ?? 0, {
         count: len(rows),
-        row: (index) => row_content(model, panel, rows[index], content_width),
+        row: (index) => row_content(model, panel, rows[index], row_width),
         empty: empty_words(model, panel),
         label: PANEL_TITLES[panel],
-        width: width,
-        height: max(1, height - 1),
+        width: framed_body_width(width, scrolls),
+        height: list_rows,
     })
-    column([panel_header(model, panel, width, focused), list], { width: width, height: height })
+    let title = [(PANEL_TITLES[panel], { fg: if focused => "focus" else => "heading", bold: true })] + panel_tabs(model, panel)
+    framed("panel:" + panel, title, panel_facts(model, panel), (width, height), focused, scrolls, list, panel)
 }
 
-fn panel_header(model, panel, width, focused) = {
-    let title_style = if focused => { fg: "focus", bold: true } else => { fg: "heading", bold: true }
-    let tabs = panel_tabs(model, panel)
-    let right = panel_facts(model, panel)
-    let left = [(PANEL_TITLES[panel], title_style)] + tabs
-    rich(spans_with_right(left, [(right, "muted")], width), { key: "header:" + panel, truncate: "end" })
-}
+// The quote a chart shows: the detail fetched for the chosen range, or
+// the day's quote.
+fn chart_quote(model, symbol) =
+    if symbol == () => ()
+    else if model.detail != () && model.detail.symbol == symbol => model.detail.quote
+    else => model.quotes[symbol]
 
 fn panel_tabs(model, panel) = match panel {
-    "hn" => if model.search != () => [("  search: ", "muted"), (model.search.query, "fg")]
+    "hn" => if model.search != () => [("  search ", "muted"), (model.search.query, "fg")]
         else => flatten(map(filter(HN_TABS, (tab) => contains(model.config.hn.tabs, tab[0])), (tab) =>
             [("  ", ()), (tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted")])),
     "feeds" => {
@@ -186,135 +217,64 @@ fn panel_tabs(model, panel) = match panel {
 
 fn panel_facts(model, panel) = {
     let filter_text = model.filters[panel] ?? ""
-    let filtered = if filter_text == "" => "" else => `/${filter_text}  `
+    let filtered = if filter_text == "" => [] else => [("/" + filter_text + "  ", "accent")]
     let facts = match panel {
         "hn" => unread_words(unread_count(model, panel)),
         "feeds" => unread_words(unread_count(model, panel)),
-        "headlines" => "",
         "markets" => market_words(model),
-        "todos" => open_todo_words(model),
-        _ => "",
+        "todos" => late_words(model),
+        _ => [],
     }
     filtered + facts
 }
 
-fn unread_words(count) = if count == 0 => "" else => `${count} unread`
+fn unread_words(count) = if count == 0 => [] else => [(short_count(count), "accent"), (" unread", "muted")]
 
-fn open_todo_words(model) = {
+fn late_words(model) = {
     let today = today_of(model)
     let late = len(filter(model.todos, (todo) => is_overdue(todo, today)))
-    if late > 0 => `${late} late` else => ""
+    if late > 0 => [(to_string(late) + " late", "warn")] else => []
 }
 
 fn market_words(model) = {
     let first_quote = first(filter(map(model.watchlist, (symbol) => model.quotes[symbol]), (quote) => quote != ()))
-    if first_quote == () => "" else => match first_quote.market_state {
+    if first_quote == () => [] else => [(match first_quote.market_state {
         "open" => "open",
         "pre" => "pre-market",
         "post" => "after hours",
         _ => "closed",
-    }
+    }, "muted")]
 }
 
-fn empty_words(model, panel) = match panel {
-    "hn" => if model.search != () => "No stories match." else if contains(model.running, "hn") => "Fetching stories…" else => "No stories yet. r refreshes.",
-    "feeds" => if len(model.feeds) == 0 => "No feeds. :feed add <url>, or ohmen import feeds.opml" else if contains(model.running, "feeds") => "Fetching feeds…" else => "Nothing new.",
-    "headlines" => if !model.config.headlines.enabled => "Headlines are off in config.toml." else => "Headlines arrive with the next refresh.",
-    "markets" => "No symbols. :quote add AAPL",
-    "todos" => "Nothing to do. a adds a to-do.",
-    _ => "",
+// The places visited, newest first, to go back to with Enter.
+fn draw_recent(model, width, height) = {
+    let places = model.recent ?? []
+    let list_rows = max(1, height - FRAME_ROWS)
+    let scrolls = len(places) > list_rows
+    let row_width = framed_row_width(width)
+    let list = list_view("recent", (), model.recent_at ?? 0, {
+        count: len(places),
+        row: (index) => crumb_spans(places[index].words, row_width, "fg"),
+        empty: "Nowhere yet. Places you open are listed here.",
+        label: "Recent",
+        width: framed_body_width(width, scrolls),
+        height: list_rows,
+    })
+    framed("panel:recent", [("Recent", { fg: "focus", bold: true })], [("enter goes there", "muted")], (width, height), true, scrolls, list, "recent")
 }
 
-fn row_content(model, panel, entry, width) = match entry.kind {
-    "divider" => [(pad_center_with(` ${entry.text} `, width, "─"), "muted")],
-    "group" => spans_with_right([(entry.text, { fg: "heading", bold: true })], [(if entry.count == () => "" else => to_string(entry.count), "muted")], width),
-    "item" => if panel == "hn" => hn_row(model, entry, width) else => feed_row(model, entry, width),
-    "story" => story_row(model, entry, width),
-    "quote" => quote_row(model, entry.id, width),
-    "todo" => todo_row(model, entry.id, width),
-    _ => [("", ())],
+// A trail of place words, the last one in `last_style`, cut to `width`.
+fn crumb_spans(words, width, last_style) = {
+    let parts = filter(words, (word) => word != "")
+    let spans = flatten(map(enumerate(parts), ((index, word)) => {
+        let is_last = index == len(parts) - 1
+        let shown = if is_last => word else => truncate_words(word, MOST_CRUMB_WIDTH)
+        (if index == 0 => [] else => [(CRUMB_SEPARATOR, "border")]) + [(shown, if is_last => last_style else => "muted")]
+    }))
+    truncate_spans(spans, width)
 }
 
-fn hn_row(model, entry, width) = {
-    let item = model.items[entry.id]
-    let rank = pad_left(to_string(entry.rank), 3) + " "
-    let rising = is_rising(item, model.now)
-    let points = [(pad_left(short_count(item.score) + (if rising => "↑" else => " "), 6), if rising => { fg: "fg", bold: true } else => "muted")]
-    let comments = [(pad_left(short_count(item.comments), 5), "muted")]
-    let age = [(pad_left(age_words(item.time, model.now), 4), "muted")]
-    let source = if width >= 70 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
-    let right = source + points + (if width >= 40 => comments else => []) + age
-    let marker = if entry.is_new => [("•", "accent")] else => [(" ", ())]
-    spans_with_right([(rank, "muted")] + marker + [(" " + item.title, title_style(model, item))], right, width)
-}
-
-fn feed_row(model, entry, width) = {
-    let item = model.items[entry.id]
-    let unread = item.state == "unread"
-    let marker = if unread => ("• ", "accent") else if item.state == "saved" => ("+ ", "muted") else => ("  ", ())
-    let source = if width >= 50 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
-    spans_with_right([marker, (item.title, title_style(model, item))], source + [(pad_left(age_words(item.time, model.now), 5), "muted")], width)
-}
-
-fn story_row(model, entry, width) = {
-    let item = model.items[entry.id]
-    let also = if entry.sources > 1 => `+${entry.sources - 1}` else => ""
-    let source = if width >= 50 => [(pad_left(truncate(item.source, 14), 16), "muted")] else => []
-    spans_with_right([(item.title, title_style(model, item))], source + [(pad_left(also, 4), "muted")], width)
-}
-
-fn title_style(model, item) =
-    if is_watched(model, item) => { fg: "fg", bold: true }
-    else if item.state == "unread" => "fg"
-    else => "muted"
-
-fn quote_row(model, symbol, width) = {
-    let quote = model.quotes[symbol]
-    let name = (pad_right(truncate(symbol, 9), 10), { fg: "fg", bold: true })
-    if quote == () => return spans_with_right([name], [("—", "muted")], width)
-    let stale = is_stale(quote, model.now, model.config.markets.stale_seconds)
-    let direction = if stale => "muted" else if quote.change > 0.0 => "ok" else if quote.change < 0.0 => "danger" else => "muted"
-    let alerted = any(model.alerts, (alert) => alert.symbol == symbol && is_alert_met(alert, quote))
-    let price = (pad_left(price_words(quote.price), 11), if stale => "muted" else => "fg")
-    let change = (pad_left(signed_percent_words(quote.change_percent), 9), direction)
-    let chart = if width >= 48 => [("  " + first(braille_chart(quote.points, SPARKLINE_WIDTH, 1)), "muted")] else => []
-    let state = if stale => [(" stale", "muted")] else if alerted => [(" !", "warn")] else => [("  ", ())]
-    spans_with_right([name], [price, change] + chart + state, width)
-}
-
-fn todo_row(model, id, width) = {
-    let todo = first(filter(model.todos, (candidate) => candidate.id == id))
-    if todo == () => return [("", ())]
-    let today = today_of(model)
-    let due_day = date_to_day_number(todo.due)
-    let due = if due_day == () => [] else => [(relative_day_words(due_day, today) + " ", if is_overdue(todo, today) => "warn" else => "muted")]
-    let priority = if todo.priority == "high" => [("!high ", { fg: "fg", bold: true })] else if todo.priority == "low" => [("low ", "muted")] else => []
-    let tags = if len(todo.tags) == 0 || width < 40 => [] else => [(str.join(map(todo.tags, (tag) => "#" + tag), " "), "muted")]
-    let linked = if todo.link == "" => "" else => " ↗"
-    spans_with_right([("○ ", "muted"), (todo.title + linked, "fg")], due + priority + tags, width)
-}
-
-// The chart beside the markets: the selected symbol over a range, its
-// day's facts, and the ranges `[` and `]` step through.
-fn draw_chart_panel(model, width, height) = {
-    let row_entry = selected_row(model, "markets")
-    let symbol = if row_entry == () => () else => row_entry.id
-    let detail = if model.detail != () && model.detail.symbol == symbol => model.detail.quote else => (if symbol == () => () else => model.quotes[symbol])
-    if detail == () => return column([text("chart:title", "Chart", { style: { fg: "heading", bold: true }, truncate: "end" }), text("chart:empty", "Pick a symbol in Markets.", { style: "muted", truncate: "end" })], { width: width, height: height })
-    let ranges = flatten(map(QUOTE_RANGES, (range) => [(range, if range == model.quote_range => { fg: "fg", underline: true } else => "muted"), ("  ", ())]))
-    let chart_rows = clamp(height - 8, 3, CHART_ROWS * 2)
-    let lines = braille_chart(detail.points, max(10, width - 2), chart_rows)
-    let direction = if detail.change > 0.0 => "ok" else if detail.change < 0.0 => "danger" else => "muted"
-    let as_of = `as of ${clock_words(detail.quote_time, model.offsets.local ?? 0)}`
-    let facts = [
-        rich([(detail.name, { fg: "heading", bold: true }), ("  " + detail.exchange, "muted")], { key: "chart:name", truncate: "end" }),
-        rich([(price_words(detail.price) + " " + detail.currency + "  ", "fg"), (signed_words(detail.change) + "  " + signed_percent_words(detail.change_percent), direction), ("  " + as_of, "muted")], { key: "chart:price", truncate: "end" }),
-        rich(ranges, { key: "chart:ranges", truncate: "end" }),
-    ]
-    let chart = map(enumerate(lines), ((index, line)) => text("chart:line:" + to_string(index), line, { style: direction, truncate: "end" }))
-    let ranges_line = `day ${price_words(detail.day_low)}–${price_words(detail.day_high)}   52w ${price_words(detail.year_low)}–${price_words(detail.year_high)}`
-    column(facts + [text("chart:gap", "")] + chart + [text("chart:range", ranges_line, { style: "muted", truncate: "end" })], { width: width, height: height })
-}
+fn truncate_words(word, width) = first(truncate_spans([(word, ())], width))[0]
 
 fn top_bar(model, width) = {
     let local = model.offsets.local ?? 0
@@ -323,44 +283,54 @@ fn top_bar(model, width) = {
         let label = if clock.zone == "local" => "" else => clock.label + " "
         [("   " + label, "muted"), (clock_words(model.now, offset), "fg")]
     }))
-    let left = [(" ohmen", { fg: "heading", bold: true }), ("   " + day_words(model.now, local), "muted")] + clocks
-    let weather = if model.weather == () => "" else => {
-        let place = if model.config.weather.place == "" => "" else => model.config.weather.place + "  "
-        place + weather_words(model.weather) + " "
+    let weather = if model.weather == () => [] else => {
+        let place = if model.config.weather.place == "" => "" else => model.config.weather.place + " "
+        [("   " + place, "muted"), (weather_words(model.weather), "fg")]
     }
-    rich(spans_with_right(left, [(weather, "muted")], width), { key: "top", truncate: "end" })
+    let mark = [(" " + MARK_SIGN + " ", { fg: "accent", bold: true }), (MARK_NAME, { fg: "heading", bold: true })]
+    let left = mark + [("    " + day_words(model.now, local), "muted")] + clocks + weather
+    let room = max(0, width - spans_width(left) - 4)
+    let crumbs = crumb_spans(place_words(model), min(room, width / 2), { fg: "fg", bold: true })
+    rich(spans_with_right(left, crumbs + [(" ", ())], width), { key: "top", truncate: "end" })
 }
 
 // The last line: an input while one is open, else the status.
 fn bottom_line(model, width) = {
-    if model.command != () => return row([text("command:prompt", ":", { style: "accent", width: 2 }), input("command", model.command, { on_edit: "command.edit", label: "Command" })], { height: 1, pad: [0, 1] })
-    if model.filter != () => return row([text("filter:prompt", "/", { style: "accent", width: 2 }), input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + PANEL_TITLES[model.focus] })], { height: 1, pad: [0, 1] })
+    if model.command != () => return row([text("command:prompt", command_prompt(model), { style: "accent", width: text_width(command_prompt(model)) }), input("command", model.command, { on_edit: "command.edit", label: "Command" })], { height: 1, pad: [0, 1] })
+    if model.filter != () => return row([text("filter:prompt", "/", { style: "accent", width: 2 }), input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })], { height: 1, pad: [0, 1] })
     rich(spans_with_right(status_spans(model), [(hint_words(model), "muted")], width), { key: "status", truncate: "end" })
+}
+
+fn command_prompt(model) = match model.command_purpose {
+    "symbol" => "Add symbol ",
+    _ => ": ",
 }
 
 fn status_spans(model) = {
     if model.notice != "" => return [(" " + model.notice, "fg")]
-    let refreshing = if len(model.running) > 0 => [(" refreshing", "muted")] else => {
-        let latest = fold(map_values(model.refreshed), 0, max)
-        if latest == 0 => [(" not refreshed yet", "muted")] else => [(` updated ${age_words(latest, model.now)} ago`, "muted")]
+    let refreshing = if len(model.running) > 0 => [(" Refreshing…", "muted")] else => {
+        let latest = fold(map_values(model.refreshed), 0, (newest, moment) => max(newest, moment))
+        if latest == 0 => [(" Not refreshed yet", "muted")]
+        else if model.now - latest < 60 => [(" Updated just now", "muted")]
+        else => [(` Updated ${age_words(latest, model.now)} ago`, "muted")]
     }
-    let failing = len(map_keys(model.failures))
-    let failing_words = if failing == 0 => [] else => [(` · ${failing} failing`, "warn")]
+    let failing = map_keys(model.failures)
+    let failing_words = if len(failing) == 0 => [] else if len(failing) == 1 => [("  ·  ", "border"), (failing[0] + " failing", "warn")] else => [("  ·  ", "border"), (`${len(failing)} sources failing`, "warn")]
     let unread = unread_count(model, "hn") + unread_count(model, "feeds")
-    let unread_words_list = if unread == 0 => [] else => [(` · ${unread} unread`, "muted")]
+    let unread_spans = if unread == 0 => [] else => [("  ·  ", "border"), (to_string(unread), "accent"), (" unread", "muted")]
     let watched = model.unread.watched ?? 0
-    let watched_words = if watched == 0 => [] else => [(` · ${watched} watched`, "muted")]
-    refreshing + failing_words + unread_words_list + watched_words
+    let watched_spans = if watched == 0 => [] else => [("  ·  ", "border"), (`${watched} watched`, "muted")]
+    refreshing + failing_words + unread_spans + watched_spans
 }
 
 fn hint_words(model) = match model.mode {
-    "zoom" => "esc back  ? keys ",
-    "reader" => "esc back  o open  ? keys ",
-    _ => "? keys  : command  q quit ",
+    "zoom" => "esc back   ? keys ",
+    "detail" => "[ ] range   esc back ",
+    "recent" => "enter open   esc back ",
+    "reader" => "esc back   o open   ? keys ",
+    _ => "? keys   : command   g r recent   q quit ",
 }
 
-/// The reader: the story's title and facts, then its lines from `top`,
-/// in a centred column.
 fn draw_reader(model, width, height) = {
     let reader = model.reader
     let measure = reader_measure(width)
@@ -376,7 +346,7 @@ fn draw_reader(model, width, height) = {
     column([
         top_bar(model, width),
         text("gap", ""),
-        box({ key: "reader", focusable: true, context: "reader", dir: "row", pad: [0, margin], height: max(1, height - CHROME_ROWS), label: "Reader" }, [page]),
+        box({ key: "reader", focusable: true, context: "reader", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS), label: "Reader" }, [page]),
         bottom_line(model, width),
     ])
 }
@@ -413,43 +383,3 @@ fn reader_line(reader, line, index, measure) = {
     else => rich([(indent + "  ", ()), (line.text, "fg")], { key: key, truncate: "end" })
 }
 
-fn wrap_plain(text_value, width) = {
-    let mut lines = []
-    let mut line = ""
-    for word in str.words(text_value) {
-        let candidate = if line == "" => word else => line + " " + word
-        if text_width(candidate) <= width || line == "" => { line = candidate } else => {
-            lines = lines + [line]
-            line = word
-        }
-    }
-    if line == "" => lines else => lines + [line]
-}
-
-// `left` and `right` on one line of `width` cells: the left truncated
-// with an ellipsis to leave the right its room, the gap filled.
-fn spans_with_right(left, right, width) = {
-    let right_width = sum(map(right, (span) => text_width(span[0])))
-    let room = max(0, width - right_width - (if right_width > 0 => 1 else => 0))
-    let mut kept = []
-    let mut used = 0
-    for (piece, style) in left {
-        let piece_width = text_width(piece)
-        if used + piece_width <= room => {
-            kept = kept + [(piece, style)]
-            used = used + piece_width
-        } else if used < room => {
-            let cut = truncate(piece, room - used)
-            kept = kept + [(cut, style)]
-            used = used + text_width(cut)
-        }
-    }
-    let gap = max(0, width - used - right_width)
-    kept + [(str.repeat(" ", gap), ())] + right
-}
-
-fn pad_center_with(label, width, fill) = {
-    let room = max(0, width - text_width(label))
-    let left_side = room / 2
-    str.repeat(fill, left_side) + label + str.repeat(fill, room - left_side)
-}
