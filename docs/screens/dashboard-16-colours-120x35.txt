@@ -1,0 +1,35 @@
+ Ω ohmen    Tue 15 Dec   12:33                                                                 Overview  ›  Hacker News
+
+╭─ Hacker News  Top  Best  New  Ask  Show ────────── 29 unread ─╮ ╭─ Headlines ────────────────────────────────────────╮
+│ ›   1   Researcher releases iOS zero-day af…   768↑  343   2h │ │   World                                            ┃
+│     2   Fibmalloc, the new fastest general-…    48    11   1h │ │ ›   Brazil Indigenous chief and ‘Guardian of…   +3 │
+│     3   Ask HN: How do I stop getting dumber   255↑  221   3h │ │     Russia and Ukraine begin largest prisone…   +1 │
+│     4   The Anthropic and OpenAI SDKs blew …    51    11   2h │ │     UN decries Haiti raids that killed nearl…   +1 │
+│     5   Go Contributions in the LLM Era        104    13   3h │ │     Toxic gas stalls rescue of 50 miners tra…   +1 │
+│     6   ZRuby: A Ruby Implementation in Zig     78     7   3h │ ╰────────────────────────────────────────────────────╯
+│     7   Owl Attacks Persist Outside Boston,…    74    54   2d │ ╭─ Feeds  All  Blogs 150  Languages 20 ─ 213 unread ─╮
+│     8   Principles of Loop Engineering         409   270   6h │ │ › • How GitHub Copilot Fusion can save ener…    2h ┃
+│     9   This Weight Does Not Spark Joy          63     6   3h │ │   • Local privilege escalation via Accounts…    3h │
+│    10   Perplexity: The Browser in the Agen…    59    32   3h │ │   • [$] Cancellation support in BPF             3h │
+│    11   SoundSource 6.3 and New macOS Permi…    13     3   2d │ │   • Security updates for Tuesday                4h │
+│    12   Sprites 2                               30    18   2h │ │   • Refactoring tables in Datasette with "e…   18h │
+│    13   GPT-6.3 Astra is a beast at video c…   863   402  17h │ ╰────────────────────────────────────────────────────╯
+│    14   Show HN: QR Torture Lab – 112 simul…    22     3   3d │ ╭─ Markets ─────────────────────────────────── open ─╮
+│    15   HarnessKG: Evolving Hypergraph Memo…    23     2   2h │ │ ›   ^GSPC                     6,933.76   -0.73%    │
+│    16   Wisdom, believed to be the oldest w…   131    43   2d │ │     ^IXIC                    23,271.99   -0.16%    │
+│    17   Polish Diacritics: How To?             108    62   1d │ │     ^DJI                     47,857.39   -1.32%    │
+│    18   Windows testing 2 new sub system Nt…     9     4   1h │ │     AAPL                        328.63   -1.21%    │
+│    19   Skydive                               1.6k↑ 1.4k  23h │ │     MSFT                        422.02   -1.44%    │
+│    20   ChatGPT: Chat, Work and Codex now s…    71    45   2h │ │     NVDA                        121.02   -2.10%    │
+│    21   Winamp clone in a 55kb HTML file         9     5   1h │ │     BTC-USD                  45,342.01   -0.78%    │
+│    22   Spanish court has ordered Proton to…    94    59   2h │ ╰────────────────────────────────────────────────────╯
+│    23   "Christmascene": A Christmas tree i…    56     5   3d │ ╭─ To-dos ───────────────────────────────────────────╮
+│    24   Kyber – An OSS in-database reactivi…    15     3   1h │ │   Upcoming                                       1 │
+│    25   Amazon’s email campaign against NYC…   117    57   2h │ │ › ○ renew passport                  #admin  25 Dec │
+│    26   Stellantis to Pause Production at N…    31    23   1h │ │                                                    │
+│    27   Beal's Conjecture has been solved b…    28    11   3h │ │                                                    │
+│    28   A Programmable Firewall for Linux       28     3   3h │ │                                                    │
+│    29   The Xserve Raid Battery Module Has …    85    17   7h │ │                                                    │
+│    30   How to get P-384 certificates from …   248    95   4d │ │                                                    │
+╰───────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+ Refreshing…  ·  242 unread                                                    ? keys   : command   g r recent   q quit

@@ -6,7 +6,7 @@
 use heddle { text_width, truncate, pad_right, pad_left }
 use core.item { age_words, short_count }
 use core.hn { is_rising }
-use core.providers.quotes { price_words, signed_percent_words, braille_chart, is_stale, is_alert_met }
+use core.providers.quotes { price_words, signed_percent_words, block_sparkline, is_stale, is_alert_met }
 use core.times { relative_day_words, date_to_day_number }
 use core.todo { is_overdue }
 use tui.model { today_of, is_watched }
@@ -88,7 +88,7 @@ fn quote_row(model, symbol, width) = {
     let alerted = any(model.alerts, (alert) => alert.symbol == symbol && is_alert_met(alert, quote))
     let price = (pad_left(price_words(quote.price), 11), if stale => "muted" else => "fg")
     let change = (pad_left(signed_percent_words(quote.change_percent), 9), direction)
-    let sparkline = if width >= 52 => [("  ", ()), (first(braille_chart(quote.points, SPARKLINE_WIDTH, 1)), direction)] else => []
+    let sparkline = if width >= 52 => [("  ", ()), (block_sparkline(quote.points, SPARKLINE_WIDTH), direction)] else => []
     let state = if stale => [(" stale", "muted")] else if alerted => [("  !", "warn")] else => [("   ", ())]
     spans_with_right([star, name], [price, change] + sparkline + state, width)
 }

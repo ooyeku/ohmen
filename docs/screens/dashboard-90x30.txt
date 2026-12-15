@@ -1,0 +1,30 @@
+ Ω ohmen    Tue 15 Dec   12:33                                   Overview  ›  Hacker News
+
+ 1 Hacker News   2 Headlines   3 Feeds   4 Markets   5 To-dos
+╭─ Hacker News  Top  Best  New  Ask  Show ─────────────────────────────────── 29 unread ─╮
+│ ›   1   Researcher releases iOS zero-day after no …         github.com  768↑  343   2h ┃
+│     2   Fibmalloc, the new fastest general-purpose…         github.com   48    11   1h ┃
+│     3   Ask HN: How do I stop getting dumber               Hacker News  255↑  221   3h ┃
+│     4   The Anthropic and OpenAI SDKs blew up my G…          jo3-l.dev   51    11   2h ┃
+│     5   Go Contributions in the LLM Era                         go.dev  104    13   3h ┃
+│     6   ZRuby: A Ruby Implementation in Zig                 github.com   78     7   3h ┃
+│     7   Owl Attacks Persist Outside Boston, Despit…        nytimes.com   74    54   2d ┃
+│     8   Principles of Loop Engineering                 jonathannen.com  409   270   6h ┃
+│     9   This Weight Does Not Spark Joy                  ianbarber.blog   63     6   3h ┃
+│    10   Perplexity: The Browser in the Agent API         perplexity.ai   59    32   3h ┃
+│    11   SoundSource 6.3 and New macOS Permissions     weblog.rogueamo…   13     3   2d ┃
+│    12   Sprites 2                                          docs.fly.io   30    18   2h ┃
+│    13   GPT-6.3 Astra is a beast at video creation…   simonwillison.n…  863   402  17h ┃
+│    14   Show HN: QR Torture Lab – 112 simulated QR…   threedollarqrco…   22     3   3d ┃
+│    15   HarnessKG: Evolving Hypergraph Memory for …          arxiv.org   23     2   2h ┃
+│    16   Wisdom, believed to be the oldest wild bir…         apnews.com  131    43   2d ┃
+│    17   Polish Diacritics: How To?                        twardoch.com  108    62   1d ┃
+│    18   Windows testing 2 new sub system NtBasic a…   blog.himanshuan…    9     4   1h ┃
+│    19   Skydive                                             openai.com 1.6k↑ 1.4k  23h ┃
+│    20   ChatGPT: Chat, Work and Codex now share us…    help.openai.com   71    45   2h │
+│    21   Winamp clone in a 55kb HTML file                    github.com    9     5   1h │
+│    22   Spanish court has ordered Proton to comply…        twitter.com   94    59   2h │
+│    23   "Christmascene": A Christmas tree illumina…           admin.ch   56     5   3d │
+│    24   Kyber – An OSS in-database reactivity engi…       kybersql.com   15     3   1h │
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+ Refreshing…  ·  242 unread                      ? keys   : command   g r recent   q quit

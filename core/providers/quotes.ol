@@ -45,6 +45,7 @@ let YAHOO_CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart/"
 let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "1y": "1wk", "5y": "1mo" }
 let YAHOO_SEARCH_API = "https://query2.finance.yahoo.com/v1/finance/search"
 let LEFT_OUT_QUOTE_TYPES = ["FUTURE", "OPTION"]
+let SPARK_BARS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
 let BRAILLE_BASE = 10240
 // The dot bits of a braille cell's left and right column, top to bottom.
 let LEFT_DOTS = [1, 2, 4, 64]
@@ -127,6 +128,19 @@ share fn signed_words(change: Float) -> String = {
 
 /// A signed percentage: `+1.06%`.
 share fn signed_percent_words(percent: Float) -> String = signed_words(percent) + "%"
+
+/// A sparkline of `points` in block elements, `width` cells: one bar a
+/// cell, eight heights. Blocks draw the same in every font; braille, in
+/// a font that shows a cell's unraised dots, does not.
+share fn block_sparkline(points, width: Int) -> String = {
+    let cells = max(1, width)
+    if len(points) < 2 => return str.repeat(" ", cells)
+    let samples = map(0..cells, (cell) => points[cell * (len(points) - 1) / max(1, cells - 1)])
+    let low = min(samples)
+    let spread = max(samples) - low
+    let top = len(SPARK_BARS) - 1
+    str.join(map(samples, (price) => SPARK_BARS[if spread <= 0.0 => top / 2 else => to_int(math.round((price - low) / spread * to_float(top)))]), "")
+}
 
 /// A line chart of `points` in braille, `width` cells wide and `rows`
 /// tall (each cell is two points across and four dots up): a list of

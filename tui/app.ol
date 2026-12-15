@@ -27,8 +27,8 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 
-/// The opening mark: frames and the time between them (13 × 40 ms).
-share let SPLASH_FRAMES = 13
+/// The opening mark: frames and the time between them (11 × 40 ms).
+share let SPLASH_FRAMES = 11
 share let SPLASH_FRAME_MS = 40
 
 /// How often the scheduler looks at the clock.

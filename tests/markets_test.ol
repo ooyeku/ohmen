@@ -1,7 +1,7 @@
 //! Markets and weather: Yahoo's chart read into a Quote, the market's
 //! state, staleness, braille charts, alerts; Open-Meteo read into words.
 use core.chart { nice_ticks, tick_words, time_label }
-use core.providers.quotes { parse_yahoo_chart, market_state_at, is_stale, price_words, signed_words, signed_percent_words, braille_chart, parse_alert, alert_words, is_alert_met, yahoo_quote_url, YAHOO_PROVIDER }
+use core.providers.quotes { block_sparkline, parse_yahoo_chart, market_state_at, is_stale, price_words, signed_words, signed_percent_words, braille_chart, parse_alert, alert_words, is_alert_met, yahoo_quote_url, YAHOO_PROVIDER }
 use core.weather { parse_forecast, weather_words, sky_words, forecast_url }
 
 let FIXTURES = "tests/fixtures/"
@@ -77,6 +77,12 @@ test "Open-Meteo's forecast in words" {
     assert(str.starts_with(weather_words(weather), "17° Overcast · "))
     assert_eq(len(weather.daily), 3)
     assert(str.contains(forecast_url(40.71, -74.01), "latitude=40.71"))
+}
+
+test "a sparkline is block bars, lowest to highest" {
+    assert_eq(block_sparkline([1.0, 2.0, 3.0, 8.0], 4), "▁▂▃█")
+    assert_eq(block_sparkline([5.0, 5.0], 3), "▄▄▄")
+    assert_eq(block_sparkline([5.0], 2), "  ")
 }
 
 test "a chart's ticks are round and cover the prices" {

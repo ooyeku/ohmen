@@ -32,7 +32,7 @@ Nothing else on the screen uses the accent at that weight, so the mark is the on
 
 ## The opening
 
-As ohmen starts it draws the logo a few columns at a time over nine frames of 40 ms, holds it for four more, then shows the dashboard: 13 frames, 520 ms. The cache is already read before the first frame and the fetches start under the animation, so it delays nothing. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
+As ohmen starts it draws the logo a few columns at a time over eight frames of 40 ms, holds it for three more, then shows the dashboard: 11 frames, 440 ms planned and about 520 ms measured. The cache is already read before the first frame and the fetches start under the animation, so it delays nothing. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
 
 It doesn't play:
 

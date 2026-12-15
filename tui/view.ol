@@ -55,7 +55,7 @@ share fn draw_ohmen(model) = {
 }
 
 // Frames of the opening mark that draw it; the rest hold it.
-let SPLASH_DRAWING_FRAMES = 9
+let SPLASH_DRAWING_FRAMES = 8
 
 // The opening mark, drawn left to right over the first frames, centred.
 // A focusable box takes any printable key to skip it.
@@ -311,12 +311,18 @@ fn draw_recent(model, width, height) = {
     framed("panel:recent", [("Recent", { fg: "focus", bold: true })], [("enter goes there", "muted")], (width, height), true, scrolls, list, "recent")
 }
 
-// A trail of place words, the last one in `last_style`, cut to `width`.
+// A trail of place words, the last one in `last_style`, in `width`
+// cells: the first and last words kept whole, the ones between cut to
+// share what is left.
 fn crumb_spans(words, width, last_style) = {
     let parts = filter(words, (word) => word != "")
+    let separators = text_width(CRUMB_SEPARATOR) * max(0, len(parts) - 1)
+    let ends = if len(parts) < 3 => 0 else => text_width(first(parts)) + text_width(last(parts))
+    let middle_room = if len(parts) < 3 => MOST_CRUMB_WIDTH else => max(4, min(MOST_CRUMB_WIDTH, (width - separators - ends) / (len(parts) - 2)))
     let spans = flatten(map(enumerate(parts), ((index, word)) => {
         let is_last = index == len(parts) - 1
-        let shown = if is_last => word else => truncate_words(word, MOST_CRUMB_WIDTH)
+        let is_middle = index > 0 && !is_last
+        let shown = if is_middle => truncate_words(word, middle_room) else => word
         (if index == 0 => [] else => [(CRUMB_SEPARATOR, "border")]) + [(shown, if is_last => last_style else => "muted")]
     }))
     truncate_spans(spans, width)
