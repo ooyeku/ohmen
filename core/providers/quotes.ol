@@ -43,6 +43,8 @@ let YAHOO_CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart/"
 // Each range's step between prices, chosen so a range is a few hundred
 // points at most.
 let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "1y": "1wk", "5y": "1mo" }
+let YAHOO_SEARCH_API = "https://query2.finance.yahoo.com/v1/finance/search"
+let LEFT_OUT_QUOTE_TYPES = ["FUTURE", "OPTION"]
 let BRAILLE_BASE = 10240
 // The dot bits of a braille cell's left and right column, top to bottom.
 let LEFT_DOTS = [1, 2, 4, 64]
@@ -196,6 +198,30 @@ share fn is_alert_met(alert: QuoteAlert, quote) -> Bool = match alert.kind {
 }
 
 fn is_within(period, now) = period != () && now >= (period.start ?? 0) && now < (period.end ?? 0)
+
+/// Yahoo's symbol search for `query`: equities, funds, indexes and
+/// crypto, no news.
+share fn yahoo_search_url(query: String) -> String =
+    YAHOO_SEARCH_API + "?" + http.encode_query({ q: query }) + "&quotesCount=8&newsCount=0&listsCount=0"
+
+/// Yahoo's symbol search read into `[{ symbol, name, exchange, kind }]`,
+/// best match first; futures and options left out (they are not what a
+/// watchlist wants).
+share fn parse_yahoo_search(body: String) = {
+    let value = match json.parse(body) {
+        Ok(parsed) => parsed,
+        Err(_) => return Err("the search answer is not JSON"),
+    }
+    let quotes = if typeof(value) == "List" || typeof(value) == "String" => [] else => value.quotes ?? []
+    Ok(quotes
+        |> filter((quote) => quote.symbol != () && !contains(LEFT_OUT_QUOTE_TYPES, quote.quoteType ?? ""))
+        |> map((quote) => {
+            symbol: str.to_upper(show(quote.symbol)),
+            name: show(quote.longname ?? quote.shortname ?? quote.symbol),
+            exchange: show(quote.exchDisp ?? quote.exchange ?? ""),
+            kind: show(quote.typeDisp ?? quote.quoteType ?? ""),
+        }))
+}
 
 // Values are not hoisted: the provider names its functions, so it comes
 // after them.

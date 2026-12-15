@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, press, type, settle, resize, boot_check, sweep_report, sweep_sizes, fuzz }
+use heddle.test { drive, press, type, settle, advance, resize, boot_check, sweep_report, sweep_sizes, fuzz }
 use tui.app { ohmen_program }
 use core.config { default_config }
 use core.item { new_item }
@@ -24,7 +24,10 @@ fn fixture_get(url, headers) =
     else if str.contains(url, "/item/9001.json") => ok_response("{\"id\": 9001, \"type\": \"comment\", \"by\": \"ada\", \"text\": \"Nice\", \"time\": 1797350100}")
     else if str.contains(url, "hn.algolia.com") => ok_response(fixture("hn_algolia_search.json"))
     else if url == FEED_URL => ok_response(fixture("rss.xml"))
-    else if str.contains(url, "query1.finance.yahoo.com") => ok_response(fixture("yahoo_chart_aapl.json"))
+    else if str.contains(url, "query1.finance.yahoo.com") && !str.contains(url, "ZZZQ") => ok_response(fixture("yahoo_chart_aapl.json"))
+    else if str.contains(url, "finance/search?q=apple") => ok_response(fixture("yahoo_search_apple.json"))
+    else if str.contains(url, "finance/search?q=") => ok_response("{\"count\": 0, \"quotes\": []}")
+    else if str.contains(url, "query1.finance.yahoo.com") && str.contains(url, "ZZZQ") => Ok({ status: 404, body: "{\"chart\": {\"result\": null, \"error\": {\"code\": \"Not Found\", \"description\": \"No data found, symbol may be delisted\"}}}", headers: #{} })
     else if str.contains(url, "api.open-meteo.com") => ok_response(fixture("open_meteo.json"))
     else => Ok({ status: 404, body: "", headers: #{} })
 
@@ -61,6 +64,7 @@ let STUBS = #{
     "article.fetched": run_task,
     "search.fetched": run_task,
     "detail.fetched": run_task,
+    "symbols.found": run_task,
     "opened": Ok(""),
 }
 
@@ -135,6 +139,51 @@ test "Enter on a symbol opens its chart, ] fetches a longer range, Esc returns" 
     let longer = detail |> press("]") |> settle()
     assert_eq(longer.model().quote_range, "5d")
     assert_eq((longer |> press("esc")).model().mode, "dashboard")
+}
+
+test "a in Markets adds a symbol, never a to-do; it shows at once and its quote comes" {
+    // Ola's first try: Markets focused, a, a ticker, Enter. It made a to-do.
+    let markets = started() |> press("4")
+    let typed = markets |> press("a") |> type("apple")
+    assert_eq(typed.model().command_purpose, "symbol")
+    let suggested = typed |> advance(300) |> settle()
+    assert(str.contains(suggested.text(), "Apple Hospitality"))
+    let added = suggested |> press("down") |> press("enter")
+    assert_eq(added.model().todos, [])
+    assert(contains(added.model().watchlist, "APLE"))
+    assert_eq(added.model().selected.markets, "APLE")
+    assert(str.contains(added.text(), "APLE"))
+    assert((added |> settle()).model().quotes["APLE"] != ())
+    let undone = added |> press("u")
+    assert(!contains(undone.model().watchlist, "APLE"))
+}
+
+test "a ticker typed and entered before the suggestions is looked up; a wrong one is named" {
+    let markets = started() |> press("4")
+    let unknown = markets |> press("+") |> type("ZZZQ") |> press("enter") |> settle()
+    assert(!contains(unknown.model().watchlist, "ZZZQ"))
+    assert_eq(unknown.model().notice, "Yahoo knows no symbol ZZZQ")
+    let forced = markets |> press(":") |> type("quote add ZZZQ") |> press("enter") |> settle()
+    assert(contains(forced.model().watchlist, "ZZZQ"))
+    assert(str.contains(forced.text(), "no quote"))
+}
+
+test "f stars a symbol to the top, J and K order the stars, d removes and u brings it back" {
+    let markets = started() |> press("4")
+    let rows = (screen) => map(screen.model().rows.markets, (row) => row.id)
+    let last_symbol = last(rows(markets))
+    let starred = markets |> press("G") |> press("f")
+    assert_eq(first(rows(starred)), last_symbol)
+    assert(str.contains(starred.text(), "★ " + last_symbol))
+    let two = starred |> press("G") |> press("f")
+    let second_star = rows(two)[1]
+    let reordered = two |> press("K")
+    assert_eq(take(rows(reordered), 2), [second_star, last_symbol])
+    let removed = reordered |> press("d")
+    assert(!contains(removed.model().watchlist, second_star))
+    let back = removed |> press("u")
+    assert(contains(back.model().watchlist, second_star))
+    assert(contains(back.model().favourites, second_star))
 }
 
 test "Tab and the digits move between panels" {

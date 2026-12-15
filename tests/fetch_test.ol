@@ -3,7 +3,7 @@
 //! validators and failures, quotes. No network.
 use fetch.hacker_news { fetch_hn_tab, fetch_discussion, fetch_hn_search }
 use fetch.feeds { fetch_feed, refresh_feeds, fetch_article }
-use fetch.markets { fetch_quotes, fetch_weather }
+use fetch.markets { fetch_quotes, fetch_weather, fetch_symbol_search }
 use core.store { open_store, load_items, load_lists, load_feeds, new_stored_feed, load_quotes }
 
 let FIXTURES = "tests/fixtures/"
@@ -41,6 +41,14 @@ test "a discussion comes a level at a time and flattens" {
 
 test "a search answers stories from Algolia" {
     assert(len(unwrap(fetch_hn_search(hn_get, "sqlite", NOW)).stories) > 0)
+}
+
+test "a symbol search answers Yahoo's matches, futures left out" {
+    let search_get = (url, headers) => if str.contains(url, "finance/search?q=apple") => ok_response(fixture("yahoo_search_apple.json")) else => Ok({ status: 500, body: "", headers: #{} })
+    let found = unwrap(fetch_symbol_search(search_get, "apple"))
+    assert_eq(found.matches[0], { symbol: "AAPL", name: "Apple Inc.", exchange: "NASDAQ", kind: "Equity" })
+    assert(!any(found.matches, (match_found) => str.ends_with(match_found.symbol, "=F")))
+    assert(is_err(fetch_symbol_search(search_get, "pear")))
 }
 
 test "a feed's entries take its title and folder; its validators are kept" {

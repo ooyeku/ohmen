@@ -86,6 +86,11 @@ share fn new_model(boot) = {
         chart_symbol: meta.chart_symbol,
         favourites: meta.favourites ?? config.markets.favourites ?? [],
         history: new_history(),
+        quote_problems: #{},
+        symbol_choices: [],
+        symbol_at: 0,
+        symbol_query: "",
+        symbol_pending: (),
         discussions: #{},
         discussion_order: [],
         recent: [],
@@ -291,7 +296,12 @@ fn headline_rows(model) = {
         })))
 }
 
-fn market_rows(model) = map(model.watchlist, (symbol) => { kind: "quote", id: symbol })
+// The starred symbols first, in their order, then the rest.
+fn market_rows(model) = {
+    let favourites = filter(model.favourites ?? [], (symbol) => contains(model.watchlist, symbol))
+    let others = filter(model.watchlist, (symbol) => !contains(favourites, symbol))
+    map(favourites + others, (symbol) => { kind: "quote", id: symbol })
+}
 
 fn todo_rows(model) = {
     let today = today_of(model)

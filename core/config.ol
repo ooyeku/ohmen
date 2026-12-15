@@ -16,10 +16,11 @@ share type Config = {
     hn: { tabs: [String], stories: Int, refresh_minutes: Int },
     feeds: { refresh_minutes: Int },
     headlines: { enabled: Bool, stories_a_group: Int, refresh_minutes: Int },
-    markets: { watchlist: [String], refresh_seconds: Int, stale_seconds: Int },
+    markets: { watchlist: [String], favourites: [String], refresh_seconds: Int, stale_seconds: Int },
     weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
     clocks: [Clock],
     watch: { keywords: [String] },
+    ui: { animation: Bool },
 }
 
 /// The themes ohmen draws in.
@@ -75,6 +76,9 @@ refresh_minutes = 20
 [markets]
 # Yahoo Finance symbols: indexes start with ^, crypto ends in -USD.
 watchlist = [\"^GSPC\", \"^IXIC\", \"^DJI\", \"AAPL\", \"MSFT\", \"NVDA\", \"BTC-USD\"]
+# Pinned to the top of the panel with a star. f in the Markets panel
+# stars a symbol and keeps this list up to date.
+favourites = []
 # Quotes refresh only while ohmen is open, and slow to once an hour
 # while a market is closed.
 refresh_seconds = 30
@@ -103,9 +107,36 @@ zone = \"local\"
 # Words to watch for in Hacker News and your feeds. A match is marked
 # and counted in the status bar.
 keywords = []
+
+[ui]
+# The mark drawn as ohmen opens. Off as well when OHMEN_NO_ANIMATION=1
+# is set, or when ohmen is not in a terminal.
+animation = true
 "
 
 let MOST_CLOCKS = 3
+
+/// `text` (a config.toml) with `key` in `[section]` set to the list of
+/// `values`: the line replaced where it is, else added under the
+/// section's header, else a new section at the end. Every other line,
+/// comment and blank is kept as it was.
+share fn config_text_with_list(text: String, section: String, key: String, values: [String]) -> String = {
+    let setting = key + " = [" + str.join(map(values, (value) => "\"" + value + "\""), ", ") + "]"
+    let lines = str.split(text, "\n")
+    let header = "[" + section + "]"
+    let header_at = first(filter(0..len(lines), (index) => str.trim(lines[index]) == header))
+    if header_at == () => return str.trim_end(text) + "\n\n" + header + "\n" + setting + "\n"
+    let section_end = first(filter((header_at + 1)..len(lines), (index) => str.starts_with(str.trim(lines[index]), "["))) ?? len(lines)
+    let key_at = first(filter((header_at + 1)..section_end, (index) => is_setting_line(lines[index], key)))
+    let changed = if key_at != () => col.set(lines, key_at, setting)
+        else => take(lines, header_at + 1) + [setting] + skip(lines, header_at + 1)
+    str.join(changed, "\n")
+}
+
+fn is_setting_line(line: String, key: String) -> Bool = {
+    let trimmed = str.trim(line)
+    str.starts_with(trimmed, key + " ") || str.starts_with(trimmed, key + "=")
+}
 
 /// The settings with nothing changed.
 share fn default_config() -> Config = unwrap(config_from_text(DEFAULT_CONFIG_TEXT))
@@ -123,6 +154,7 @@ share fn config_from_text(text: String) = {
     let markets = table.markets ?? #{}
     let weather = table.weather ?? #{}
     let watch = table.watch ?? #{}
+    let ui = table.ui ?? #{}
     let theme = string_setting(table.theme, "theme", "auto")?
     if !contains(THEMES, theme) => return Err(`theme is ${theme}: use one of ${str.join(THEMES, ", ")}`)
     let layout = string_setting(table.layout, "layout", "overview")?
@@ -144,6 +176,7 @@ share fn config_from_text(text: String) = {
         },
         markets: {
             watchlist: string_list_setting(markets.watchlist, "markets.watchlist", [])? |> map(str.to_upper),
+            favourites: string_list_setting(markets.favourites, "markets.favourites", [])? |> map(str.to_upper),
             refresh_seconds: whole_setting(markets.refresh_seconds, "markets.refresh_seconds", 30, 15, 3600)?,
             stale_seconds: whole_setting(markets.stale_seconds, "markets.stale_seconds", 180, 30, 86400)?,
         },
@@ -156,6 +189,7 @@ share fn config_from_text(text: String) = {
         },
         clocks: clocks_setting(table.clocks)?,
         watch: { keywords: string_list_setting(watch.keywords, "watch.keywords", [])? |> map(str.to_lower) },
+        ui: { animation: bool_setting(ui.animation, "ui.animation", true)? },
     })
 }
 

@@ -60,6 +60,15 @@ share let OHMEN_KEYS = [
     key(["o"], "Open the quote page", "open", { when: "detail" }),
     key(["y"], "Copy the quote page's link", "copy", { when: "detail" }),
 
+    key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "markets" }),
+    key(["J"], "Move the star down", "market.move:1", { when: "markets" }),
+    key(["K"], "Move the star up", "market.move:-1", { when: "markets" }),
+    key(["a", "+"], "Add a symbol (suggestions as you type)", "market.add", { when: "markets" }),
+    key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "markets" }),
+    key(["p"], "Open the Markets layout on this chart", "market.pin", { when: "markets" }),
+
+    key(["down"], "Next suggestion", "choice.move:1", { when: "input" }),
+    key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }),
     key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }),
     key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }),
 

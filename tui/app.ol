@@ -24,7 +24,7 @@ use tui.theme { theme_named }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_detail_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_discussion_fetched, on_article_fetched, on_summary_loaded }
-use tui.watchlist { change_watchlist, set_watchlist }
+use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 
 /// How often the scheduler looks at the clock.
@@ -50,6 +50,7 @@ share fn ohmen_program(boot) = {
 let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent",
+    "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -101,6 +102,15 @@ fn route(boot, model, message) = match message.tag {
     "mark" => toggle_read(boot, model),
     "toggle" => if model.focus == "todos" => toggle_todo_done(boot, model) else => (with_selection_moved(model, model.focus, page_rows(model)), []),
     "tab" => step_tab(boot, model, message.arg),
+    "market.favourite" => toggle_favourite(boot, model),
+    "market.move" => move_favourite(boot, model, message.arg),
+    "market.add" => ask_for_symbol(model),
+    "market.remove" => remove_selected_symbol(boot, model),
+    "market.pin" => pin_chart(boot, model),
+    "symbols.found" => on_symbols_found(boot, model, message),
+    "symbols.query" => search_symbol_box(boot, model, message.arg),
+    "choice.move" => (move_in_choices(model, message.arg), []),
+    "config.saved" => (if message.error == () => model else => with_notice_text(model, "could not write config.toml: " + show(message.error)), []),
     "reader.move" => (move_in_reader(model, message.arg), []),
     "reader.page" => (scroll_reader(model, message.arg * reader_body_rows(model)), []),
     "reader.edge" => (scroll_reader(model, if message.arg == "top" => -1000000 else => 1000000), []),
@@ -109,12 +119,14 @@ fn route(boot, model, message) = match message.tag {
     "reader.switch" => switch_reader(boot, model),
     "reader.link" => open_link(boot, model, message.arg),
     "input.enter" => if model.command != () => run_command_line(boot, model) else => keep_filter(model),
-    "input.escape" => if model.command != () => close_command_line(model) else => clear_filter(model),
+    "input.escape" => if model.command_purpose == "symbol" => (close_symbol_box(model), [focus(panel_key(model.focus))])
+        else if model.command != () => close_command_line(model)
+        else => clear_filter(model),
     "focus_panel" => focus_panel(model, message.arg),
     "filter.start" => start_filter(model),
     "filter.edit" => edit_filter(model, message.arg),
     "command.open" => open_command_line(model, "", ()),
-    "command.edit" => ({ ...model, command: input_edit(model.command, message.arg) }, []),
+    "command.edit" => if model.command_purpose == "symbol" => edit_symbol_box(model, message.arg) else => ({ ...model, command: input_edit(model.command, message.arg) }, []),
     "todo.add" => open_command_line(model, "add ", ()),
     "todo.edit" => edit_selected_todo(model),
     "refresh" => refresh_everything(boot, model),
@@ -329,7 +341,10 @@ fn focus_panel(model, panel) = {
 fn switch_layout(model, layout) = {
     let panels = layout_panels(layout)
     let panel = if contains(panels, model.focus) => model.focus else => first(panels) ?? "hn"
-    ({ ...model, layout: layout, mode: "dashboard", focus: panel }, [focus(panel_key(panel))])
+    // The Markets layout opens on the pinned chart.
+    let pinned = layout == "markets" && model.chart_symbol != () && contains(model.watchlist, model.chart_symbol)
+    let selected = if pinned => map_set(model.selected, "markets", model.chart_symbol) else => model.selected
+    (with_rows({ ...model, layout: layout, mode: "dashboard", focus: panel, selected: selected }), [focus(panel_key(panel))])
 }
 
 fn on_focus_moved(boot, model, key) = {
@@ -385,7 +400,9 @@ fn run_command_line(boot, model) = {
     let typed = str.trim(input_value(model.command))
     let purpose = model.command_purpose
     let (closed, close_effects) = close_command_line(model)
-    let (done, effects) = if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit")) else => run_command(boot, closed, typed)
+    if purpose == "symbol" => return add_from_symbol_box(boot, model)
+    let (done, effects) = if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
+        else => run_command(boot, closed, typed)
     (done, close_effects + effects)
 }
 
@@ -490,7 +507,7 @@ fn undo_last(boot, model) = {
             let (noticed, effects) = with_notice(with_rows({ ...rest, todos: step.before }), "Undone")
             (noticed, effects + flatten(writes))
         },
-        "watchlist" => set_watchlist(boot, rest, step.before, "Undone"),
+        "watchlist" => set_watchlist(boot, rest, step.before, "Undone", step.favourites_before),
         _ => (rest, []),
     }
 }

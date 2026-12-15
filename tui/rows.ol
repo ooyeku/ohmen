@@ -78,7 +78,11 @@ fn quote_row(model, symbol, width) = {
     let favourite = contains(model.favourites ?? [], symbol)
     let star = if favourite => (FAVOURITE_MARK + " ", "accent") else => ("  ", ())
     let name = (pad_right(truncate(symbol, 9), 10), { fg: "fg", bold: true })
-    if quote == () => return spans_with_right([star, name], [("—", "muted")], width)
+    if quote == () => {
+        let problem = (model.quote_problems ?? #{})[symbol]
+        let state = if problem != () => ("no quote: " + problem, "warn") else => ("loading…", "muted")
+        return spans_with_right([star, name], [state], width)
+    }
     let stale = is_stale(quote, model.now, model.config.markets.stale_seconds)
     let direction = if stale => "muted" else if quote.change > 0.0 => "ok" else if quote.change < 0.0 => "danger" else => "muted"
     let alerted = any(model.alerts, (alert) => alert.symbol == symbol && is_alert_met(alert, quote))

@@ -5,7 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
-use heddle { column, row, text, rich, list_view, input, box, text_width }
+use heddle { column, row, text, rich, list_view, input, box, text_width, input_value }
 use core.item { age_words, short_count, domain_of }
 use core.hn { HN_TABS }
 use core.weather { weather_words }
@@ -79,7 +79,9 @@ share fn place_words(model) -> [String] = match model.mode {
 }
 
 fn draw_dashboard(model, width, height) = {
-    let body_height = max(1, height - CHROME_ROWS)
+    let suggestions = if model.command_purpose == "symbol" => [symbol_suggestions(model, width)] else => []
+    let suggestion_rows = if len(suggestions) == 0 => 0 else => suggestion_height(model)
+    let body_height = max(1, height - CHROME_ROWS - suggestion_rows)
     let body = match model.mode {
         "zoom" => draw_panel(model, model.focus, width, body_height),
         "detail" => box({ key: "detail", focusable: true, context: "detail", label: "Chart", width: "fill", height: body_height }, [
@@ -92,9 +94,27 @@ fn draw_dashboard(model, width, height) = {
         top_bar(model, width),
         text("gap", ""),
         box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]),
+    ] + suggestions + [
         bottom_line(model, width),
     ])
 }
+
+// The symbol box's suggestions, framed above it: symbol, name, where it
+// trades and what it is, the chosen one marked.
+fn symbol_suggestions(model, width) = {
+    let choices = model.symbol_choices ?? []
+    let typed = str.trim(input_value(model.command))
+    let lines = if len(choices) == 0 => [rich([(if typed == "" => "Type a company, fund or symbol" else => "Searching…", "muted")], { key: "suggestion:none", truncate: "end" })]
+        else => map(enumerate(choices), ((index, choice)) => {
+            let chosen = index == (model.symbol_at ?? 0)
+            let marker = if chosen => ("› ", "accent") else => ("  ", ())
+            let left = [marker, (str.pad_end(choice.symbol, 10, " "), { fg: "fg", bold: true }), (choice.name, if chosen => "fg" else => "muted")]
+            rich(spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], framed_row_width(width) + 2), { key: "suggestion:" + to_string(index), truncate: "end", style: if chosen => "selection" else => () })
+        })
+    framed("suggestions", [("Add a symbol", { fg: "focus", bold: true })], [("↑↓ choose   enter adds   esc closes", "muted")], (width, suggestion_height(model)), true, false, column(lines, { width: "fill" }))
+}
+
+fn suggestion_height(model) = max(1, len(model.symbol_choices ?? [])) + FRAME_ROWS
 
 fn draw_columns(model, width, height) = {
     let columns = LAYOUT_PANELS[model.layout] ?? LAYOUT_PANELS.overview

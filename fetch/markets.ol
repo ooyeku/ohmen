@@ -1,7 +1,7 @@
 //! fetch/markets: quotes, the weather and the clocks' zones over the
 //! network (or, for zones, the system's own clock).
 
-use core.providers.quotes { YAHOO_PROVIDER }
+use core.providers.quotes { YAHOO_PROVIDER, yahoo_search_url, parse_yahoo_search }
 use core.store { save_quote }
 use core.weather { forecast_url, parse_forecast }
 use fetch.net { body_of }
@@ -11,7 +11,9 @@ use fetch.net { body_of }
 /// failures }`, `failures` a list of `(symbol, why)`.
 share fn fetch_quotes(store, get, symbols: [String], now: Int, range: String = "1d") = {
     let answers = par_map(symbols, (symbol) => (symbol, fetch_one_quote(get, symbol, now, range)))
-    let quotes = answers |> filter((pair) => is_ok(pair[1])) |> map((pair) => unwrap(pair[1]))
+    // Kept under the symbol asked for: Yahoo may answer with its own
+    // spelling of it (BRK.B as BRK-B), and the watchlist has ours.
+    let quotes = answers |> filter((pair) => is_ok(pair[1])) |> map((pair) => { ...unwrap(pair[1]), symbol: pair[0] })
     let failures = answers |> filter((pair) => is_err(pair[1])) |> map((pair) => (pair[0], error_text(pair[1])))
     if store != () && range == "1d" => {
         for quote in quotes { save_quote(store, quote)? }
@@ -38,6 +40,12 @@ share fn zone_offsets(zones: [String]) = {
         }
     }
     offsets
+}
+
+/// Search Yahoo for symbols matching `query`; answer `{ query, matches }`.
+share fn fetch_symbol_search(get, query: String) = {
+    let response = get(yahoo_search_url(query), #{})?
+    Ok({ query: query, matches: parse_yahoo_search(body_of(response)?)? })
 }
 
 fn fetch_one_quote(get, symbol, now, range) = {

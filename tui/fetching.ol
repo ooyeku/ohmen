@@ -131,12 +131,17 @@ share fn on_quotes_fetched(model, message) = {
             let slot = slot_after_success({ ...model.slots.quotes, every: pace }, "quotes", model.now)
             let newly_met = filter(model.alerts, (alert) => quotes[alert.symbol] != () && is_alert_met(alert, quotes[alert.symbol]) && !contains(model.alerts_met, alert_words(alert)))
             let failures = if len(answer.failures) == 0 => map_remove(model.failures, "Markets") else => map_set(model.failures, "Markets", str.join(map(answer.failures, (pair) => pair[0]), ", ") + " failed")
+            // A symbol that failed and has no quote yet is shown as a
+            // problem in its row, never left loading.
+            let answered = fold(answer.quotes, model.quote_problems ?? #{}, (all, quote) => map_remove(all, quote.symbol))
+            let problems = fold(filter(answer.failures, (pair) => quotes[pair[0]] == ()), answered, (all, pair) => map_set(all, pair[0], pair[1]))
             let changed = with_rows({
                 ...model,
                 quotes: quotes,
                 running: running,
                 slots: map_set(model.slots, "quotes", slot),
                 failures: failures,
+                quote_problems: problems,
                 alerts_met: model.alerts_met + map(newly_met, alert_words),
                 refreshed: map_set(model.refreshed, "quotes", model.now),
             })
@@ -183,6 +188,14 @@ share fn on_search_fetched(model, message) = {
     }
 }
 
+/// config.toml changed by hand: a watchlist or favourites it now names
+/// differently win over the kept ones.
+fn with_config_markets(model, config) = {
+    let watchlist = if config.markets.watchlist != model.config.markets.watchlist => config.markets.watchlist else => model.watchlist
+    let favourites = if config.markets.favourites != model.config.markets.favourites => config.markets.favourites else => model.favourites
+    { ...model, watchlist: watchlist, favourites: filter(favourites, (symbol) => contains(watchlist, symbol)) }
+}
+
 share fn on_config_read(boot, model, message) = {
     if message.error != () => return with_notice(model, "could not read config.toml: " + show(message.error))
     match config_from_text(show(message.result)) {
@@ -193,10 +206,13 @@ share fn on_config_read(boot, model, message) = {
                 |> map_set("quotes", slot_with_pace(model.slots.quotes, config.markets.refresh_seconds, model.now))
                 |> map_set("weather", { ...slot_with_pace(model.slots.weather, config.weather.refresh_minutes * SECONDS_A_MINUTE, model.now), next_at: 0 })
                 |> map_set("zones", { ...model.slots.zones, next_at: 0 })
-            let changed = with_rows({ ...model, config: config, slots: slots, keywords: col.unique(config.watch.keywords + model.keywords) })
+            let changed = with_rows({ ...with_config_markets(model, config), config: config, slots: slots, keywords: col.unique(config.watch.keywords + model.keywords) })
             let (scheduled, effects) = due_effects(boot, changed)
             let (noticed, notice_effects) = with_notice(scheduled, "Settings reloaded")
-            (noticed, effects + notice_effects)
+            // Symbols the file added are fetched now, not at the next tick.
+            let added = filter(changed.watchlist, (symbol) => !contains(model.watchlist, symbol))
+            let fetch_added = if len(added) == 0 => [] else => [quotes_effect(boot, changed, added)]
+            (noticed, effects + notice_effects + fetch_added)
         },
     }
 }

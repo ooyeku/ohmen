@@ -1,6 +1,6 @@
 //! Settings, the schedule and OPML: defaults, wrong values named, the
 //! wait after a failure, and feed lists in and out.
-use core.config { default_config, config_from_text, DEFAULT_CONFIG_TEXT, wants_weather }
+use core.config { default_config, config_from_text, DEFAULT_CONFIG_TEXT, wants_weather, config_text_with_list }
 use core.schedule { new_slot, slot_after_success, slot_after_failure, due_names, wait_after, jitter_of, LONGEST_WAIT_SECONDS }
 use core.opml { parse_opml, feeds_to_opml }
 
@@ -24,6 +24,20 @@ test "a wrong value is named, not guessed at" {
     assert_eq(config_from_text("theme = \"neon\""), Err("theme is neon: use one of auto, terminal"))
     assert_eq(config_from_text("[hn]\nstories = 0"), Err("hn.stories must be from 5 to 100"))
     assert(is_err(config_from_text("this is = = not toml")))
+}
+
+test "favourites are written into config.toml, the rest of it kept" {
+    let starred = config_text_with_list(DEFAULT_CONFIG_TEXT, "markets", "favourites", ["NVDA", "AAPL"])
+    assert_eq(unwrap(config_from_text(starred)).markets.favourites, ["NVDA", "AAPL"])
+    assert(str.contains(starred, "# Pinned to the top of the panel"))
+    assert_eq(len(str.split(starred, "\n")), len(str.split(DEFAULT_CONFIG_TEXT, "\n")))
+    let without_key = "theme = \"auto\"\n\n[markets]\nwatchlist = [\"AAPL\"]\n\n[weather]\nplace = \"\"\n"
+    let added = config_text_with_list(without_key, "markets", "favourites", ["AAPL"])
+    assert_eq(unwrap(config_from_text(added)).markets.favourites, ["AAPL"])
+    assert_eq(unwrap(config_from_text(added)).weather.place, "")
+    let no_section = config_text_with_list("theme = \"auto\"\n", "markets", "favourites", ["BTC-USD"])
+    assert_eq(unwrap(config_from_text(no_section)).markets.favourites, ["BTC-USD"])
+    assert_eq(default_config().ui.animation, true)
 }
 
 test "a source waits its pace after a success, longer after each failure" {
