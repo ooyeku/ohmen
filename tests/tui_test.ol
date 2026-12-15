@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
 use heddle.lib.theme { style_bg }
@@ -309,19 +309,6 @@ test "a story can be made into a to-do with t" {
     assert_eq(len(made.model().todos), 1)
 }
 
-// ohmen plans its panels from the size Heddle tells it (heddle.resize),
-// and Heddle's sweep paints a state at each size without telling it; so
-// each state is resized first and then swept at that one size.
-fn problems_at_every_size(states) = {
-    let mut problems = []
-    for size in sweep_sizes(#{}, PROGRAM.min_size) {
-        let (width, height) = size
-        let at_size = map(states, (state) => resize(state, width, height))
-        problems = problems + sweep_report(PROGRAM, at_size, #{ "sizes": [size] })
-    }
-    problems
-}
-
 test "a feed entry whose link is on Hacker News is shown there only" {
     let same_link = new_item({ id: "feed:x#1", kind: "feed", title: "Dropbox screencast", url: "https://getdropbox.com/u/2/screencast.html?utm_source=rss", source: "Lamplight Notes", folder: "Blogs", time: NOW - 60, seen_at: NOW - 60 })
     let other = new_item({ id: "feed:x#2", kind: "feed", title: "Something else", url: "https://lamplight.example/else", source: "Lamplight Notes", folder: "Blogs", time: NOW - 60, seen_at: NOW - 60 })
@@ -338,7 +325,7 @@ test "a wrong setting is named on the status bar" {
 
 test "the screens hold at every size" {
     let screen = started()
-    let problems = problems_at_every_size([screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle()])
+    let problems = sweep_report(PROGRAM, [screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle()])
     assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
 }
 
