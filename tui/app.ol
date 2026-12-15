@@ -11,13 +11,14 @@
 //! fetchers' tags itself.
 
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
-use core.store { save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
+use core.store { Todo, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
+use core.item { Item }
 use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
 use core.providers.quotes { parse_alert, alert_words, QUOTE_RANGES }
 use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
 use fetch.markets { fetch_quotes }
-use tui.model { PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, panel_key, panel_of_key, feed_folders }
+use tui.model { Boot, Model, Message, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, panel_key, panel_of_key, feed_folders }
 use tui.view { draw_ohmen, reader_body_rows, LEAST_SIZE }
 use tui.plan { layout_panels, with_tops }
 use tui.keys { OHMEN_KEYS }
@@ -38,7 +39,7 @@ share let TICK_MS = 15000
 
 /// The program for `boot`: `{ config, config_path, now, items, lists,
 /// feeds, quotes, todos, meta, offsets, store, get }`.
-share fn ohmen_program(boot) = {
+share fn ohmen_program(boot: Boot) -> Map = {
     name: "ohmen",
     mode: "fullscreen",
     init: (args) => start(boot),
@@ -66,7 +67,7 @@ let HANDLED_TAGS = [
 
 // The fetches start at once; the mark plays over them when `boot`
 // asks for it, and the panels take focus when it ends.
-fn start(boot) = {
+fn start(boot: Boot) -> (Model, [Map]) = {
     let model = new_model(boot)
     let (scheduled, effects) = due_effects(boot, model)
     if boot.animate != true => return (scheduled, effects + [focus(panel_key(model.focus))])
@@ -75,16 +76,16 @@ fn start(boot) = {
 
 // A frame of the opening mark, or its end. Nothing is scheduled after
 // the last frame: once it is over it costs nothing.
-fn step_splash(model) = {
+fn step_splash(model: Model) -> (Model, [Map]) = {
     if model.splash == () => return (model, [])
     let frame = model.splash.frame + 1
     if frame >= SPLASH_FRAMES => end_splash(model)
     else => ({ ...model, splash: { frame: frame } }, [after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
 
-fn end_splash(model) = ({ ...model, splash: () }, [focus(panel_key(model.focus))])
+fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focus(panel_key(model.focus))])
 
-fn subscriptions(boot, model) = {
+fn subscriptions(boot: Boot, model: Model) -> [Map] = {
     let ticking = [every(TICK_MS, "tick")]
     if boot.config_path == () => ticking else => ticking + [watch_file(boot.config_path, "config.changed")]
 }
@@ -95,14 +96,14 @@ fn subscriptions(boot, model) = {
 // the view draws by. A selection that moved asks for its reading to be
 // fetched ahead once it rests; a refresh that brought stories, for the
 // first unread ones'.
-fn update(boot, model, message) = {
+fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let (changed, effects) = answer(boot, model, message)
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(changed), effects + resting + refreshed)
 }
 
-fn answer(boot, model, message) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
+fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
     "forward" => step_history(boot, model, 1),
     "history.recent" => open_recent(model),
@@ -114,7 +115,7 @@ fn answer(boot, model, message) = if model.splash != () => splash_update(boot, m
 
 // While the mark plays, a key or a click ends it (and does nothing
 // else); everything else is answered as usual underneath.
-fn splash_update(boot, model, message) = {
+fn splash_update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     if message.tag == "splash.frame" => return step_splash(model)
     if message.source == "key" || message.source == "mouse" || message.tag == "splash.skip" => return end_splash(model)
     let (changed, effects) = route(boot, model, message)
@@ -122,7 +123,7 @@ fn splash_update(boot, model, message) = {
 }
 
 // The recent places list takes the list keys for itself.
-fn in_recent(boot, model, message) = match message.tag {
+fn in_recent(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match message.tag {
     "move" => (move_in_recent(model, message.arg), []),
     "page" => (move_in_recent(model, message.arg * page_rows(model)), []),
     "read" => go_to_recent(boot, model),
@@ -130,7 +131,7 @@ fn in_recent(boot, model, message) = match message.tag {
     _ => route(boot, model, message),
 }
 
-fn route(boot, model, message) = match message.tag {
+fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match message.tag {
     "move" => (with_selection_moved(model, model.focus, message.arg), []),
     "page" => (with_selection_moved(model, model.focus, message.arg * page_rows(model)), []),
     "read" => read_selected(boot, model),
@@ -206,9 +207,9 @@ fn route(boot, model, message) = match message.tag {
     _ => (model, []),
 }
 
-fn page_rows(model) = max(1, model.size[1] / 2)
+fn page_rows(model: Model) -> Int = max(1, model.size[1] / 2)
 
-fn read_selected(boot, model) = match model.focus {
+fn read_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus {
     "todos" => {
         let todo = selected_todo(model)
         if todo == () => (model, [])
@@ -222,7 +223,7 @@ fn read_selected(boot, model) = match model.focus {
     },
 }
 
-fn open_current(boot, model) = {
+fn open_current(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.focus == "markets" && model.mode != "reader" => {
         let row = selected_row(model, "markets")
         return if row == () => (model, []) else => (model, [open_url_effect(model, YAHOO_QUOTE_PAGE + row.id)])
@@ -235,7 +236,7 @@ fn open_current(boot, model) = {
     (read_model, effects + [open_url_effect(model, url)])
 }
 
-fn copy_current(model) = {
+fn copy_current(model: Model) -> (Model, [Map]) = {
     let item = current_item(model)
     let url = if item != () => item.url
         else if model.focus == "markets" && selected_row(model, "markets") != () => YAHOO_QUOTE_PAGE + selected_row(model, "markets").id
@@ -245,7 +246,7 @@ fn copy_current(model) = {
 
 // The item the verbs act on: the reader's when it is open, else the
 // focused panel's selection (a to-do's linked item).
-fn current_item(model) = {
+fn current_item(model: Model) -> Item | () = {
     if model.mode == "reader" && model.reader != () => return model.items[model.reader.item_id] ?? model.reader.item
     if model.focus == "todos" => {
         let todo = selected_todo(model)
@@ -254,7 +255,7 @@ fn current_item(model) = {
     selected_item(model, model.focus)
 }
 
-fn selected_ids(model) = {
+fn selected_ids(model: Model) -> [String] = {
     let row = selected_row(model, model.focus)
     if model.mode == "reader" && model.reader != () => [model.reader.item_id]
     else if row == () => []
@@ -263,7 +264,7 @@ fn selected_ids(model) = {
     else => []
 }
 
-fn toggle_saved(boot, model) = {
+fn toggle_saved(boot: Boot, model: Model) -> (Model, [Map]) = {
     let ids = selected_ids(model)
     if len(ids) == 0 => return (model, [])
     let saving = (model.items[ids[0]] ?? { state: "" }).state != "saved"
@@ -272,14 +273,14 @@ fn toggle_saved(boot, model) = {
     (noticed, effects + notice_effects)
 }
 
-fn toggle_read(boot, model) = {
+fn toggle_read(boot: Boot, model: Model) -> (Model, [Map]) = {
     let ids = selected_ids(model)
     if len(ids) == 0 => return (model, [])
     let marking_read = (model.items[ids[0]] ?? { state: "" }).state == "unread"
     with_states(boot, model, ids, (known) => if marking_read => "read" else => "unread", true)
 }
 
-fn dismiss_selected(boot, model) = match model.focus {
+fn dismiss_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus {
     "todos" => toggle_todo_done(boot, model),
     "markets" => {
         let row = selected_row(model, "markets")
@@ -300,12 +301,12 @@ fn dismiss_selected(boot, model) = match model.focus {
     },
 }
 
-fn selected_todo(model) = {
+fn selected_todo(model: Model) -> Todo | () = {
     let row = selected_row(model, "todos")
     if row == () => () else => first(filter(model.todos, (todo) => todo.id == row.id))
 }
 
-fn toggle_todo_done(boot, model) = {
+fn toggle_todo_done(boot: Boot, model: Model) -> (Model, [Map]) = {
     let todo = selected_todo(model)
     if todo == () => return (model, [])
     let toggled = todo_toggled(todo, model.now)
@@ -315,7 +316,7 @@ fn toggle_todo_done(boot, model) = {
     (noticed, effects + store_effect(boot, (store) => save_todo(store, toggled)))
 }
 
-fn make_todo_from_current(boot, model) = {
+fn make_todo_from_current(boot: Boot, model: Model) -> (Model, [Map]) = {
     let item = current_item(model)
     if item == () || model.focus == "todos" && model.mode != "reader" => return (model, [])
     let todo = todo_from_item(item, 0, model.now * 1000 + len(model.todos))
@@ -325,13 +326,13 @@ fn make_todo_from_current(boot, model) = {
     (noticed, effects + store_effect(boot, (store) => save_todo(store, todo)))
 }
 
-fn edit_selected_todo(model) = {
+fn edit_selected_todo(model: Model) -> (Model, [Map]) = {
     if model.focus != "todos" => return (model, [])
     let todo = selected_todo(model)
     if todo == () => (model, []) else => open_command_line(model, "edit " + todo_to_typed(todo), todo.id)
 }
 
-fn add_todo(boot, model, typed) = match parse_todo(typed, today_number(model), model.now * 1000 + len(model.todos)) {
+fn add_todo(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = match parse_todo(typed, today_number(model), model.now * 1000 + len(model.todos)) {
     Err(why) => with_notice(model, why),
     Ok(todo) => {
         let remembered = with_undo(model, { kind: "todos", before: model.todos })
@@ -341,7 +342,7 @@ fn add_todo(boot, model, typed) = match parse_todo(typed, today_number(model), m
     },
 }
 
-fn replace_todo(boot, model, id, typed) = {
+fn replace_todo(boot: Boot, model: Model, id: String, typed: String) -> (Model, [Map]) = {
     let old = first(filter(model.todos, (todo) => todo.id == id))
     if old == () => return (model, [])
     match parse_todo(typed, today_number(model), 0) {
@@ -355,9 +356,9 @@ fn replace_todo(boot, model, id, typed) = {
     }
 }
 
-fn today_number(model) = (model.now + (model.offsets.local ?? 0)) / 86400
+fn today_number(model: Model) -> Int = (model.now + (model.offsets.local ?? 0)) / 86400
 
-fn step_tab(boot, model, step) = match model.focus {
+fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model.focus {
     "hn" => {
         let tabs = model.config.hn.tabs
         let tab = if model.search != () => model.hn_tab else => next_in(tabs, model.hn_tab, step)
@@ -380,13 +381,13 @@ fn step_tab(boot, model, step) = match model.focus {
     _ => (model, []),
 }
 
-fn focus_panel(model, panel) = {
+fn focus_panel(model: Model, panel: String) -> (Model, [Map]) = {
     let shown = if model.mode == "zoom" || model.size[0] < 100 => PANELS else => layout_panels(model.layout)
     if !contains(shown, panel) => return switch_layout({ ...model, focus: panel }, "overview")
     ({ ...model, focus: panel }, [focus(panel_key(panel))])
 }
 
-fn switch_layout(model, layout) = {
+fn switch_layout(model: Model, layout: String) -> (Model, [Map]) = {
     let panels = layout_panels(layout)
     let panel = if contains(panels, model.focus) => model.focus else => first(panels) ?? "hn"
     // The Markets layout opens on the pinned chart.
@@ -395,7 +396,7 @@ fn switch_layout(model, layout) = {
     (with_rows({ ...model, layout: layout, mode: "dashboard", focus: panel, selected: selected }), [focus(panel_key(panel))])
 }
 
-fn on_focus_moved(boot, model, key) = {
+fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
     let panel = panel_of_key(key)
     if panel == () || panel == model.focus => return (model, [])
     // Leaving a panel is looking at it: what arrives after is new.
@@ -406,7 +407,7 @@ fn on_focus_moved(boot, model, key) = {
 
 // Back clears a kept filter first, then steps back through history;
 // with no history it leaves whatever is open for the dashboard.
-fn go_back(boot, model) = {
+fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.mode == "dashboard" && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
     if has_back(model) => return step_history(boot, model, -1)
     match model.mode {
@@ -418,7 +419,7 @@ fn go_back(boot, model) = {
 
 // The chosen symbol's chart, the whole window, its range fetched when
 // the range is longer than a day.
-fn open_detail(boot, model) = {
+fn open_detail(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () => return (model, [])
     let opened = { ...model, mode: "detail", detail_symbol: row.id, detail: if (model.detail ?? {}).symbol == row.id => model.detail else => () }
@@ -426,25 +427,25 @@ fn open_detail(boot, model) = {
     else => (opened, [focus("detail"), task("detail.fetched", () => fetch_quotes((), boot.get, [row.id], model.now, model.quote_range), { key: "detail" })])
 }
 
-fn start_filter(model) = {
+fn start_filter(model: Model) -> (Model, [Map]) = {
     if model.mode == "reader" => return (model, [])
     ({ ...model, filter: input_state(model.filters[model.focus] ?? "") }, [focus("filter")])
 }
 
-fn edit_filter(model, edit) = {
+fn edit_filter(model: Model, edit: String | Map) -> (Model, [Map]) = {
     let state = input_edit(model.filter, edit)
     (with_rows({ ...model, filter: state, filters: map_set(model.filters, model.focus, input_value(state)) }), [])
 }
 
-fn keep_filter(model) = ({ ...model, filter: () }, [focus(panel_key(model.focus))])
+fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [focus(panel_key(model.focus))])
 
-fn clear_filter(model) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(panel_key(model.focus))])
+fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(panel_key(model.focus))])
 
-fn open_command_line(model, text_value, purpose) = ({ ...model, command: input_state(text_value), command_purpose: purpose }, [focus("command")])
+fn open_command_line(model: Model, text_value: String, purpose: String | ()) -> (Model, [Map]) = ({ ...model, command: input_state(text_value), command_purpose: purpose }, [focus("command")])
 
-fn close_command_line(model) = ({ ...model, command: (), command_purpose: () }, [focus(if model.mode == "reader" => "reader" else => panel_key(model.focus))])
+fn close_command_line(model: Model) -> (Model, [Map]) = ({ ...model, command: (), command_purpose: () }, [focus(if model.mode == "reader" => "reader" else => panel_key(model.focus))])
 
-fn run_command_line(boot, model) = {
+fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let typed = str.trim(input_value(model.command))
     let purpose = model.command_purpose
     let (closed, close_effects) = close_command_line(model)
@@ -455,7 +456,7 @@ fn run_command_line(boot, model) = {
 }
 
 // The commands `:` takes.
-fn run_command(boot, model, typed) = {
+fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
     let words = str.words(typed)
     let verb = str.to_lower(first(words) ?? "")
     let rest = str.join(skip(words, 1), " ")
@@ -480,7 +481,7 @@ fn run_command(boot, model, typed) = {
 
 // :add symbol NVDA, :add todo <words>, :add feed <url> [folder]; :add
 // with no kind named is a to-do.
-fn add_something(boot, model, words) = {
+fn add_something(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = {
     let kind = str.to_lower(first(words) ?? "")
     let rest = skip(words, 1)
     match kind {
@@ -491,7 +492,7 @@ fn add_something(boot, model, words) = {
     }
 }
 
-fn add_watch(boot, model, words) = {
+fn add_watch(boot: Boot, model: Model, words: String) -> (Model, [Map]) = {
     if words == "" => return with_notice(model, "watch a word (:watch rust) or a price (:watch NVDA move 5%)")
     if len(str.words(words)) == 1 => {
         let keywords = col.unique(model.keywords + [str.to_lower(words)])
@@ -509,7 +510,7 @@ fn add_watch(boot, model, words) = {
     }
 }
 
-fn remove_watch(boot, model, words) = {
+fn remove_watch(boot: Boot, model: Model, words: String) -> (Model, [Map]) = {
     let lowered = str.to_lower(words)
     let keywords = filter(model.keywords, (keyword) => keyword != lowered)
     let alerts = filter(model.alerts, (alert) => str.to_lower(alert.symbol) != lowered && str.to_lower(alert_words(alert)) != lowered)
@@ -518,7 +519,7 @@ fn remove_watch(boot, model, words) = {
     (noticed, effects + store_effect(boot, (store) => save_meta(store, "keywords", keywords)) + store_effect(boot, (store) => save_meta(store, "alerts", alerts)))
 }
 
-fn change_feeds(boot, model, words) = {
+fn change_feeds(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = {
     let action = str.to_lower(first(words) ?? "")
     match action {
         "add" => {
@@ -543,12 +544,12 @@ fn change_feeds(boot, model, words) = {
     }
 }
 
-fn feed_url_of(item_id) = {
+fn feed_url_of(item_id: String) -> String = {
     let without_prefix = str.substring(item_id, 5, str.length(item_id))
     first(str.split(without_prefix, "#")) ?? ""
 }
 
-fn undo_last(boot, model) = {
+fn undo_last(boot: Boot, model: Model) -> (Model, [Map]) = {
     let step = first(model.undo)
     if step == () => return with_notice(model, "Nothing to undo")
     let rest = { ...model, undo: skip(model.undo, 1) }
@@ -573,7 +574,7 @@ fn undo_last(boot, model) = {
     }
 }
 
-fn quit_after_saving(boot, model) = {
+fn quit_after_saving(boot: Boot, model: Model) -> (Model, [Map]) = {
     let looked = map_set(model.looked, model.focus, model.now)
     if boot.store == () => (model, [quit()])
     else => (model, [task("quit.saved", () => save_meta(boot.store, "looked", looked))])

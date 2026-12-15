@@ -7,23 +7,23 @@ use core.hn { hn_id_of }
 use core.store { save_meta }
 use core.schedule { slot_after_success, slot_after_failure, due_names, slot_with_pace }
 use core.providers.quotes { alert_words, is_alert_met }
-use core.config { config_from_text, wants_weather }
+use core.config { Config, config_from_text, wants_weather }
 use fetch.hacker_news { fetch_hn_tab }
 use fetch.feeds { refresh_feeds }
 use fetch.markets { fetch_quotes, fetch_weather, zone_offsets }
-use tui.model { with_rows, panel_key }
+use tui.model { Boot, Model, Message, with_rows, panel_key }
 use tui.common { SECONDS_A_MINUTE, SECONDS_AN_HOUR, fetched_value, with_notice, store_effect, filter_failures }
 
-share fn read_clock() = time.now_ms() / 1000
+share fn read_clock() -> Int = time.now_ms() / 1000
 
-share fn on_clock(boot, model, now) = {
+share fn on_clock(boot: Boot, model: Model, now: Any) -> (Model, [Map]) = {
     if typeof(now) != "Int" => return (model, [])
     due_effects(boot, { ...model, now: now })
 }
 
 // Everything the schedule says is due at the model's moment, marked
 // running so it is not started twice.
-share fn due_effects(boot, model) = {
+share fn due_effects(boot: Boot, model: Model) -> (Model, [Map]) = {
     let due = filter(due_names(model.slots, model.now), (name) => !contains(model.running, name))
     let mut running = model.running
     let mut effects = []
@@ -37,7 +37,7 @@ share fn due_effects(boot, model) = {
     ({ ...model, running: running }, effects)
 }
 
-fn source_effects(boot, model, name) = match name {
+fn source_effects(boot: Boot, model: Model, name: String) -> [Map] = match name {
     "hn" => [hn_effect(boot, model, model.hn_tab)],
     "feeds" => {
         let due = filter(model.feeds, (feed) => feed.next_at <= model.now && (feed.kind == "feed" || model.config.headlines.enabled))
@@ -60,14 +60,14 @@ fn source_effects(boot, model, name) = match name {
     _ => [],
 }
 
-share fn hn_effect(boot, model, tab) = {
+share fn hn_effect(boot: Boot, model: Model, tab: String) -> Map = {
     let count = model.config.hn.stories
     task("hn.fetched", () => fetch_hn_tab(boot.store, boot.get, tab, count, model.now), { key: "hn" })
 }
 
-share fn quotes_effect(boot, model, symbols) = task("quotes.fetched", () => fetch_quotes(boot.store, boot.get, symbols, model.now), { key: "quotes:" + str.join(symbols, ",") })
+share fn quotes_effect(boot: Boot, model: Model, symbols: [String]) -> Map = task("quotes.fetched", () => fetch_quotes(boot.store, boot.get, symbols, model.now), { key: "quotes:" + str.join(symbols, ",") })
 
-share fn refresh_everything(boot, model) = {
+share fn refresh_everything(boot: Boot, model: Model) -> (Model, [Map]) = {
     let slots = fold(map_keys(model.slots), model.slots, (all, name) => map_set(all, name, { ...all[name], next_at: 0 }))
     let feeds = map(model.feeds, (feed) => { ...feed, next_at: 0 })
     let (scheduled, effects) = due_effects(boot, { ...model, slots: slots, feeds: feeds })
@@ -75,7 +75,7 @@ share fn refresh_everything(boot, model) = {
     (noticed, effects + notice_effects)
 }
 
-share fn on_hn_fetched(boot, model, message) = {
+share fn on_hn_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "hn")
     match fetched_value(message, ["tab", "ids", "stories"]) {
         Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "hn", slot_after_failure(model.slots.hn, "hn", model.now)), failures: map_set(model.failures, "Hacker News", why) }, []),
@@ -95,7 +95,7 @@ share fn on_hn_fetched(boot, model, message) = {
     }
 }
 
-share fn on_feeds_fetched(model, message) = {
+share fn on_feeds_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "feeds")
     match fetched_value(message, ["feeds", "items", "failures"]) {
         Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "feeds", slot_after_failure(model.slots.feeds, "feeds", model.now)), failures: map_set(model.failures, "Feeds", why) }, []),
@@ -120,7 +120,7 @@ share fn on_feeds_fetched(model, message) = {
     }
 }
 
-share fn on_quotes_fetched(model, message) = {
+share fn on_quotes_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "quotes")
     match fetched_value(message, ["quotes"]) {
         Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "quotes", slot_after_failure(model.slots.quotes, "quotes", model.now)), failures: map_set(model.failures, "Markets", why) }, []),
@@ -150,7 +150,7 @@ share fn on_quotes_fetched(model, message) = {
     }
 }
 
-share fn on_detail_fetched(model, message) = match fetched_value(message, ["quotes"]) {
+share fn on_detail_fetched(model: Model, message: Message) -> (Model, [Map]) = match fetched_value(message, ["quotes"]) {
     Ok(answer) if len(answer.quotes) > 0 => {
         let quote = answer.quotes[0]
         if quote.range != model.quote_range => (model, []) else => ({ ...model, detail: { symbol: quote.symbol, quote: quote } }, [])
@@ -158,7 +158,7 @@ share fn on_detail_fetched(model, message) = match fetched_value(message, ["quot
     _ => with_notice(model, "Could not fetch that range"),
 }
 
-share fn on_weather_fetched(boot, model, message) = {
+share fn on_weather_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "weather")
     match fetched_value(message, ["temperature"]) {
         Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "weather", slot_after_failure(model.slots.weather, "weather", model.now)), failures: map_set(model.failures, "Weather", why) }, []),
@@ -169,13 +169,13 @@ share fn on_weather_fetched(boot, model, message) = {
     }
 }
 
-share fn on_zones_fetched(model, message) = {
+share fn on_zones_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "zones")
     let offsets = if message.error == () && typeof(message.result) == "Map" => map_merge(model.offsets, message.result) else => model.offsets
     ({ ...model, offsets: offsets, running: running, slots: map_set(model.slots, "zones", slot_after_success(model.slots.zones, "zones", model.now)) }, [])
 }
 
-share fn on_search_fetched(model, message) = {
+share fn on_search_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "search")
     match fetched_value(message, ["query", "stories"]) {
         Err(why) => with_notice({ ...model, running: running }, "Search failed: " + why),
@@ -190,13 +190,13 @@ share fn on_search_fetched(model, message) = {
 
 /// config.toml changed by hand: a watchlist or favourites it now names
 /// differently win over the kept ones.
-fn with_config_markets(model, config) = {
+fn with_config_markets(model: Model, config: Config) -> Model = {
     let watchlist = if config.markets.watchlist != model.config.markets.watchlist => config.markets.watchlist else => model.watchlist
     let favourites = if config.markets.favourites != model.config.markets.favourites => config.markets.favourites else => model.favourites
     { ...model, watchlist: watchlist, favourites: filter(favourites, (symbol) => contains(watchlist, symbol)) }
 }
 
-share fn on_config_read(boot, model, message) = {
+share fn on_config_read(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     if message.error != () => return with_notice(model, "could not read config.toml: " + show(message.error))
     match config_from_text(show(message.result)) {
         Err(why) => with_notice(model, why),

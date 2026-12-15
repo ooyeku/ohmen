@@ -12,7 +12,8 @@ use core.weather { weather_words }
 use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
-use tui.model { PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
+use core.providers.quotes { Quote }
+use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
 use tui.frame { framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, scrolled_top, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
@@ -29,7 +30,7 @@ let MOST_CRUMB_WIDTH = 48
 share let LAYOUT_TITLES = #{ "overview": "Overview", "reading": "Reading", "markets": "Markets", "focus": "Focus" }
 
 /// The whole window.
-share fn draw_ohmen(model) = {
+share fn draw_ohmen(model: Model) -> Map = {
     let (width, height) = model.size
     if model.splash != () => return draw_splash(model, width, height)
     match model.mode {
@@ -43,7 +44,7 @@ let SPLASH_DRAWING_FRAMES = 8
 
 // The opening mark, drawn left to right over the first frames, centred.
 // A focusable box takes any printable key to skip it.
-fn draw_splash(model, width, height) = {
+fn draw_splash(model: Model, width: Int, height: Int) -> Map = {
     let logo_columns = logo_width()
     let revealed = (model.splash.frame + 1) * logo_columns / SPLASH_DRAWING_FRAMES
     let lines = logo_spans(revealed)
@@ -56,7 +57,7 @@ fn draw_splash(model, width, height) = {
 
 /// Where the window is, as the top bar's trail says it: the layout or
 /// the panel, then what is open in it.
-share fn place_words(model) -> [String] = match model.mode {
+share fn place_words(model: Model) -> [String] = match model.mode {
     "reader" => {
         let reader = model.reader
         let item = model.items[reader.item_id] ?? reader.item
@@ -75,7 +76,7 @@ share fn place_words(model) -> [String] = match model.mode {
     },
 }
 
-fn draw_dashboard(model, width, height) = {
+fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
     let suggestion_height = suggestion_rows(model)
     let suggestions = if suggestion_height == 0 => [] else => [symbol_suggestions(model, width, suggestion_height)]
     let body_height = body_rows(model)
@@ -94,7 +95,7 @@ fn draw_dashboard(model, width, height) = {
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
 // where it trades and what it is, the chosen one marked.
-fn symbol_suggestions(model, width, rows) = {
+fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
     let every_choice = model.symbol_choices ?? []
     let visible = max(1, rows - FRAME_ROWS)
     let start = max(0, (model.symbol_at ?? 0) - visible + 1)
@@ -111,7 +112,7 @@ fn symbol_suggestions(model, width, rows) = {
     framed("suggestions", focused_title("Add a symbol"), [("↑↓ choose   enter adds   esc closes", "muted")], (width, rows), true, body)
 }
 
-fn draw_columns(model, width, height) = {
+fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     let planned = plan_columns(model)
     let drawn = map(planned, (placed) => column(map(placed.panels, (spot) => draw_panel(model, spot.panel, placed.width, spot.height)), { width: placed.width, height: height }))
     if len(planned) > 1 || model.mode == "zoom" || width >= TWO_COLUMNS_FROM => return row(drawn, { gap: COLUMN_GAP, width: "fill", height: height })
@@ -125,18 +126,18 @@ fn draw_columns(model, width, height) = {
 
 // A panel is built again only when something it shows changed: moving
 // in one list leaves the others' trees as they were.
-fn draw_panel(model, panel, width, height) = memo(panel_key(panel) + ":memo", panel_inputs(model, panel, width, height), () => build_panel(model, panel, width, height))
+fn draw_panel(model: Model, panel: String, width: Int, height: Int) -> Map = memo(panel_key(panel) + ":memo", panel_inputs(model, panel, width, height), () => build_panel(model, panel, width, height))
 
 // What a panel's drawing reads: its rows and place, the size, the focus,
 // the clock to the minute, and the parts of the model its rows show.
-fn panel_inputs(model, panel, width, height) = [
+fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
     panel, width, height, model.focus == panel, model.rows[panel], model.at[panel], (model.tops ?? #{})[panel],
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
     model.watchlist, model.config, if panel == "chart" => [model.detail, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
-fn build_panel(model, panel, width, height) = {
+fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let focused = model.focus == panel
     if panel == "chart" => {
         let row_entry = selected_row(model, "markets")
@@ -163,20 +164,20 @@ let MARKER_WIDTH = 2
 
 // One row of a list as spans: the marker and the selection bar on the
 // selected row of the focused list; none in the others.
-fn list_line(spans, selected: Bool) =
+fn list_line(spans: [(String, Any)], selected: Bool) -> [(String, Any)] =
     if selected => map([("› ", { fg: "focus", bold: true })] + spans, (span) => (span[0], with_selection(span[1])))
     else => [("  ", ())] + spans
 
 // A list's shown rows, a text node a row. The rows are laid out to the
 // list's width already, so Heddle is not asked to cut them again; spans
 // in one style are joined, so each is measured once.
-fn list_body(key, lines) = column(map(enumerate(lines), ((index, line)) =>
+fn list_body(key: String, lines: [[(String, Any)]]) -> Map = column(map(enumerate(lines), ((index, line)) =>
     rich(joined_spans(line), { key: key + ":" + to_string(index), width: "fill", height: 1 })), { width: "fill" })
 
 // Neighbouring spans in one style joined, keeping plain ASCII apart from
 // the rest: Heddle measures ASCII natively and anything else a glyph at
 // a time.
-fn joined_spans(spans) = fold(spans, [], (joined, span) => {
+fn joined_spans(spans: [(String, Any)]) -> [(String, Any)] = fold(spans, [], (joined, span) => {
     let previous = last(joined)
     if previous != () && previous[1] == span[1] && is_ascii(previous[0]) == is_ascii(span[0]) => col.set(joined, len(joined) - 1, (previous[0] + span[0], span[1]))
     else => joined + [span]
@@ -184,31 +185,31 @@ fn joined_spans(spans) = fold(spans, [], (joined, span) => {
 
 fn is_ascii(words: String) -> Bool = str.byte_len(words) == str.length(words)
 
-fn with_selection(style) =
+fn with_selection(style: Any) -> Map =
     if style == () => { bg: "selection" }
     else if typeof(style) == "String" => { fg: style, bg: "selection" }
     else => { ...style, bg: "selection" }
 
 // A panel without the focus says its rows more quietly: text in the
 // quiet colour, numbers and marks in theirs.
-fn quieted(spans) = map(spans, (span) => (span[0], quiet_style(span[1])))
+fn quieted(spans: [(String, Any)]) -> [(String, Any)] = map(spans, (span) => (span[0], quiet_style(span[1])))
 
-fn quiet_style(style) =
+fn quiet_style(style: Any) -> Any =
     if style == "fg" || style == "heading" => "quiet"
     else if style != () && typeof(style) != "String" && (style.fg == "fg" || style.fg == "heading") => { ...style, fg: "quiet", bold: false }
     else => style
 
 // The focused panel's title: the accent turned over.
-fn focused_title(words) = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
+fn focused_title(words: String) -> [(String, Any)] = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
 
 // The quote a chart shows: the detail fetched for the chosen range, or
 // the day's quote.
-fn chart_quote(model, symbol) =
+fn chart_quote(model: Model, symbol: String | ()) -> Quote | () =
     if symbol == () => ()
     else if model.detail != () && model.detail.symbol == symbol => model.detail.quote
     else => model.quotes[symbol]
 
-fn panel_tabs(model, panel) = match panel {
+fn panel_tabs(model: Model, panel: String) -> [(String, Any)] = match panel {
     "hn" => if model.search != () => [("  search ", "muted"), (model.search.query, "fg")]
         else => flatten(map(filter(HN_TABS, (tab) => contains(model.config.hn.tabs, tab[0])), (tab) =>
             [("  ", ()), (tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted")])),
@@ -225,7 +226,7 @@ fn panel_tabs(model, panel) = match panel {
     _ => [],
 }
 
-fn panel_facts(model, panel) = {
+fn panel_facts(model: Model, panel: String) -> [(String, Any)] = {
     let filter_text = model.filters[panel] ?? ""
     let filtered = if filter_text == "" => [] else => [("/" + filter_text + "  ", "accent")]
     let facts = match panel {
@@ -238,15 +239,15 @@ fn panel_facts(model, panel) = {
     filtered + facts
 }
 
-fn unread_words(count) = if count == 0 => [] else => [(short_count(count), "accent"), (" unread", "muted")]
+fn unread_words(count: Int) -> [(String, Any)] = if count == 0 => [] else => [(short_count(count), "accent"), (" unread", "muted")]
 
-fn late_words(model) = {
+fn late_words(model: Model) -> [(String, Any)] = {
     let today = today_of(model)
     let late = len(filter(model.todos, (todo) => is_overdue(todo, today)))
     if late > 0 => [(to_string(late) + " late", "warn")] else => []
 }
 
-fn market_words(model) = {
+fn market_words(model: Model) -> [(String, Any)] = {
     let first_quote = first(filter(map(model.watchlist, (symbol) => model.quotes[symbol]), (quote) => quote != ()))
     if first_quote == () => [] else => [(match first_quote.market_state {
         "open" => "open",
@@ -257,7 +258,7 @@ fn market_words(model) = {
 }
 
 // The places visited, newest first, to go back to with Enter.
-fn draw_recent(model, width, height) = {
+fn draw_recent(model: Model, width: Int, height: Int) -> Map = {
     let places = model.recent ?? []
     let list_rows = max(1, height - FRAME_ROWS)
     let at = model.recent_at ?? 0
@@ -272,7 +273,7 @@ fn draw_recent(model, width, height) = {
 // A trail of place words, the last one in `last_style`, in `width`
 // cells: the first and last words kept whole, the ones between cut to
 // share what is left.
-fn crumb_spans(words, width, last_style) = {
+fn crumb_spans(words: [String], width: Int, last_style: Any) -> [(String, Any)] = {
     let parts = filter(words, (word) => word != "")
     let separators = text_width(CRUMB_SEPARATOR) * max(0, len(parts) - 1)
     let ends = if len(parts) < 3 => 0 else => text_width(first(parts)) + text_width(last(parts))
@@ -286,9 +287,9 @@ fn crumb_spans(words, width, last_style) = {
     truncate_spans(spans, width)
 }
 
-fn truncate_words(word, width) = first(truncate_spans([(word, ())], width))[0]
+fn truncate_words(word: String, width: Int) -> String = first(truncate_spans([(word, ())], width))[0]
 
-fn top_bar(model, width) = {
+fn top_bar(model: Model, width: Int) -> Map = {
     let local = model.offsets.local ?? 0
     let clocks = flatten(map(model.config.clocks, (clock) => {
         let offset = model.offsets[clock.zone] ?? local
@@ -307,18 +308,18 @@ fn top_bar(model, width) = {
 }
 
 // The last line: an input while one is open, else the status.
-fn bottom_line(model, width) = {
+fn bottom_line(model: Model, width: Int) -> Map = {
     if model.command != () => return row([text("command:prompt", command_prompt(model), { style: "accent", width: text_width(command_prompt(model)) }), input("command", model.command, { on_edit: "command.edit", label: "Command" })], { height: 1, pad: [0, 1] })
     if model.filter != () => return row([text("filter:prompt", "/", { style: "accent", width: 2 }), input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })], { height: 1, pad: [0, 1] })
     rich(spans_with_right(status_spans(model), [(hint_words(model), "muted")], width), { key: "status", truncate: "end" })
 }
 
-fn command_prompt(model) = match model.command_purpose {
+fn command_prompt(model: Model) -> String = match model.command_purpose {
     "symbol" => "Add symbol ",
     _ => ": ",
 }
 
-fn status_spans(model) = {
+fn status_spans(model: Model) -> [(String, Any)] = {
     if model.notice != "" => return [(" " + model.notice, "fg")]
     let refreshing = if len(model.running) > 0 => [(" Refreshing…", "muted")] else => {
         let latest = fold(map_values(model.refreshed), 0, (newest, moment) => max(newest, moment))
@@ -335,7 +336,7 @@ fn status_spans(model) = {
     refreshing + failing_words + unread_spans + watched_spans
 }
 
-fn hint_words(model) = match model.mode {
+fn hint_words(model: Model) -> String = match model.mode {
     "zoom" => "esc back   ? keys ",
     "detail" => "[ ] range   esc back ",
     "recent" => "enter open   esc back ",
@@ -344,7 +345,7 @@ fn hint_words(model) = match model.mode {
 }
 
 // What a adds in the focused panel, for the status bar.
-fn add_hint(panel) = match panel {
+fn add_hint(panel: String) -> String = match panel {
     "markets" => "a add symbol   ",
     "todos" => "a add to-do   ",
     "feeds" => "a add feed   ",
@@ -353,7 +354,7 @@ fn add_hint(panel) = match panel {
 
 // The reader: the page in a frame of its own at a reading measure,
 // centred, its kind in the top edge and where it comes from beside it.
-fn draw_reader(model, width, height) = {
+fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     let reader = model.reader
     let measure = reader_measure(width)
     let frame_width = min(width, measure + 4)
@@ -384,7 +385,7 @@ fn draw_reader(model, width, height) = {
 share fn reader_measure(width: Int) -> Int = min(READING_MEASURE + 8, max(20, width - 4))
 
 /// The rows the reader's text has at a window `height` tall.
-share fn reader_body_rows(model) -> Int = {
+share fn reader_body_rows(model: Model) -> Int = {
     let (width, height) = model.size
     let header_rows = len(reader_header(model, model.reader, reader_measure(width)))
     max(1, height - CHROME_ROWS - FRAME_ROWS - header_rows - 1)
@@ -392,7 +393,7 @@ share fn reader_body_rows(model) -> Int = {
 
 // The page's head: the title, then one line of where it comes from, who
 // wrote it and when (with the score and comments of a story).
-fn reader_header(model, reader, measure) = {
+fn reader_header(model: Model, reader: Reader, measure: Int) -> [Map] = {
     let item = model.items[reader.item_id] ?? reader.item
     if item == () => return []
     let title_lines = take(wrap_plain(item.title, measure), 3)
@@ -405,7 +406,7 @@ fn reader_header(model, reader, measure) = {
         + [rich(spans_with_right([(str.join(facts, " · "), "muted")], [(switch_hint, "muted")], measure), { key: "reader:facts", truncate: "end" })]
 }
 
-fn reader_line(reader, line, index, measure) = {
+fn reader_line(reader: Reader, line: ReaderLine, index: Int, measure: Int) -> Map = {
     let key = "reader:line:" + to_string(index)
     if reader.kind != "discussion" => return text(key, line.text, { style: line.style, truncate: "end" })
     let indent = str.repeat("  ", min(line.depth, 12))
