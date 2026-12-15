@@ -14,12 +14,17 @@ use tui.app { ohmen_program }
 
 let arguments = program_args(skip(os.args(), 1))
 
+// The opening mark plays only in a terminal, and not when it is turned
+// off: OHMEN_NO_ANIMATION=1, or animation = false under [ui].
+fn wants_animation(boot) -> Bool =
+    os.is_tty() && (os.env("OHMEN_NO_ANIMATION") ?? "") != "1" && boot.config.ui.animation
+
 match read_boot() {
     Err(why) => {
         eprintln(`ohmen: could not open its store: ${show(why)}`)
         os.exit(1)
     },
-    Ok(boot) => if len(arguments) == 0 => run(ohmen_program(boot)) else => {
+    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) })) else => {
         let (code, output) = run_command_line(boot, arguments)
         if output != "" => print(if str.ends_with(output, "\n") => output else => output + "\n")
         os.exit(code)

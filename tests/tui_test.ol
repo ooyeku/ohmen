@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, press, type, settle, advance, resize, boot_check, sweep_report, sweep_sizes, fuzz }
+use heddle.test { drive, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz }
 use tui.app { ohmen_program }
 use core.config { default_config }
 use core.item { new_item }
@@ -148,8 +148,11 @@ test "a in Markets adds a symbol, never a to-do; it shows at once and its quote 
     assert_eq(typed.model().command_purpose, "symbol")
     let suggested = typed |> advance(300) |> settle()
     assert(str.contains(suggested.text(), "Apple Hospitality"))
+    assert(str.contains(markets.text(), "a add symbol"))
     let added = suggested |> press("down") |> press("enter")
     assert_eq(added.model().todos, [])
+    // The quote is asked for at once, not at the next tick.
+    assert(any(performed(added), (effect) => show(effect.tag) == "quotes.fetched" && str.contains(show(effect.key ?? ""), "APLE")))
     assert(contains(added.model().watchlist, "APLE"))
     assert_eq(added.model().selected.markets, "APLE")
     assert(str.contains(added.text(), "APLE"))
@@ -166,6 +169,21 @@ test "a ticker typed and entered before the suggestions is looked up; a wrong on
     let forced = markets |> press(":") |> type("quote add ZZZQ") |> press("enter") |> settle()
     assert(contains(forced.model().watchlist, "ZZZQ"))
     assert(str.contains(forced.text(), "no quote"))
+}
+
+test ":add names what it adds; a in Hacker News adds nothing" {
+    let screen = started()
+    let symbol = screen |> press(":") |> type("add symbol tsla") |> press("enter") |> settle()
+    assert(contains(symbol.model().watchlist, "TSLA"))
+    let todo = screen |> press(":") |> type("add todo water the plants") |> press("enter")
+    assert_eq(map(todo.model().todos, (item) => item.title), ["water the plants"])
+    let feed = screen |> press(":") |> type("add feed https://new.example/rss") |> press("enter")
+    assert(any(feed.model().feeds, (known) => known.url == "https://new.example/rss"))
+    let nothing = screen |> press("a")
+    assert_eq(nothing.model().command, ())
+    assert_eq(nothing.model().todos, [])
+    let feed_prompt = screen |> press("3") |> press("a")
+    assert(str.contains(feed_prompt.text(), "add feed"))
 }
 
 test "f stars a symbol to the top, J and K order the stars, d removes and u brings it back" {
@@ -186,6 +204,24 @@ test "f stars a symbol to the top, J and K order the stars, d removes and u brin
     assert(contains(back.model().favourites, second_star))
 }
 
+test "the opening mark plays, ends by itself, and any key skips it" {
+    let animated = ohmen_program({ ...TEST_BOOT, animate: true })
+    let opening = drive(animated, #{ "size": (120, 40), "effects": STUBS }) |> settle()
+    assert(opening.model().splash != ())
+    assert(str.contains(opening.text(), "╭──"))
+    assert(str.contains((opening |> advance(400)).text(), "╰─╯ ╵ ╵ ╵╵╵ ╰─╴ ╵ ╵"))
+    let ended = opening |> advance(600) |> settle()
+    assert_eq(ended.model().splash, ())
+    assert_eq(ended.focused(), "panel:hn")
+    assert(str.contains(ended.text(), "Second story"))
+    // A key ends it and does nothing else: q here is not a quit.
+    let skipped = opening |> press("q")
+    assert_eq(skipped.model().splash, ())
+    assert_eq((skipped |> press("j")).model().selected.hn, skipped.model().rows.hn[1].id)
+    let typed = opening |> press("x")
+    assert_eq(typed.model().splash, ())
+}
+
 test "Tab and the digits move between panels" {
     let screen = started()
     assert_eq((screen |> press("tab")).focused(), "panel:headlines")
@@ -194,7 +230,8 @@ test "Tab and the digits move between panels" {
 }
 
 test "a to-do is captured from the command line and undone with u" {
-    let added = started() |> press("a") |> type("call the dentist tomorrow !1") |> press("enter")
+    // a adds what the focused panel holds: in To-dos, a to-do.
+    let added = started() |> press("5") |> press("a") |> type("call the dentist tomorrow !1") |> press("enter")
     let todos = added.model().todos
     assert_eq(len(todos), 1)
     assert_eq(todos[0].title, "call the dentist")
@@ -262,7 +299,7 @@ test "a wrong setting is named on the status bar" {
 
 test "the screens hold at every size" {
     let screen = started()
-    let problems = problems_at_every_size([screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("a")])
+    let problems = problems_at_every_size([screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle()])
     assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
 }
 

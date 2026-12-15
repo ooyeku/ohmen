@@ -16,7 +16,7 @@ use tui.model { PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_fo
 use tui.frame { framed, framed_body_width, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain, FRAME_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
-use tui.brand { MARK_SIGN, MARK_NAME }
+use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
 
 /// The widest the dashboard is drawn at three columns, and at two.
 share let THREE_COLUMNS_FROM = 160
@@ -47,10 +47,27 @@ share let LAYOUT_TITLES = #{ "overview": "Overview", "reading": "Reading", "mark
 /// The whole window.
 share fn draw_ohmen(model) = {
     let (width, height) = model.size
+    if model.splash != () => return draw_splash(model, width, height)
     match model.mode {
         "reader" => draw_reader(model, width, height),
         _ => draw_dashboard(model, width, height),
     }
+}
+
+// Frames of the opening mark that draw it; the rest hold it.
+let SPLASH_DRAWING_FRAMES = 9
+
+// The opening mark, drawn left to right over the first frames, centred.
+// A focusable box takes any printable key to skip it.
+fn draw_splash(model, width, height) = {
+    let logo_columns = logo_width()
+    let revealed = (model.splash.frame + 1) * logo_columns / SPLASH_DRAWING_FRAMES
+    let lines = logo_spans(revealed)
+    let left = max(0, (width - logo_columns) / 2)
+    let top = max(0, (height - len(lines) - 2) / 2)
+    let drawn = map(enumerate(lines), ((index, spans)) => rich([(str.repeat(" ", left), ())] + spans, { key: "splash:" + to_string(index), truncate: "end" }))
+    let tagline = rich([(str.repeat(" ", left + len(SIGN_LINES[0]) + 3), ()), ("news, markets and to-dos", "muted")], { key: "splash:tagline", truncate: "end" })
+    box({ key: "splash", focusable: true, on_text: "splash.skip", label: "ohmen", width: "fill", height: height, pad: [top, 0, 0, 0] }, drawn + [text("splash:gap", ""), tagline])
 }
 
 /// The panels a layout shows, in the order Tab walks them.
@@ -79,9 +96,9 @@ share fn place_words(model) -> [String] = match model.mode {
 }
 
 fn draw_dashboard(model, width, height) = {
-    let suggestions = if model.command_purpose == "symbol" => [symbol_suggestions(model, width)] else => []
-    let suggestion_rows = if len(suggestions) == 0 => 0 else => suggestion_height(model)
-    let body_height = max(1, height - CHROME_ROWS - suggestion_rows)
+    let suggestion_rows = if model.command_purpose == "symbol" => suggestion_height(model, height) else => 0
+    let suggestions = if suggestion_rows == 0 => [] else => [symbol_suggestions(model, width, suggestion_rows)]
+    let body_height = max(0, height - CHROME_ROWS - suggestion_rows)
     let body = match model.mode {
         "zoom" => draw_panel(model, model.focus, width, body_height),
         "detail" => box({ key: "detail", focusable: true, context: "detail", label: "Chart", width: "fill", height: body_height }, [
@@ -93,28 +110,37 @@ fn draw_dashboard(model, width, height) = {
     column([
         top_bar(model, width),
         text("gap", ""),
-        box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]),
-    ] + suggestions + [
+    ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
     ])
 }
 
 // The symbol box's suggestions, framed above it: symbol, name, where it
 // trades and what it is, the chosen one marked.
-fn symbol_suggestions(model, width) = {
-    let choices = model.symbol_choices ?? []
+fn symbol_suggestions(model, width, rows) = {
+    let every_choice = model.symbol_choices ?? []
+    let visible = max(1, rows - FRAME_ROWS)
+    let start = max(0, (model.symbol_at ?? 0) - visible + 1)
+    let choices = take(skip(every_choice, start), visible)
     let typed = str.trim(input_value(model.command))
     let lines = if len(choices) == 0 => [rich([(if typed == "" => "Type a company, fund or symbol" else => "Searching…", "muted")], { key: "suggestion:none", truncate: "end" })]
         else => map(enumerate(choices), ((index, choice)) => {
-            let chosen = index == (model.symbol_at ?? 0)
+            let chosen = index + start == (model.symbol_at ?? 0)
             let marker = if chosen => ("› ", "accent") else => ("  ", ())
             let left = [marker, (str.pad_end(choice.symbol, 10, " "), { fg: "fg", bold: true }), (choice.name, if chosen => "fg" else => "muted")]
             rich(spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], framed_row_width(width) + 2), { key: "suggestion:" + to_string(index), truncate: "end", style: if chosen => "selection" else => () })
         })
-    framed("suggestions", [("Add a symbol", { fg: "focus", bold: true })], [("↑↓ choose   enter adds   esc closes", "muted")], (width, suggestion_height(model)), true, false, column(lines, { width: "fill" }))
+    framed("suggestions", [("Add a symbol", { fg: "focus", bold: true })], [("↑↓ choose   enter adds   esc closes", "muted")], (width, rows), true, false, column(lines, { width: "fill" }))
 }
 
-fn suggestion_height(model) = max(1, len(model.symbol_choices ?? [])) + FRAME_ROWS
+// The suggestions' rows: all of them when the panels keep room for a
+// frame and two rows; else the whole body, the panels set aside.
+fn suggestion_height(model, height) = {
+    let available = max(FRAME_ROWS + 1, height - CHROME_ROWS)
+    let wanted = max(1, len(model.symbol_choices ?? [])) + FRAME_ROWS
+    // The narrow view's strip of panels takes a row of the body too.
+    if available - wanted >= LEAST_PANEL_ROWS + 1 => wanted else => available
+}
 
 fn draw_columns(model, width, height) = {
     let columns = LAYOUT_PANELS[model.layout] ?? LAYOUT_PANELS.overview
@@ -350,7 +376,15 @@ fn hint_words(model) = match model.mode {
     "detail" => "[ ] range   esc back ",
     "recent" => "enter open   esc back ",
     "reader" => "esc back   o open   ? keys ",
-    _ => "? keys   : command   g r recent   q quit ",
+    _ => add_hint(model.focus) + "? keys   : command   g r recent   q quit ",
+}
+
+// What a adds in the focused panel, for the status bar.
+fn add_hint(panel) = match panel {
+    "markets" => "a add symbol   ",
+    "todos" => "a add to-do   ",
+    "feeds" => "a add feed   ",
+    _ => "",
 }
 
 fn draw_reader(model, width, height) = {

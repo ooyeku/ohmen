@@ -27,6 +27,10 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 
+/// The opening mark: frames and the time between them (13 × 40 ms).
+share let SPLASH_FRAMES = 13
+share let SPLASH_FRAME_MS = 40
+
 /// How often the scheduler looks at the clock.
 share let TICK_MS = 15000
 
@@ -49,8 +53,8 @@ share fn ohmen_program(boot) = {
 // Every tag `update` answers: the keys' and the effects'.
 let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
-    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent",
-    "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
+    "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "feed.add", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -58,11 +62,25 @@ let HANDLED_TAGS = [
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus",
 ]
 
+// The fetches start at once; the mark plays over them when `boot`
+// asks for it, and the panels take focus when it ends.
 fn start(boot) = {
     let model = new_model(boot)
     let (scheduled, effects) = due_effects(boot, model)
-    (scheduled, effects + [focus(panel_key(model.focus))])
+    if boot.animate != true => return (scheduled, effects + [focus(panel_key(model.focus))])
+    ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
+
+// A frame of the opening mark, or its end. Nothing is scheduled after
+// the last frame: once it is over it costs nothing.
+fn step_splash(model) = {
+    if model.splash == () => return (model, [])
+    let frame = model.splash.frame + 1
+    if frame >= SPLASH_FRAMES => end_splash(model)
+    else => ({ ...model, splash: { frame: frame } }, [after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
+}
+
+fn end_splash(model) = ({ ...model, splash: () }, [focus(panel_key(model.focus))])
 
 fn subscriptions(boot, model) = {
     let ticking = [every(TICK_MS, "tick")]
@@ -71,7 +89,7 @@ fn subscriptions(boot, model) = {
 
 // Back, forward and the recent places move through history; every
 // other message is answered and the place it leaves on screen recorded.
-fn update(boot, model, message) = match message.tag {
+fn update(boot, model, message) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
     "forward" => step_history(boot, model, 1),
     "history.recent" => open_recent(model),
@@ -79,6 +97,15 @@ fn update(boot, model, message) = match message.tag {
         let (changed, effects) = if model.mode == "recent" => in_recent(boot, model, message) else => route(boot, model, message)
         (with_place_recorded(changed), effects)
     },
+}
+
+// While the mark plays, a key or a click ends it (and does nothing
+// else); everything else is answered as usual underneath.
+fn splash_update(boot, model, message) = {
+    if message.tag == "splash.frame" => return step_splash(model)
+    if message.source == "key" || message.source == "mouse" || message.tag == "splash.skip" => return end_splash(model)
+    let (changed, effects) = route(boot, model, message)
+    (changed, effects)
 }
 
 // The recent places list takes the list keys for itself.
@@ -127,7 +154,8 @@ fn route(boot, model, message) = match message.tag {
     "filter.edit" => edit_filter(model, message.arg),
     "command.open" => open_command_line(model, "", ()),
     "command.edit" => if model.command_purpose == "symbol" => edit_symbol_box(model, message.arg) else => ({ ...model, command: input_edit(model.command, message.arg) }, []),
-    "todo.add" => open_command_line(model, "add ", ()),
+    "todo.add" => open_command_line(model, "add todo ", ()),
+    "feed.add" => open_command_line(model, "add feed ", ()),
     "todo.edit" => edit_selected_todo(model),
     "refresh" => refresh_everything(boot, model),
     "undo" => undo_last(boot, model),
@@ -415,7 +443,7 @@ fn run_command(boot, model, typed) = {
         "" => (model, []),
         "hn" => if rest == "" => (with_rows({ ...model, search: () }), [])
             else => ({ ...model, running: col.unique(model.running + ["search"]) }, [task("search.fetched", () => fetch_hn_search(boot.get, rest, model.now), { key: "search" })]),
-        "add" => add_todo(boot, model, rest),
+        "add" => add_something(boot, model, skip(words, 1)),
         "edit" => edit_selected_todo(model),
         "watch" => add_watch(boot, model, rest),
         "unwatch" => remove_watch(boot, model, rest),
@@ -427,6 +455,19 @@ fn run_command(boot, model, typed) = {
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
         _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, feed, layout, refresh, open, quit`),
+    }
+}
+
+// :add symbol NVDA, :add todo <words>, :add feed <url> [folder]; :add
+// with no kind named is a to-do.
+fn add_something(boot, model, words) = {
+    let kind = str.to_lower(first(words) ?? "")
+    let rest = skip(words, 1)
+    match kind {
+        "symbol" => if len(rest) == 0 => ask_for_symbol(model) else => change_watchlist(boot, model, ["add"] + rest),
+        "todo" => add_todo(boot, model, str.join(rest, " ")),
+        "feed" => if len(rest) == 0 => open_command_line(model, "add feed ", ()) else => change_feeds(boot, model, ["add"] + rest),
+        _ => add_todo(boot, model, str.join(words, " ")),
     }
 }
 

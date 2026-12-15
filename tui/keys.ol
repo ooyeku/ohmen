@@ -1,7 +1,8 @@
 //! keys: one verb set everywhere. In any list: j/k move, Enter reads, o
 //! opens in the browser, s saves, x dismisses, t makes a to-do, y copies
-//! the link, m marks read or unread. Everywhere: / filters, : runs a
-//! command, r refreshes, u undoes, z zooms, L changes the layout, 1–5
+//! the link, m marks read or unread, a adds what the panel holds (a
+//! symbol, a to-do, a feed). Everywhere: / filters, : runs a command,
+//! r refreshes, u undoes, z zooms, L changes the layout, 1–5
 //! reach the panels, h or Backspace goes back and l forward, g r lists
 //! the recent places, ? shows these keys, q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
@@ -69,6 +70,9 @@ share let OHMEN_KEYS = [
 
     key(["down"], "Next suggestion", "choice.move:1", { when: "input" }),
     key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }),
+    key(["a"], "Add a to-do", "todo.add", { when: "todos" }),
+    key(["a"], "Follow a feed (its URL)", "feed.add", { when: "feeds" }),
+
     key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }),
     key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }),
 
@@ -79,7 +83,6 @@ share let OHMEN_KEYS = [
     key(["5"], "To-dos", "focus_panel:todos"),
     key(["/"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),
-    key(["a"], "Add a to-do", "todo.add"),
     key(["r"], "Refresh everything", "refresh"),
     key(["u"], "Undo", "undo"),
     key(["z"], "Zoom the panel, or back", "zoom"),

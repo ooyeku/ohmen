@@ -1,5 +1,12 @@
 # ohmen
 
+```
+╭───╮
+│   │   ╭─╮ │   ╭┬╮ ╭─╮ ┌─╮
+╰╮ ╭╯   │ │ ├─╮ │││ ├─┘ │ │
+╶╯ ╰╴   ╰─╯ ╵ ╵ ╵╵╵ ╰─╴ ╵ ╵
+```
+
 A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headlines, a market watchlist and my to-dos on one screen, with a reader for articles and comment threads.
 
 It's written in olang on the Heddle TUI framework.
@@ -32,7 +39,7 @@ There are four layouts, and `L` cycles through them:
 - `markets`: the watchlist and a chart of the selected symbol.
 - `focus`: to-dos and headlines.
 
-The top bar has the date, up to three clocks and the weather. The status bar shows:
+Each panel sits in a rounded frame with its title in the top edge and its counts at the right; the focused panel's frame is in the accent colour. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`). The status bar shows:
 
 - how long ago things refreshed
 - which sources are failing
@@ -69,15 +76,32 @@ Everywhere:
 | `Tab` `Shift+Tab` | the next or previous panel |
 | `/` | filter the panel |
 | `:` | the command line |
-| `a` | add a to-do |
+| `a` | add what the panel holds: a symbol in Markets, a to-do in To-dos, a feed in Feeds |
 | `r` | refresh everything |
 | `u` | undo (state changes, to-dos, the watchlist) |
 | `z` | zoom the panel, or back |
 | `L` | the next layout |
 | `?` | every key |
 | `ctrl+p` | the palette |
-| `Esc` | back |
+| `Esc` `h` `Backspace` `alt+Left` | go back |
+| `l` `alt+Right` | go forward |
+| `g r` | recent places, to jump back to one |
 | `q` | quit |
+
+Back and forward work like a browser's. Every place you open is kept: the dashboard in each layout, a zoomed panel, a story's comments or its article, a symbol's chart, search results. Going back puts the place on screen as you left it, with the same row selected and the reader scrolled to the same comment.
+
+In Markets:
+
+| key | does |
+|---|---|
+| `a` `+` | add a symbol: type a company or a ticker, pick from Yahoo's suggestions with the arrows, Enter adds it |
+| `d` `-` | remove the symbol (`u` brings it back) |
+| `f` | star the symbol: stars sit at the top of the panel |
+| `J` `K` | move a starred symbol down or up |
+| `Enter` | the symbol's chart, the whole window; `[` `]` change its range |
+| `p` | open the Markets layout on this symbol's chart |
+
+A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 
 In the reader:
 
@@ -90,7 +114,9 @@ In the reader:
 | `c` | switch between the comments and the article |
 | `1` to `9` | open a numbered link |
 | `o` `y` `s` `t` | as in a panel |
-| `Esc` `h` | back |
+| `[` `]` | back, forward |
+
+A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it.
 
 ## Commands
 
@@ -99,7 +125,9 @@ After `:`:
 | command | does |
 |---|---|
 | `hn <query>` | search Hacker News (Algolia); `hn` alone goes back to the tab |
-| `add <to-do>` | add a to-do |
+| `add symbol NVDA` | add a symbol to the watchlist (`add symbol` alone opens the search box) |
+| `add todo <to-do>` | add a to-do (`add <to-do>` works too) |
+| `add feed <url> [folder]` | follow a feed |
 | `watch rust` | mark stories and entries with that word |
 | `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
 | `unwatch <word or symbol>` | stop watching |
@@ -153,6 +181,7 @@ refresh_minutes = 20
 
 [markets]
 watchlist = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
+favourites = []         # starred symbols, kept in step with f in Markets
 refresh_seconds = 30
 stale_seconds = 180
 
@@ -169,6 +198,9 @@ zone = "local"          # or an IANA name, up to three clocks
 
 [watch]
 keywords = []
+
+[ui]
+animation = true        # the mark drawn as ohmen opens
 ```
 
 The cache is in `~/.local/share/ohmen/ohmen.db` (SQLite). `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the cache. `OHMEN_HOME` puts both in one folder.

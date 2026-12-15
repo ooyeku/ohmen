@@ -9,9 +9,10 @@ use core.opml { parse_opml, feeds_to_opml }
 use core.headlines { headlines_by_group }
 use core.times { local_day_number, clock_words, day_words, relative_day_words, date_to_day_number }
 use core.providers.quotes { price_words, signed_percent_words, is_stale }
+use core.brand { logo_lines }
 
-/// What `ohmen help` prints.
-share let USAGE = "ohmen: an always-open terminal dashboard
+/// What `ohmen help` prints, under the mark.
+share let USAGE_TEXT = "ohmen: an always-open terminal dashboard
 
   ohmen                          the dashboard
   ohmen brief [--json]           what changed since yesterday, from the cache
@@ -20,9 +21,16 @@ share let USAGE = "ohmen: an always-open terminal dashboard
   ohmen export                   the feeds followed, as OPML
   ohmen --json                   the cache's dashboard as JSON
   ohmen help                     this
+  ohmen --version                the version
 
 Settings: ~/.config/ohmen/config.toml. Data: ~/.local/share/ohmen.
 "
+
+/// ohmen's version, as olang.toml has it.
+share let VERSION = "0.1.0"
+
+/// The mark, then the usage.
+share let USAGE = str.join(logo_lines(), "\n") + "\n\n" + USAGE_TEXT
 
 let SECONDS_A_DAY = 86400
 let BRIEF_STORIES = 5
@@ -37,6 +45,8 @@ share fn run_command_line(boot, arguments) = match arguments {
     ["import", path] => import_feeds(boot, path),
     ["export"] => (0, feeds_to_opml(map(filter(load_feeds(boot.store), (feed) => feed.kind == "feed"), (feed) => { url: feed.url, title: feed.title, folder: feed.folder }))),
     ["help"] => (0, USAGE),
+    ["--version"] => (0, str.join(logo_lines(), "\n") + "\n\nohmen " + VERSION),
+    ["version"] => (0, "ohmen " + VERSION),
     ["--help"] => (0, USAGE),
     ["-h"] => (0, USAGE),
     _ => (2, USAGE),

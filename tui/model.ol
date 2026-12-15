@@ -85,6 +85,7 @@ share fn new_model(boot) = {
         detail_symbol: (),
         chart_symbol: meta.chart_symbol,
         favourites: meta.favourites ?? config.markets.favourites ?? [],
+        splash: (),
         history: new_history(),
         quote_problems: #{},
         symbol_choices: [],

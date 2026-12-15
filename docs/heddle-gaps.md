@@ -22,6 +22,18 @@ Written against olang 1.1.3 and Heddle 0.2.0 (the shelf copy). Nothing here was 
 
 **Testing tasks.** The driver needs every `task` stubbed by tag. The stub `(effect) => effect["fn"]()` runs the task's own function, so the fetchers run against a fixture `get`, but this isn't written down anywhere. The fuzzer answers tasks with any shape of value. So every `*.fetched` arm checks the answer's fields before using it (`fetched_value(message, fields)` in `tui/app.ol`).
 
+**A border's title can't hold anything at its right, and a list's scroll bar sits inside the border.** A framed panel wants its title at the left of the top edge and its count or state at the right (`╭─ Feeds ──── 213 unread ─╮`). `box`'s `title` takes one string, drawn bold in the border's own colour. A scrolling `list_view` inside a bordered box draws its bar one column in from the border, so the right edge reads `┃ │`. Workaround: `tui/frame.ol` draws its own frame (the top edge as spans, the sides as one-column texts, the list's bar standing in for the right side). That costs about 1.3 ms a frame at 180×45 over a `box` border.
+
+**The scroll bar can't be turned off.** `list_view` always draws one when the rows outrun the height.
+
+**`border_style` isn't documented.** It takes a theme token for the border's colour, which is what a focused-panel frame needs.
+
+**No mouse back and forward buttons.** Mouse events carry `left`, `middle`, `right`, `up` and `down` only, so the buttons on the side of a mouse can't drive history. Keyboard back and forward work.
+
+**The help overlay isn't seen by the program.** `?` opens Heddle's own help with no message to the program, so it can't be a place in ohmen's history (back from it is Esc, which Heddle handles).
+
+**No reduced-motion signal.** Nothing in Heddle says whether the person asked for less motion, so the opening animation has its own switches (`OHMEN_NO_ANIMATION=1`, `[ui] animation = false`).
+
 **Internals.** `heddle.vt` (the headless terminal) isn't public, so a captured byte stream can't be turned back into a screen outside Heddle's own tests. `lib.engine` is public, but only as `heddle.lib.engine`, while the error message suggests `heddle.engine`.
 
 ## olang
