@@ -146,7 +146,9 @@ share fn prefetch_idle(boot: Boot, model: Model) -> (Model, [Map]) = {
     start_prefetch(boot, model, next, "prefetch.idle")
 }
 
+// A list's divider ("Seen before") and group rows name no item.
 fn unread_items(model: Model, panel: String) -> [Item] = (model.rows[panel] ?? [])
+    |> filter((entry) => entry.kind == "item")
     |> map((entry) => model.items[entry.id])
     |> filter((item) => item != () && item.state == "unread")
 

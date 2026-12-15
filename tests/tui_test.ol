@@ -5,6 +5,7 @@
 use heddle.test { drive, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
 use tui.app { ohmen_program }
 use tui.terminal { events_to_pass }
+use tui.readings { prefetch_idle }
 use heddle.lib.engine { rt_turn, rt_drain }
 use core.config { default_config }
 use core.item { new_item }
@@ -107,6 +108,13 @@ test "a story that stays selected has its comments fetched ahead; the reader the
     assert_eq(reading.model().reader.loading, false)
     assert(str.contains(reading.text(), "ada"))
     assert_eq(len(filter(performed(reading), (effect) => show(effect.tag) == "reading.fetched" || show(effect.tag) == "reading.stored")), 0)
+}
+
+test "fetching ahead after a refresh passes over a list's divider" {
+    let model = started().model()
+    let divided = { ...model, rows: map_set(model.rows, "feeds", [{ kind: "divider", text: "Seen before" }] + (model.rows.feeds ?? [])) }
+    let (fetching, effects) = prefetch_idle(TEST_BOOT, divided)
+    assert_eq(len(effects), 1)
 }
 
 test "back and forward walk the places visited, the selection with them" {
