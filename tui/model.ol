@@ -11,6 +11,8 @@ use core.config { Config }
 use core.providers.quotes { Quote, QuoteAlert }
 use core.weather { Weather }
 use core.schedule { Slot }
+use core.hn { Comment }
+use core.html { Document }
 use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_words }
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
@@ -56,7 +58,7 @@ share type Message = {
 /// and `divider` their `text`.
 share type Row = {
     kind: String,
-    id: Any,
+    id: String,
     text: String,
     count: Int | (),
     rank: Int,
@@ -70,23 +72,38 @@ share type Reader = {
     kind: String,
     item_id: String,
     item: Item,
-    lines: [Any],
+    lines: [ReaderLine],
     top: Int,
     current: Int,
     folded: [Int],
-    comments: [Any],
-    document: Any,
+    comments: [Comment],
+    document: Document | (),
     loading: Bool,
-    error: Any,
+    error: String | (),
     return_mode: String,
     story: Any,
 }
+
+/// One line the reader shows: a line of a page (its `style`), or in a
+/// discussion a comment's header or text (`comment` its index, -1 for
+/// the story's own text).
+share type ReaderLine = { text: String, style: String, comment: Int, is_header: Bool, depth: Int }
 
 /// The text behind an item, kept in memory and in the store.
 share type Reading = { item_id: String, kind: String, value: Any, fetched_at: Int, source: String }
 
 /// A step `u` takes back: what a list was before.
 share type UndoStep = { kind: String, before: Any, favourites_before: [String] }
+
+/// A Hacker News search shown in place of a tab: the words asked and
+/// the story ids found, in rank order.
+share type Search = { query: String, ids: [Int] }
+
+/// The chart's quote fetched for a range longer than a day.
+share type Detail = { symbol: String, quote: Quote }
+
+/// The opening mark while it plays: the frame it is on.
+share type Splash = { frame: Int }
 
 /// The dashboard's whole state.
 share type Model = {
@@ -97,7 +114,7 @@ share type Model = {
     items: Map<String, Item>,
     hn_lists: Map<String, [Int]>,
     hn_tab: String,
-    search: Any,
+    search: Search | (),
     feeds: [StoredFeed],
     feed_folder: String,
     quotes: Map<String, Quote>,
@@ -105,7 +122,7 @@ share type Model = {
     alerts: [QuoteAlert],
     alerts_met: [String],
     quote_range: String,
-    detail: Any,
+    detail: Detail | (),
     todos: [Todo],
     weather: Weather | (),
     keywords: [String],
@@ -118,10 +135,13 @@ share type Model = {
     layout: String,
     focus: String,
     selected: Map<String, Any>,
-    filter: Any,
+    // the filter's input while it is open
+    filter: Map | (),
     filters: Map<String, String>,
-    command: String | (),
-    command_purpose: Any,
+    // the command line's input while it is open
+    command: Map | (),
+    // what the command line is for: a to-do's id, `"symbol"`, or `()` for a command
+    command_purpose: String | (),
     reader: Reader | (),
     undo: [UndoStep],
     notice: String,
@@ -134,7 +154,7 @@ share type Model = {
     detail_symbol: String | (),
     chart_symbol: String | (),
     favourites: [String],
-    splash: Any,
+    splash: Splash | (),
     history: History,
     quote_problems: Map<String, String>,
     symbol_choices: [Any],
@@ -162,7 +182,7 @@ share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feed
 share fn panel_key(panel: String) -> String = "panel:" + panel
 
 /// The panel a view key belongs to, or `()`.
-share fn panel_of_key(key) = {
+share fn panel_of_key(key: Any) -> String | () = {
     if key == () || !str.starts_with(show(key), "panel:") => return ()
     let name = str.substring(show(key), 6, str.length(show(key)))
     if contains(PANELS, name) => name else => ()
@@ -177,7 +197,7 @@ let SECONDS_A_MINUTE = 60
 /// `boot` has `config`, `now`, `items`, `lists`, `feeds`, `quotes`,
 /// `todos`, `meta` (`looked`, `alerts`, `keywords`, `watchlist`), and
 /// `offsets` (each clock zone's offset from UTC).
-share fn new_model(boot) = {
+share fn new_model(boot: Boot) -> Model = {
     let config = boot.config
     let meta = boot.meta ?? #{}
     let lists = boot.lists ?? #{}
@@ -249,7 +269,7 @@ share fn new_model(boot) = {
 
 /// The slots of the schedule: one per source, each due when what the
 /// store has is older than its pace.
-share fn first_slots(config, lists, feeds, quotes, now: Int) = {
+share fn first_slots(config: Config, lists: Map<String, StoryList>, feeds: [StoredFeed], quotes: Map<String, Quote>, now: Int) -> Map<String, Slot> = {
     let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
     let quotes_fetched = fold(map_values(quotes), 0, (latest, quote) => max(latest, quote.fetched_at ?? 0))
     let feed_due = fold(feeds, now + config.feeds.refresh_minutes * SECONDS_A_MINUTE, (soonest, feed) => min(soonest, feed.next_at))
@@ -269,7 +289,7 @@ let HEADLINE_CLOCK_SECONDS = 300
 
 /// `model` with every panel's rows worked out again, and each panel's
 /// selection kept on the thing it was on.
-share fn with_rows(unworded) = {
+share fn with_rows(unworded: Model) -> Model = {
     let model = with_feed_links(with_headline_words(unworded))
     let rows = #{
         "hn": hn_rows(model),
@@ -295,14 +315,14 @@ share fn with_rows(unworded) = {
 // dismissed), the filter, the settings and the clock to five minutes.
 // Ranking them is the dearest part of the rows, so they are worked out
 // again only when this changes.
-fn headline_key(model) = {
+fn headline_key(model: Model) -> String = {
     let headline_ids = map_keys(model.headline_words)
     let dismissed = len(filter(headline_ids, (id) => (model.items[id] ?? { state: "" }).state == "dismissed"))
     show((len(headline_ids), dismissed, model.filters.headlines ?? "", model.now / HEADLINE_CLOCK_SECONDS, model.config.headlines))
 }
 
 /// The row a panel's selection is on, or `()` when it has none.
-share fn selected_row(model, panel: String) = {
+share fn selected_row(model: Model, panel: String) -> Row | () = {
     let rows = model.rows[panel] ?? []
     let index = model.at[panel] ?? 0
     if index >= 0 && index < len(rows) && contains(SELECTABLE_KINDS, rows[index].kind) => rows[index] else => ()
@@ -310,14 +330,14 @@ share fn selected_row(model, panel: String) = {
 
 /// The item a panel's selection is on (an HN story, a feed's entry, a
 /// headline's lead), or `()`.
-share fn selected_item(model, panel: String) = {
+share fn selected_item(model: Model, panel: String) -> Item | () = {
     let row = selected_row(model, panel)
     if row == () || row.id == () => () else => model.items[row.id]
 }
 
 /// `model` with a panel's selection moved by `step` selectable rows
 /// (`"top"`, `"bottom"`, or a number, a page being a number too).
-share fn with_selection_moved(model, panel: String, step) = {
+share fn with_selection_moved(model: Model, panel: String, step: Int | String) -> Model = {
     let rows = model.rows[panel] ?? []
     let selectable = filter(0..len(rows), (index) => contains(SELECTABLE_KINDS, rows[index].kind))
     if len(selectable) == 0 => return model
@@ -332,38 +352,38 @@ share fn with_selection_moved(model, panel: String, step) = {
 }
 
 /// `model` with a panel's selection on row `index`.
-share fn with_selected_index(model, panel: String, index: Int) = {
+share fn with_selected_index(model: Model, panel: String, index: Int) -> Model = {
     let rows = model.rows[panel] ?? []
     if index < 0 || index >= len(rows) => return model
     { ...model, selected: map_set(model.selected, panel, row_identity(rows[index])), at: map_set(model.at, panel, index) }
 }
 
 /// The unread items a panel shows.
-share fn unread_count(model, panel: String) -> Int = model.unread[panel] ?? 0
+share fn unread_count(model: Model, panel: String) -> Int = model.unread[panel] ?? 0
 
 // Unread stories and entries that hold a watched word.
-fn count_watched(model) -> Int =
+fn count_watched(model: Model) -> Int =
     if len(model.keywords) == 0 => 0
     else => len(filter(map_values(model.items), (item) => item.state == "unread" && (item.kind == "hn" || item.kind == "feed") && is_watched(model, item)))
 
-fn count_unread(model, rows) -> Int =
+fn count_unread(model: Model, rows: [Row]) -> Int =
     len(filter(rows, (row) => row.kind == "item" && is_unread(model.items[row.id] ?? { state: "read" })))
 
 /// Today's day number where the reader is.
-share fn today_of(model) -> Int = local_day_number(model.now, model.offsets.local ?? 0)
+share fn today_of(model: Model) -> Int = local_day_number(model.now, model.offsets.local ?? 0)
 
 /// Does the item's title hold one of the watched words?
-share fn is_watched(model, item: Item) -> Bool = {
+share fn is_watched(model: Model, item: Item) -> Bool = {
     if len(model.keywords) == 0 => return false
     let lowered = str.to_lower(item.title)
     any(model.keywords, (keyword) => contains(str.words(unwrap(re.replace("[^\\p{L}\\p{N}\\s+#.-]", lowered, " "))), keyword))
 }
 
 /// The feeds' folders, in the order the feeds were added.
-share fn feed_folders(model) -> [String] =
+share fn feed_folders(model: Model) -> [String] =
     col.unique(map(filter(model.feeds, (feed) => feed.kind == "feed"), (feed) => feed.folder)) |> filter((folder) => folder != "")
 
-fn hn_rows(model) = {
+fn hn_rows(model: Model) -> [Row] = {
     let ids = if model.search != () => model.search.ids else => model.hn_lists[model.hn_tab] ?? []
     let looked = model.looked.hn ?? 0
     let mut rows = []
@@ -378,7 +398,7 @@ fn hn_rows(model) = {
 
 // An entry whose link is on the Hacker News list shown is left out of
 // the feeds: it is read once, with its discussion.
-fn feed_rows(model) = {
+fn feed_rows(model: Model) -> [Row] = {
     let folder = model.feed_folder
     let looked = model.looked.feeds ?? 0
     let on_hn = hn_links(model)
@@ -394,7 +414,7 @@ fn feed_rows(model) = {
 }
 
 // The links of the Hacker News stories shown, as a set.
-fn hn_links(model) = {
+fn hn_links(model: Model) -> Map<String, Bool> = {
     let ids = if model.search != () => model.search.ids else => model.hn_lists[model.hn_tab] ?? []
     fold(ids, #{}, (links, id) => {
         let item = model.items["hn:" + to_string(id)]
@@ -404,7 +424,7 @@ fn hn_links(model) = {
 
 // Every feed entry's link without what does not change the page, worked
 // out once an entry.
-fn with_feed_links(model) = {
+fn with_feed_links(model: Model) -> Model = {
     let known = model.feed_links
     let entries = filter(map_values(model.items), (item) => item.kind == "feed")
     let missing = filter(entries, (item) => !map_has_key(known, item.id))
@@ -413,13 +433,13 @@ fn with_feed_links(model) = {
 }
 
 // Unread entries in each feed folder.
-fn unread_by_folder(model) =
+fn unread_by_folder(model: Model) -> Map<String, Int> =
     fold(map_values(model.items), #{}, (counts, item) =>
         if item.kind == "feed" && is_unread(item) => map_set(counts, item.folder, (counts[item.folder] ?? 0) + 1) else => counts)
 
 // The telling words of every headline, worked out once an entry: they
 // are most of what ranking the headlines costs.
-fn with_headline_words(model) = {
+fn with_headline_words(model: Model) -> Model = {
     let known = model.headline_words
     let oldest = model.now - HEADLINE_HOURS * SECONDS_AN_HOUR
     let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && item.time >= oldest)
@@ -430,7 +450,7 @@ fn with_headline_words(model) = {
     { ...model, headline_words: words }
 }
 
-fn headline_rows(model) = {
+fn headline_rows(model: Model) -> [Row] = {
     if !model.config.headlines.enabled => return []
     let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && matches_filter(model, "headlines", item))
     let words_of = (item) => model.headline_words[item.id] ?? telling_words(item.title)
@@ -444,13 +464,13 @@ fn headline_rows(model) = {
 }
 
 // The starred symbols first, in their order, then the rest.
-fn market_rows(model) = {
+fn market_rows(model: Model) -> [Row] = {
     let favourites = filter(model.favourites ?? [], (symbol) => contains(model.watchlist, symbol))
     let others = filter(model.watchlist, (symbol) => !contains(favourites, symbol))
     map(favourites + others, (symbol) => { kind: "quote", id: symbol })
 }
 
-fn todo_rows(model) = {
+fn todo_rows(model: Model) -> [Row] = {
     let today = today_of(model)
     let mut rows = []
     for bucket in TODO_BUCKETS {
@@ -463,22 +483,22 @@ fn todo_rows(model) = {
     rows
 }
 
-fn bucket_title(bucket) = match bucket {
+fn bucket_title(bucket: String) -> String = match bucket {
     "today" => "Today",
     "upcoming" => "Upcoming",
     _ => "Someday",
 }
 
-fn matches_filter(model, panel, item) = matches_text(model, panel, item.title + " " + item.source)
+fn matches_filter(model: Model, panel: String, item: Item) -> Bool = matches_text(model, panel, item.title + " " + item.source)
 
-fn matches_text(model, panel, text) = {
+fn matches_text(model: Model, panel: String, text: String) -> Bool = {
     let wanted = model.filters[panel] ?? ""
     wanted == "" || str.contains(str.to_lower(text), str.to_lower(wanted))
 }
 
-fn row_identity(row) = row.id ?? row.text ?? ""
+fn row_identity(row: Row) -> String = row.id ?? row.text ?? ""
 
-fn index_of_selection(rows, identity) = {
+fn index_of_selection(rows: [Row], identity: String | ()) -> Int = {
     if identity != () => {
         for (index, row) in enumerate(rows) {
             if row_identity(row) == identity && contains(SELECTABLE_KINDS, row.kind) => return index
@@ -490,9 +510,9 @@ fn index_of_selection(rows, identity) = {
     0
 }
 
-fn slot_due_after(every, fetched_at) = { ...new_slot(every), next_at: if fetched_at == 0 => 0 else => fetched_at + every }
+fn slot_due_after(every: Int, fetched_at: Int) -> Slot = { ...new_slot(every), next_at: if fetched_at == 0 => 0 else => fetched_at + every }
 
-fn initial_refresh_times(lists, feeds) = {
+fn initial_refresh_times(lists: Map<String, StoryList>, feeds: [StoredFeed]) -> Map<String, Int> = {
     let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
     let feeds_fetched = fold(feeds, 0, (latest, feed) => max(latest, feed.fetched_at))
     #{ "hn": hn_fetched, "feeds": feeds_fetched }
