@@ -33,10 +33,28 @@ test "a tab's stories are fetched, kept with the list, and one that fails is ski
     assert_eq(load_lists(store).top.ids, [8863, 8864, 8865])
 }
 
-test "a discussion comes a level at a time and flattens" {
+test "without Algolia, a discussion comes a level at a time and flattens" {
     let answer = unwrap(fetch_discussion(hn_get, 8864))
     assert_eq(map(answer.comments, (comment) => (comment.author, comment.depth)), [("ada", 0), ("bo", 1)])
     assert(is_err(fetch_discussion(hn_get, 1)))
+}
+
+// Algolia's whole thread for story 8864, oldest first, beside a story
+// that ranks its replies the other way round.
+let ALGOLIA_THREAD = "{\"id\": 8864, \"author\": \"pg\", \"children\": [" +
+    "{\"id\": 9001, \"author\": \"ada\", \"text\": \"Nice\", \"created_at_i\": 1797350100, \"children\": [{\"id\": 9002, \"author\": \"bo\", \"text\": \"Agreed\", \"created_at_i\": 1797350200, \"children\": []}]}," +
+    "{\"id\": 9003, \"author\": \"cy\", \"text\": \"Later\", \"created_at_i\": 1797350300, \"children\": []}," +
+    "{\"id\": 9004, \"author\": null, \"text\": null, \"created_at_i\": 1797350400, \"children\": []}]}"
+
+fn thread_get(url, headers) =
+    if str.contains(url, "/item/8864.json") => ok_response("{\"id\": 8864, \"type\": \"story\", \"title\": \"Second\", \"kids\": [9003, 9001, 9004]}")
+    else if str.contains(url, "hn.algolia.com/api/v1/items/8864") => ok_response(ALGOLIA_THREAD)
+    else => hn_get(url, headers)
+
+test "a discussion comes whole from Algolia in the order Hacker News ranks it" {
+    let answer = unwrap(fetch_discussion(thread_get, 8864))
+    assert_eq(map(answer.comments, (comment) => (comment.author, comment.depth, comment.replies)), [("cy", 0, 0), ("ada", 0, 1), ("bo", 1, 0)])
+    assert_eq(answer.story.title, "Second")
 }
 
 test "a search answers stories from Algolia" {

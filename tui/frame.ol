@@ -13,8 +13,8 @@ use tui.plan { FRAME_ROWS }
 let THIN = { top_left: "╭", top_right: "╮", bottom_left: "╰", bottom_right: "╯", across: "─", down: "│" }
 let HEAVY = { top_left: "┏", top_right: "┓", bottom_left: "┗", bottom_right: "┛", across: "━", down: "┃" }
 // The focused frame's right edge doubles as the list's scroll bar: the
-// track is dashed, the part showing is solid.
-let SCROLL_TRACK = "╏"
+// part of the list on screen stays in the accent, the rest of the edge
+// turns the quiet border colour.
 
 /// A framed panel `size` cells big: `title` (spans) set into the top
 /// edge, `facts` (spans) at the right of it, and `body` inside, a column
@@ -28,7 +28,7 @@ share fn framed(key: String, title, facts, size, focused: Bool, body, options = 
     let lines = if focused => HEAVY else => THIN
     let inner_height = max(0, height - FRAME_ROWS)
     let left = text(key + ":left", str.join(map(0..inner_height, (unused) => lines.down), "\n"), { style: edge, width: 1, height: inner_height })
-    let right = text(key + ":right", right_edge(lines, inner_height, if focused => options.scroll else => ()), { style: edge, width: 1, height: inner_height })
+    let right = rich(right_edge(lines, inner_height, edge, if focused => options.scroll else => ()), { key: key + ":right", width: 1, height: inner_height })
     let props = {
         key: key, dir: "column", width: width, height: height,
         context: options.context, focusable: options.context != (), label: options.label,
@@ -46,14 +46,21 @@ share fn framed_row_width(width: Int) -> Int = max(4, width - 4)
 
 fn edge_style(focused: Bool) = if focused => { fg: "focus", bold: true } else => "border"
 
-// The right edge, a scroll bar when the list runs past the frame.
-fn right_edge(lines, height, scroll) = {
-    if scroll == () => return str.join(map(0..height, (unused) => lines.down), "\n")
+// The right edge as spans, a line a row: a scroll bar when the list
+// runs past the frame.
+fn right_edge(lines, height, edge, scroll) = {
+    let plain = [(str.join(map(0..height, (unused) => lines.down), "\n"), edge)]
+    if scroll == () || height == 0 => return plain
     let (top, shown, count) = scroll
-    if count <= shown || height == 0 => return str.join(map(0..height, (unused) => lines.down), "\n")
+    if count <= shown => return plain
     let thumb_size = clamp(height * shown / count, 1, height)
     let thumb_from = min(height - thumb_size, (height - thumb_size) * top / max(1, count - shown))
-    str.join(map(0..height, (index) => if index >= thumb_from && index < thumb_from + thumb_size => lines.down else => SCROLL_TRACK), "\n")
+    let part = (rows, style) => if rows <= 0 => [] else => [(str.join(map(0..rows, (unused) => lines.down), "\n"), style)]
+    let breaks = (before) => if before => [("\n", ())] else => []
+    let above = part(thumb_from, "border")
+    let thumb = part(thumb_size, edge)
+    let below = part(height - thumb_from - thumb_size, "border")
+    above + breaks(len(above) > 0) + thumb + breaks(len(below) > 0) + below
 }
 
 // "╭─ Title ─────────── facts ─╮", `width` cells, the title truncated

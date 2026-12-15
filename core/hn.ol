@@ -21,6 +21,9 @@ share let HN_TABS = [("top", "Top"), ("best", "Best"), ("new", "New"), ("ask", "
 /// The Firebase API's root.
 share let HN_API = "https://hacker-news.firebaseio.com/v0/"
 
+/// Algolia's endpoint for an item with its whole thread, in one answer.
+share let HN_THREAD_API = "https://hn.algolia.com/api/v1/items/"
+
 /// Algolia's search endpoint for Hacker News.
 share let HN_SEARCH_API = "https://hn.algolia.com/api/v1/search"
 
@@ -43,6 +46,9 @@ share fn list_url(tab: String) -> String = `${HN_API}${tab}stories.json`
 
 /// The address of one item.
 share fn item_url(id: Int) -> String = `${HN_API}item/${id}.json`
+
+/// The address of story `id`'s whole thread on Algolia.
+share fn thread_url(id: Int) -> String = `${HN_THREAD_API}${id}`
 
 /// The id ohmen keeps a story under.
 share fn story_item_id(id: Int) -> String = `${ITEM_ID_PREFIX}${id}`
@@ -118,6 +124,29 @@ share fn flatten_thread(by_id, root_id: Int) -> [Comment] = {
     let root = by_id[to_string(root_id)]
     if root == () => return []
     comments_under(by_id, root.kids ?? [], 0)
+}
+
+/// The comments of an Algolia thread (`tree`, the story with its replies
+/// nested under `children`), flattened as `flatten_thread` does. Replies
+/// to the story follow `ranked_ids`, Hacker News's own order, where it is
+/// known; Algolia gives deeper replies oldest first.
+share fn flatten_algolia_thread(tree, ranked_ids) -> [Comment] = {
+    if tree == () || tree.id == () => return []
+    let by_id = algolia_items(tree, #{})
+    let root = by_id[to_string(tree.id)]
+    let ranked = if ranked_ids == () || len(ranked_ids) == 0 => root.kids else => ranked_ids + filter(root.kids, (id) => !contains(ranked_ids, id))
+    flatten_thread(map_set(by_id, to_string(tree.id), { ...root, kids: ranked }), tree.id)
+}
+
+// Each node of an Algolia tree as Firebase answers an item: `by`, `time`,
+// `text`, `kids`, and `deleted` for one with no author or text left.
+fn algolia_items(node, by_id) = {
+    let children = filter(node.children ?? [], (child) => child != () && child.id != ())
+    let item = {
+        by: node.author, time: node.created_at_i ?? 0, text: node.text,
+        kids: map(children, (child) => child.id), deleted: node.author == () && node.text == (),
+    }
+    fold(children, map_set(by_id, to_string(node.id), item), (all, child) => algolia_items(child, all))
 }
 
 /// The thread with every comment under a folded one left out. `folded`

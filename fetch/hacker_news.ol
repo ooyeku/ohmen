@@ -1,9 +1,10 @@
 //! fetch/hacker_news: Hacker News over the network. A tab's list and its stories
 //! are fetched together (the stories side by side) and written to the
-//! store; a discussion is fetched a level at a time; a search goes to
-//! Algolia and is not kept.
+//! store; a discussion comes whole from Algolia beside the story from
+//! Hacker News (a level at a time from Hacker News when Algolia fails);
+//! a search goes to Algolia and is not kept.
 
-use core.hn { list_url, item_url, parse_story_ids, story_from_json, flatten_thread, search_url, search_results }
+use core.hn { list_url, item_url, thread_url, parse_story_ids, story_from_json, flatten_thread, flatten_algolia_thread, search_url, search_results }
 use core.store { save_items, save_list }
 use fetch.net { body_of }
 
@@ -25,9 +26,20 @@ share fn fetch_hn_tab(store, get, tab: String, count: Int, now: Int) = {
     Ok({ tab: tab, ids: ids, stories: stories })
 }
 
-/// Fetch a story's discussion, a level of replies at a time (each level
-/// side by side), up to MOST_COMMENTS; answer `{ story_id, comments }`.
+/// Fetch a story's discussion: the story from Hacker News (for the order
+/// it ranks the replies in) and the whole thread from Algolia, side by
+/// side, in one request each. Answer `{ story_id, story, comments }`.
 share fn fetch_discussion(get, story_id: Int) = {
+    let (story_response, thread_response) = match par_map([item_url(story_id), thread_url(story_id)], (url) => get(url, #{})) { [first_answer, second_answer] => (first_answer, second_answer) }
+    let story = match story_response { Ok(answer) if answer.status == 200 => unwrap_or(json.parse(answer.body), ()), _ => () }
+    let tree = match thread_response { Ok(answer) if answer.status == 200 => unwrap_or(json.parse(answer.body), ()), _ => () }
+    if story == () || tree == () || tree.id == () => return fetch_discussion_by_levels(get, story_id)
+    Ok({ story_id: story_id, story: story, comments: take(flatten_algolia_thread(tree, story.kids ?? []), MOST_COMMENTS) })
+}
+
+/// Fetch a story's discussion from Hacker News alone, a level of replies
+/// at a time (each level side by side), up to MOST_COMMENTS.
+share fn fetch_discussion_by_levels(get, story_id: Int) = {
     let mut by_id = #{}
     let mut level = [story_id]
     let mut fetched = 0

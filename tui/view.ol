@@ -351,22 +351,31 @@ fn add_hint(panel) = match panel {
     _ => "",
 }
 
+// The reader: the page in a frame of its own at a reading measure,
+// centred, its kind in the top edge and where it comes from beside it.
 fn draw_reader(model, width, height) = {
     let reader = model.reader
     let measure = reader_measure(width)
-    let margin = max(1, (width - measure) / 2)
+    let frame_width = min(width, measure + 4)
+    let margin = max(0, (width - frame_width) / 2)
     let header = reader_header(model, reader, measure)
-    let body_rows = max(1, height - CHROME_ROWS - len(header) - 1)
+    let body_rows = reader_body_rows(model)
     let lines = reader.lines ?? []
-    let shown = take(skip(lines, reader.top ?? 0), body_rows)
+    let top = reader.top ?? 0
+    let shown = take(skip(lines, top), body_rows)
     let body = if reader.loading && len(lines) == 0 => [text("reader:loading", "Loading…", { style: "muted", truncate: "end" })]
         else if reader.error != () && len(lines) == 0 => [text("reader:error", "Could not load: " + reader.error, { style: "warn", truncate: "end" })]
-        else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, (reader.top ?? 0) + index, measure))
-    let page = column(header + [text("reader:gap", "")] + body, { width: measure })
+        else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, index, measure))
+    let page = column(header + [text("reader:gap", "")] + body, { width: "fill" })
+    let kind_words = if reader.kind == "discussion" => "Comments" else => "Article"
+    let item = model.items[reader.item_id] ?? reader.item
+    let facts = if item == () => [] else => [(domain_of(item.url), "muted")]
+    let framed_page = framed("reader", focused_title(kind_words), facts, (frame_width, max(FRAME_ROWS + 1, height - CHROME_ROWS)), true, page,
+        { context: "reader", label: "Reader", scroll: (top, body_rows, len(lines)) })
     column([
         top_bar(model, width),
         text("gap", ""),
-        box({ key: "reader", focusable: true, context: "reader", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS), label: "Reader" }, [page]),
+        box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]),
         bottom_line(model, width),
     ])
 }
@@ -378,20 +387,22 @@ share fn reader_measure(width: Int) -> Int = min(READING_MEASURE + 8, max(20, wi
 share fn reader_body_rows(model) -> Int = {
     let (width, height) = model.size
     let header_rows = len(reader_header(model, model.reader, reader_measure(width)))
-    max(1, height - CHROME_ROWS - header_rows - 1)
+    max(1, height - CHROME_ROWS - FRAME_ROWS - header_rows - 1)
 }
 
+// The page's head: the title, then one line of where it comes from, who
+// wrote it and when (with the score and comments of a story).
 fn reader_header(model, reader, measure) = {
     let item = model.items[reader.item_id] ?? reader.item
     if item == () => return []
     let title_lines = take(wrap_plain(item.title, measure), 3)
-    let what = if reader.kind == "discussion" => `${item.comments} comments` else => item.source
-    let facts = [what, if item.author == "" => () else => "by " + item.author, age_words(item.time, model.now) + " ago", if item.kind == "hn" => `${item.score} points` else => ()]
-        |> filter((fact) => fact != ())
-    let url_line = domain_of(item.url)
-    let switch_hint = if item.kind == "hn" => (if reader.kind == "discussion" => "  c article" else => "  c comments") else => ""
+    let source = if item.kind == "hn" => "Hacker News" else => item.source
+    let facts = [source, if item.author == "" => () else => item.author, age_words(item.time, model.now) + " ago",
+        if item.kind == "hn" => `${item.score} points · ${item.comments} comments` else => ()]
+        |> filter((fact) => fact != () && fact != "")
+    let switch_hint = if item.kind == "hn" => (if reader.kind == "discussion" => "c article" else => "c comments") else => ""
     map(enumerate(title_lines), ((index, line)) => text("reader:title:" + to_string(index), line, { style: { fg: "heading", bold: true }, truncate: "end" }))
-        + [rich([(str.join(facts, " · "), "muted"), ("   " + url_line + switch_hint, "muted")], { key: "reader:facts", truncate: "end" })]
+        + [rich(spans_with_right([(str.join(facts, " · "), "muted")], [(switch_hint, "muted")], measure), { key: "reader:facts", truncate: "end" })]
 }
 
 fn reader_line(reader, line, index, measure) = {

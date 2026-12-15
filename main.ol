@@ -11,6 +11,7 @@ use heddle { run, program_args }
 use cli.boot { read_boot }
 use cli.commands { run_command_line, USAGE }
 use tui.app { ohmen_program }
+use tui.terminal { ohmen_terminal }
 
 let arguments = program_args(skip(os.args(), 1))
 
@@ -24,7 +25,7 @@ match read_boot() {
         eprintln(`ohmen: could not open its store: ${show(why)}`)
         os.exit(1)
     },
-    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) })) else => {
+    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) }), { backend: ohmen_terminal() }) else => {
         let (code, output) = run_command_line(boot, arguments)
         if output != "" => print(if str.ends_with(output, "\n") => output else => output + "\n")
         os.exit(code)
