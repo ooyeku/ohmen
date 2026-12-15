@@ -4,7 +4,7 @@
 //! a first run), and everything cached in it, so the dashboard paints
 //! from the cache at once and the network only brings it up to date.
 
-use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, STORE_FILE_NAME }
+use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, STORE_FILE_NAME }
 use core.config { DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
@@ -53,6 +53,7 @@ share fn read_boot() = {
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
     follow_starting_feeds(store)?
     prune_items(store, now)?
+    prune_readings(store, now)?
     Ok({
         config: settings.config,
         config_problem: settings.problem,

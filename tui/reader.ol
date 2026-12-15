@@ -4,19 +4,11 @@
 use heddle { task, focus }
 use core.hn { hn_id_of, visible_comments, thread_lines, next_top_level, previous_top_level, story_from_json }
 use core.item { new_item }
-use core.html { document_lines, html_to_document, html_to_plain_text }
-use core.store { load_summary }
-use fetch.hacker_news { fetch_discussion }
-use fetch.feeds { fetch_article }
+use core.html { document_lines, html_to_document }
 use tui.view { reader_measure, reader_body_rows }
 use tui.common { open_url_effect, with_states, fetched_value, with_notice }
+use tui.readings { kept_reading, with_kept_reading, is_stale_reading, stored_reading, summary_reading, fetch_reading, reading_key, is_prefetching }
 
-// An article's summary shorter than this is a teaser: the page itself
-// is fetched for the reader.
-let LEAST_SUMMARY_CHARACTERS = 600
-
-// Discussions kept for going back and forth without fetching again.
-let MOST_KEPT_DISCUSSIONS = 8
 let HN_ITEM_LINK = "news.ycombinator.com/item?id="
 
 /// Open `item` in the reader: its discussion when it is a Hacker News
@@ -35,28 +27,92 @@ share fn open_reader(boot, model, item, kind = (), resume = ()) = {
     (loaded, effects + load_effects + [focus("reader")])
 }
 
+// The reader shows what it has at once: a reading kept in memory, else
+// what the store has (a moment later, off the UI turn), else the
+// summary while the page or the comments come over the network.
 fn load_reader(boot, model) = {
     let reader = model.reader
     let item = model.items[reader.item_id] ?? reader.item
-    // Items come from the store without their summaries; the reader asks
-    // for the one it shows.
-    if item.summary == "" && boot.store != () && reader.summary_asked != true => {
-        let asking = { ...model, reader: { ...reader, summary_asked: true, loading: true } }
-        return (asking, [task("summary.loaded", () => Ok({ id: item.id, summary: load_summary(boot.store, item.id) }), { key: "reader" })])
+    let kept = kept_reading(model, item.id, reader.kind)
+    if kept != () => {
+        let shown = with_reading(model, kept)
+        return (shown, if is_stale_reading(kept, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => [])
     }
-    if reader.kind == "discussion" => {
-        let id = hn_id_of(item.id)
-        let story_text = if item.summary == "" => () else => html_to_document(item.summary)
-        let kept = (model.discussions ?? #{})[item.id]
-        if kept != () => return (with_reader_lines({ ...model, reader: { ...reader, document: story_text, comments: kept, loading: false } }), [])
-        let waiting = with_reader_lines({ ...model, reader: { ...reader, document: story_text, loading: true } })
-        return (waiting, [task("discussion.fetched", () => fetch_discussion(boot.get, id), { key: "reader" })])
+    let kind = reader.kind
+    let store = boot.store
+    let waiting = with_reader_lines({ ...model, reader: { ...reader, loading: true, error: () } })
+    (waiting, [task("reading.stored", () => Ok(stored_reading(store, item, kind)), { key: "reader" })])
+}
+
+fn network_effect(boot, item, kind, now) = task("reading.fetched", () => fetch_reading(boot, item, kind, now), { key: "reader" })
+
+/// What the store had for the reader: shown when it is the reading,
+/// else the summary shown while the network brings the rest (unless a
+/// fetch ahead is already bringing it).
+share fn on_reading_stored(boot, model, message) = {
+    let reader = model.reader
+    let answer = match fetched_value(message, ["item_id", "kind", "summary"]) { Ok(value) => value, Err(why) => return (model, []) }
+    if reader == () || answer.item_id != reader.item_id || answer.kind != reader.kind => return (model, [])
+    let known = model.items[answer.item_id]
+    let items = if known == () || answer.summary == "" => model.items else => map_set(model.items, answer.item_id, { ...known, summary: answer.summary })
+    let with_summary = { ...model, items: items }
+    let item = items[answer.item_id] ?? reader.item
+    if answer.reading != () => {
+        let shown = with_reading(with_kept_reading(with_summary, answer.reading), answer.reading)
+        return (shown, if is_stale_reading(answer.reading, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => [])
     }
-    let summary = html_to_document(item.summary)
-    let summary_length = str.length(html_to_plain_text(item.summary))
-    let shown = with_reader_lines({ ...model, reader: { ...reader, document: summary, loading: summary_length < LEAST_SUMMARY_CHARACTERS } })
-    if summary_length >= LEAST_SUMMARY_CHARACTERS || item.url == "" => (shown, [])
-    else => (shown, [task("article.fetched", () => fetch_article(boot.get, item.url), { key: "reader" })])
+    let from_summary = if reader.kind == "article" => summary_reading(item.id, answer.summary, model.now) else => ()
+    if from_summary != () => return (with_reading(with_kept_reading(with_summary, from_summary), from_summary), [])
+    let preview = if reader.kind == "article" && answer.summary != "" => { ...reader, document: html_to_document(answer.summary) } else => reader
+    let waiting = with_reader_lines({ ...with_summary, reader: { ...preview, loading: true } })
+    if is_prefetching(model, reading_key(item.id, reader.kind)) => (waiting, [])
+    else => (waiting, [network_effect(boot, item, reader.kind, model.now)])
+}
+
+/// A reading that came over the network for the reader.
+share fn on_reading_fetched(model, message) = {
+    let reader = model.reader
+    match fetched_value(message, ["item_id", "kind", "value"]) {
+        Err(why) => if reader == () => (model, []) else => ({ ...model, reader: { ...reader, loading: false, error: why } }, []),
+        Ok(reading) => {
+            let kept = with_kept_reading(model, reading)
+            (if is_reading_of(reader, reading) => with_reading(kept, reading) else => kept, [])
+        },
+    }
+}
+
+/// A fetch ahead ended that may have been bringing the reader's reading
+/// (`waited`, its key): shown when it came, fetched by the reader when it
+/// did not.
+share fn after_prefetch(boot, model, waited) = {
+    let reader = model.reader
+    if reader == () || !reader.loading || waited != reading_key(reader.item_id, reader.kind) => return (model, [])
+    let kept = kept_reading(model, reader.item_id, reader.kind)
+    if kept != () => (with_reading(model, kept), [])
+    else => (model, [network_effect(boot, model.items[reader.item_id] ?? reader.item, reader.kind, model.now)])
+}
+
+fn is_reading_of(reader, reading) = reader != () && reading.item_id == reader.item_id && reading.kind == reader.kind
+
+// The reader filled from `reading`, where it was in it kept.
+fn with_reading(model, reading) = {
+    let reader = model.reader
+    let item = model.items[reader.item_id] ?? reader.item
+    let filled = if reading.kind == "discussion" => {
+        let story = reading.value.story
+        // An item followed from a link is known only by its number until
+        // its story arrives with the comments.
+        let known_item = if model.items[reader.item_id] == () && story != () => { ...reader.item, ...(story_from_json(story, model.now) ?? {}), state: "read" } else => reader.item
+        let story_html = if story != () && story.text != () => show(story.text) else => item.summary
+        { ...reader, item: known_item, comments: reading.value.comments, document: if story_html == "" => () else => html_to_document(story_html) }
+    } else => {
+        let known_length = if reader.document == () => 0 else => len(reader.document.blocks)
+        let better = len(reading.value.document.blocks) >= known_length
+        { ...reader, document: if better => reading.value.document else => reader.document }
+    }
+    let laid = with_reader_lines({ ...model, reader: { ...filled, loading: false, error: () } })
+    let most_top = max(0, len(laid.reader.lines) - reader_body_rows(laid))
+    { ...laid, reader: { ...laid.reader, top: clamp(laid.reader.top, 0, most_top) } }
 }
 
 share fn switch_reader(boot, model) = {
@@ -65,11 +121,7 @@ share fn switch_reader(boot, model) = {
     let item = model.items[reader.item_id] ?? reader.item
     if item.kind != "hn" => return (model, [])
     let kind = if reader.kind == "discussion" => "article" else => "discussion"
-    if kind == "article" => {
-        let switched = with_reader_lines({ ...model, reader: { ...reader, kind: "article", document: (), lines: [], top: 0, loading: true, error: () } })
-        return (switched, [task("article.fetched", () => fetch_article(boot.get, item.url), { key: "reader" })])
-    }
-    load_reader(boot, { ...model, reader: { ...reader, kind: "discussion", top: 0, current: 0, lines: [], loading: true, error: () } })
+    load_reader(boot, { ...model, reader: { ...reader, kind: kind, document: (), comments: [], top: 0, current: 0, folded: [], lines: [], loading: true, error: () } })
 }
 
 // `model` with the reader's lines laid out again at the window's width.
@@ -154,48 +206,4 @@ fn hn_story_in_link(link: String) = {
     let after = str.chars(str.substring(link, at + str.length(HN_ITEM_LINK), str.length(link)))
     let digits = str.join(col.take_while(after, (character) => character >= "0" && character <= "9"), "")
     if digits == "" => () else => digits
-}
-
-share fn on_discussion_fetched(model, message) = {
-    let reader = model.reader
-    if reader == () || reader.kind != "discussion" => return (model, [])
-    match fetched_value(message, ["comments"]) {
-        Err(why) => ({ ...model, reader: { ...reader, loading: false, error: why } }, []),
-        Ok(answer) => {
-            // An item followed from a link is known only by its number
-            // until its story arrives with the comments.
-            let item = if model.items[reader.item_id] == () && answer.story != () => { ...reader.item, ...(story_from_json(answer.story, model.now) ?? {}), state: "read" } else => reader.item
-            let kept = with_kept_discussion(model, reader.item_id, answer.comments)
-            (with_reader_lines({ ...kept, reader: { ...reader, item: item, comments: answer.comments, loading: false, error: () } }), [])
-        },
-    }
-}
-
-fn with_kept_discussion(model, item_id, comments) = {
-    let order = filter(model.discussion_order ?? [], (id) => id != item_id) + [item_id]
-    let dropped = if len(order) > MOST_KEPT_DISCUSSIONS => take(order, len(order) - MOST_KEPT_DISCUSSIONS) else => []
-    let kept = fold(dropped, map_set(model.discussions ?? #{}, item_id, comments), (discussions, id) => map_remove(discussions, id))
-    { ...model, discussions: kept, discussion_order: skip(order, len(dropped)) }
-}
-
-share fn on_article_fetched(model, message) = {
-    let reader = model.reader
-    if reader == () || reader.kind != "article" => return (model, [])
-    match fetched_value(message, ["document"]) {
-        Err(why) => ({ ...model, reader: { ...reader, loading: false, error: why } }, []),
-        Ok(answer) => {
-            let known_length = if reader.document == () => 0 else => len(reader.document.blocks)
-            let better = len(answer.document.blocks) > known_length
-            (with_reader_lines({ ...model, reader: { ...reader, document: if better => answer.document else => reader.document, loading: false, error: () } }), [])
-        },
-    }
-}
-
-share fn on_summary_loaded(boot, model, message) = {
-    let reader = model.reader
-    let answer = match fetched_value(message, ["id", "summary"]) { Ok(value) => value, Err(why) => { id: (), summary: "" } }
-    if reader == () || answer.id != reader.item_id => return (model, [])
-    let item = model.items[answer.id]
-    let items = if item == () || answer.summary == "" => model.items else => map_set(model.items, answer.id, { ...item, summary: answer.summary })
-    load_reader(boot, { ...model, items: items })
 }

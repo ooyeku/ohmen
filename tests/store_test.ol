@@ -1,7 +1,7 @@
 //! The store: items keep the reader's state over a fresh fetch, lists,
-//! feeds with their validators, quotes, to-dos, settings, pruning, and a
-//! file on disk under OHMEN_HOME.
-use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, data_folder }
+//! feeds with their validators, quotes, to-dos, settings, readings,
+//! pruning, and a file on disk under OHMEN_HOME.
+use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, load_reading, save_reading, prune_readings, data_folder }
 use core.item { new_item }
 
 let NOW = 1797355673
@@ -64,6 +64,18 @@ test "lists, feeds, quotes, to-dos and settings round-trip" {
     unwrap(save_meta(store, "looked", #{ "hn": NOW }))
     assert_eq(load_meta(store, "looked").hn, NOW)
     assert_eq(load_meta(store, "missing"), ())
+}
+
+test "a reading round-trips by item and kind, and old ones are pruned" {
+    let store = memory_store()
+    let document = { blocks: [{ kind: "paragraph", text: "Hello" }], links: ["https://a.example/"] }
+    unwrap(save_reading(store, "feed:1", "article", { document: document }, NOW - 20 * SECONDS_A_DAY))
+    unwrap(save_reading(store, "hn:2", "discussion", { comments: [], story: () }, NOW))
+    assert_eq(load_reading(store, "feed:1", "article").value.document.blocks[0].text, "Hello")
+    assert_eq(load_reading(store, "feed:1", "discussion"), ())
+    assert_eq(unwrap(prune_readings(store, NOW)), 1)
+    assert_eq(load_reading(store, "feed:1", "article"), ())
+    assert_eq(load_reading(store, "hn:2", "discussion").fetched_at, NOW)
 }
 
 test "removing a feed takes its unsaved entries with it" {

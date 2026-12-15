@@ -60,8 +60,9 @@ let STUBS = #{
     "feeds.fetched": run_task,
     "quotes.fetched": run_task,
     "weather.fetched": run_task,
-    "discussion.fetched": run_task,
-    "article.fetched": run_task,
+    "reading.stored": run_task,
+    "reading.fetched": run_task,
+    "reading.prefetched": run_task,
     "search.fetched": run_task,
     "detail.fetched": run_task,
     "symbols.found": run_task,
@@ -91,6 +92,19 @@ test "j moves the selection and Enter opens the reader; Esc comes back" {
     assert(str.contains(reading.text(), "ada"))
     let back = reading |> press("esc")
     assert_eq(back.model().mode, "dashboard")
+}
+
+test "a story that stays selected has its comments fetched ahead; the reader then opens without fetching" {
+    let moved = started() |> press("j")
+    let fetched_ahead = (effects) => filter(effects, (effect) => show(effect.tag) == "reading.prefetched")
+    assert_eq(len(fetched_ahead(performed(moved |> advance(100)))), 0)
+    let rested = moved |> advance(200) |> settle()
+    assert_eq(len(fetched_ahead(performed(rested))), 1)
+    assert(rested.model().readings["discussion:" + rested.model().selected.hn] != ())
+    let reading = rested |> press("enter") |> settle()
+    assert_eq(reading.model().reader.loading, false)
+    assert(str.contains(reading.text(), "ada"))
+    assert_eq(len(filter(performed(reading), (effect) => show(effect.tag) == "reading.fetched" || show(effect.tag) == "reading.stored")), 0)
 }
 
 test "back and forward walk the places visited, the selection with them" {

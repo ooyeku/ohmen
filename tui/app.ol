@@ -24,7 +24,8 @@ use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_detail_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
-use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_discussion_fetched, on_article_fetched, on_summary_loaded }
+use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
+use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 
@@ -59,7 +60,7 @@ let HANDLED_TAGS = [
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
-    "discussion.fetched", "article.fetched", "summary.loaded", "search.fetched", "detail.fetched", "stored", "opened", "copied",
+    "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus",
 ]
 
@@ -91,10 +92,14 @@ fn subscriptions(boot, model) = {
 // Back, forward and the recent places move through history; every
 // other message is answered and the place it leaves on screen recorded.
 // Every turn ends with each list's first row kept, from the same plan
-// the view draws by.
+// the view draws by. A selection that moved asks for its reading to be
+// fetched ahead once it rests; a refresh that brought stories, for the
+// first unread ones'.
 fn update(boot, model, message) = {
     let (changed, effects) = answer(boot, model, message)
-    (with_tops(changed), effects)
+    let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
+    let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
+    (with_tops(changed), effects + resting + refreshed)
 }
 
 fn answer(boot, model, message) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
@@ -178,9 +183,16 @@ fn route(boot, model, message) = match message.tag {
     "quotes.fetched" => on_quotes_fetched(model, message),
     "weather.fetched" => on_weather_fetched(boot, model, message),
     "zones.fetched" => on_zones_fetched(model, message),
-    "discussion.fetched" => on_discussion_fetched(model, message),
-    "article.fetched" => on_article_fetched(model, message),
-    "summary.loaded" => on_summary_loaded(boot, model, message),
+    "reading.stored" => on_reading_stored(boot, model, message),
+    "reading.fetched" => on_reading_fetched(model, message),
+    "reading.prefetched" => {
+        let waited = (model.prefetching ?? #{})[message.key ?? "prefetch.rest"]
+        let (kept, effects) = on_prefetched(model, message)
+        let (shown, reader_effects) = after_prefetch(boot, kept, waited)
+        (shown, effects + reader_effects)
+    },
+    "prefetch.rest" => prefetch_selected(boot, model),
+    "prefetch.idle" => prefetch_idle(boot, model),
     "search.fetched" => on_search_fetched(model, message),
     "detail.fetched" => on_detail_fetched(model, message),
     "stored" => (if message.error == () => model else => with_notice_text(model, "could not save: " + show(message.error)), []),

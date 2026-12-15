@@ -50,6 +50,10 @@ share let STORE_FILE_NAME = "ohmen.db"
 /// How long an item nobody saved is kept after it was first seen.
 share let KEEP_ITEMS_DAYS = 30
 
+/// How long an article's text or a discussion is kept after it was
+/// fetched.
+share let KEEP_READINGS_DAYS = 14
+
 let SECONDS_A_DAY = 86400
 
 // Each version brings the schema one step on; `db.migrate` records where
@@ -63,6 +67,9 @@ let MIGRATIONS = [
         "CREATE TABLE quotes (symbol TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL)",
         "CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, priority TEXT NOT NULL, tags TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER NOT NULL, link TEXT NOT NULL, url TEXT NOT NULL)",
         "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    ],
+    [
+        "CREATE TABLE readings (id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (id, kind))",
     ],
 ]
 
@@ -149,6 +156,25 @@ share fn prune_items(connection, now: Int, keep_days: Int = KEEP_ITEMS_DAYS) = {
     let cutoff = now - keep_days * SECONDS_A_DAY
     db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND kind != 'todo' AND seen_at < ? AND time < ?", [cutoff, cutoff])
 }
+
+/// What was read for item `id`: its article's text or its discussion,
+/// as `kind` says, kept as `{ value, fetched_at }`, or `()`.
+share fn load_reading(connection, id: String, kind: String) = match db.query_one(connection, "SELECT data, fetched_at FROM readings WHERE id = ? AND kind = ?", [id, kind]) {
+    Ok(row) if row != () => match json.parse(row.data) {
+        Ok(value) => { value: value, fetched_at: row.fetched_at },
+        _ => (),
+    },
+    _ => (),
+}
+
+/// Keep what was read for item `id`, fetched at `now`.
+share fn save_reading(connection, id: String, kind: String, value, now: Int) = db.execute(connection,
+    "INSERT INTO readings (id, kind, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(id, kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
+    [id, kind, unwrap(json.stringify(value)), now])
+
+/// Drop what was read more than `keep_days` ago. `Ok(count dropped)`.
+share fn prune_readings(connection, now: Int, keep_days: Int = KEEP_READINGS_DAYS) =
+    db.execute(connection, "DELETE FROM readings WHERE fetched_at < ?", [now - keep_days * SECONDS_A_DAY])
 
 /// The Hacker News lists kept: a map of tab name to `{ ids, fetched_at }`.
 share fn load_lists(connection) = {

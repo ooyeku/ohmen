@@ -20,7 +20,7 @@ share type Config = {
     weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
     clocks: [Clock],
     watch: { keywords: [String] },
-    ui: { animation: Bool },
+    ui: { animation: Bool, prefetch: Bool },
 }
 
 /// The themes ohmen draws in.
@@ -112,6 +112,8 @@ keywords = []
 # The mark drawn as ohmen opens. Off as well when OHMEN_NO_ANIMATION=1
 # is set, or when ohmen is not in a terminal.
 animation = true
+# Fetch articles and comments ahead, so the reader opens at once.
+prefetch = true
 "
 
 let MOST_CLOCKS = 3
@@ -189,7 +191,10 @@ share fn config_from_text(text: String) = {
         },
         clocks: clocks_setting(table.clocks)?,
         watch: { keywords: string_list_setting(watch.keywords, "watch.keywords", [])? |> map(str.to_lower) },
-        ui: { animation: bool_setting(ui.animation, "ui.animation", true)? },
+        ui: {
+            animation: bool_setting(ui.animation, "ui.animation", true)?,
+            prefetch: bool_setting(ui.prefetch, "ui.prefetch", true)?,
+        },
     })
 }
 
