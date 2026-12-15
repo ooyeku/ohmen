@@ -4,9 +4,8 @@
 //! size sweep and the key-table fuzzer run over the same program.
 use heddle.test { drive, press, type, settle, advance, performed, resize, boot_check, sweep_report, sweep_sizes, fuzz, runtime_of }
 use tui.app { ohmen_program }
-use tui.terminal { events_to_pass }
 use tui.readings { prefetch_idle }
-use heddle.lib.engine { rt_turn, rt_drain }
+use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
 use core.config { default_config }
 use core.item { new_item }
 use core.store { new_stored_feed }
@@ -344,7 +343,7 @@ fn frame_row(grid, y) = str.trim_end(str.join(grid.ch[y], ""))
 fn rows_unlike_frame(runtime, term) = filter(0..runtime.grid.h, (y) => frame_row(runtime.grid, y) != screen_row(term, y))
 
 fn written_to(term, runtime, events) = {
-    let (drained, bytes, requests, cancels, lines) = rt_drain(rt_turn(runtime, events))
+    let (drained, bytes, requests, cancels, lines) = drain_runtime_output(run_runtime_turn(runtime, events))
     let _reply = vt.feed(term, bytes)
     drained
 }
@@ -354,16 +353,13 @@ test "the terminal shows the frame after every action, through resizes" {
     let term = vt.new(rows, columns)
     let _alternate = vt.feed(term, "\u{1b}[?1049h")
     let mut runtime = written_to(term, { ...runtime_of(started((columns, rows))), grid: (), dirty: true }, [])
-    let mut rows_now = rows
     let actions = ["j", "tab", "rows:30", "j", "enter", "rows:34", "h", "z", "cols:90", "rows:28", "z", "tab", "rows:32", "cols:120", "l", "h", "L"]
     for action in actions {
         let events = if str.starts_with(action, "rows:") || str.starts_with(action, "cols:") => {
             let amount = to_int(str.substring(action, 5, str.length(action)))
             let (new_columns, new_rows) = if str.starts_with(action, "rows:") => (vt.info(term).cols, amount) else => (amount, vt.info(term).rows)
             vt.resize(term, new_rows, new_columns)
-            let passed = events_to_pass(rows_now, { type: "resize", cols: new_columns, rows: new_rows })
-            rows_now = new_rows
-            passed
+            [{ type: "resize", cols: new_columns, rows: new_rows }]
         } else => [{ type: "key", key: action }]
         runtime = written_to(term, runtime, map(events, (event) => { src: "input", event: event }))
         assert_eq([action, rows_unlike_frame(runtime, term)], [action, []])

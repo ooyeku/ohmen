@@ -8,7 +8,7 @@
 //!     olang tools/turn_bench.ol --write    write the baseline
 
 use heddle.test { drive }
-use heddle.lib.engine { rt_turn, rt_drain }
+use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
 use core.config { default_config }
 use core.item { new_item }
 use core.store { new_stored_feed }
@@ -72,7 +72,7 @@ fn measured(runtime_in, name: String, chords: [String], rounds: Int) = {
     for round in 0..rounds {
         for chord in chords {
             let started = time.monotonic()
-            let (drained, bytes, requests, cancels, lines) = rt_drain(rt_turn(runtime, [{ src: "input", event: { type: "key", key: chord } }]))
+            let (drained, bytes, requests, cancels, lines) = drain_runtime_output(run_runtime_turn(runtime, [{ src: "input", event: { type: "key", key: chord } }]))
             times = times + [time.monotonic() - started]
             runtime = drained
         }
