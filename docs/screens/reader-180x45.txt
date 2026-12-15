@@ -1,45 +1,45 @@
- Ω ohmen    Tue 15 Dec   12:33                                                                               Feeds  ›  How GitHub Copilot Fusion can save energy on co…  ›  Article
+ Ω ohmen    Tue 15 Dec   13:03                                                                               Feeds  ›  How GitHub Copilot Fusion can save energy on co…  ›  Article
 
-                                                  How GitHub Copilot Fusion can save energy on coding agent tasks
-                                                  The GitHub Blog · by Paull Young · 2h ago   blog.github.com
-
-                                                  Loading…
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- Refreshing…  ·  241 unread                                                                                                                              esc back   o open   ? keys
+                                                ┏━  Article  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ blog.github.com ━┓
+                                                ┃ How GitHub Copilot Fusion can save energy on coding agent tasks                  ┃
+                                                ┃ The GitHub Blog · Paull Young · 3h ago                                           ┃
+                                                ┃                                                                                  ┃
+                                                ┃ Loading…                                                                         ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┃                                                                                  ┃
+                                                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Refreshing…  ·  238 unread                                                                                                                              esc back   o open   ? keys

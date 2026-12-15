@@ -1,0 +1,28 @@
+ Ω ohmen    Tue 15 Dec   13:02                                         Overview  ›  Feeds
+
+ 1 Hacker News   2 Headlines   3 Feeds   4 Markets   5 To-dos
+┏━  Feeds   All  Blogs 149  Languages 20  Engineering 44 ━━━━━━━━━━━━━━━━━━━ 211 unread ━┓
+┃     How GitHub Copilot Fusion can save energy on coding agent…    The GitHub Blog   3h ┃
+┃ › • Local privilege escalation via AccountsService and shadow…            LWN.net   4h ┃
+┃   • [$] Cancellation support in BPF                                       LWN.net   4h ┃
+┃   • Security updates for Tuesday                                          LWN.net   4h ┃
+┃   • Refactoring tables in Datasette with "extract columns" (D…     Simon Willison  19h ┃
+┃   • Quoting Sarah Drasner                                          Simon Willison  20h ┃
+┃   • sqlite-utils 4.4                                               Simon Willison  20h ┃
+┃   • Building for the next era: Updates to Cloudflare’s Privac…   The Cloudflare …   1d ┃
+┃   • [$] openSUSE governance referendum 2026                               LWN.net   1d ┃
+┃   • Five stable kernels for Monday                                        LWN.net   1d ┃
+┃   • An overview of Fedora Release Engineering                             LWN.net   1d ┃
+┃   • Security updates for Monday                                           LWN.net   1d ┃
+┃   • Programmable Flow Protection is now generally available      The Cloudflare …   1d ┃
+┃   • shot-scraper video, to help agents make videos of their w…     Simon Willison   1d ┃
+┃   • Kernel prepatch 7.4-rc7                                               LWN.net   1d ┃
+┃   • Sign in with Bluesky for Datasette, plus an introduction …     Simon Willison   2d ┃
+┃   • datasette-auth-atproto 0.1                                     Simon Willison   2d ┃
+┃   • Adding GraphQL support to Datasette, and assembling queri…     Simon Willison   3d ┃
+┃   • GPT-6.3 Astra                                                  Simon Willison   3d ┃
+┃   • datasette-graphql 3.2a0                                        Simon Willison   3d ┃
+┃   • Fedora Elections open until January 7                                 LWN.net   4d ┃
+┃   • Ahead of the deadline: How Cloudflare is upgrading your d…   The Cloudflare …   4d ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  238 unread    a add feed   ? keys   : command   g r recent   q quit

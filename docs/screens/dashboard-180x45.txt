@@ -1,45 +1,45 @@
- Ω ohmen    Tue 15 Dec   12:33                                                                                                                             Overview  ›  Hacker News
+ Ω ohmen    Tue 15 Dec   13:03                                                                                                                             Overview  ›  Hacker News
 
-╭─ Hacker News  Top  Best  New  Ask  Show ──────────────── 29 unread ─╮ ╭─ Headlines ────────────────────────────────────────────╮ ╭─ Markets ────────────────────────────── open ─╮
-│ ›   1   Researcher releases iOS zero-day after no…   768↑  343   2h │ │   World                                                ┃ │ ›   ^GSPC                6,933.76   -0.73%    │
-│     2   Fibmalloc, the new fastest general-purpos…    48    11   1h │ │ ›   Brazil Indigenous chief and ‘Guardian of the…   +3 ┃ │     ^IXIC               23,271.99   -0.16%    │
-│     3   Ask HN: How do I stop getting dumber         255↑  221   3h │ │     Russia and Ukraine begin largest prisoner ex…   +1 ┃ │     ^DJI                47,857.39   -1.32%    │
-│     4   The Anthropic and OpenAI SDKs blew up my …    51    11   2h │ │     UN decries Haiti raids that killed nearly 30…   +1 ┃ │     AAPL                   328.63   -1.21%    │
-│     5   Go Contributions in the LLM Era              104    13   3h │ │     Toxic gas stalls rescue of 50 miners trapped…   +1 ┃ │     MSFT                   422.02   -1.44%    │
-│     6   ZRuby: A Ruby Implementation in Zig           78     7   3h │ │     Planes collide at JFK Airport, injuring three   +1 ┃ │     NVDA                   121.02   -2.10%    │
-│     7   Owl Attacks Persist Outside Boston, Despi…    74    54   2d │ │   Tech                                                 ┃ │     BTC-USD             45,342.01   -0.78%    │
-│     8   Principles of Loop Engineering               409   270   6h │ │     Tesla gets green light to sell its assisted …   +1 ┃ ╰───────────────────────────────────────────────╯
-│     9   This Weight Does Not Spark Joy                63     6   3h │ │     Google’s Lyria 4 lays out a song’s structure…      ┃ ╭─ To-dos ──────────────────────────────────────╮
-│    10   Perplexity: The Browser in the Agent API      59    32   3h │ │     Point at which humans can no longer keep pac…      ┃ │   Upcoming                                  1 │
-│    11   SoundSource 6.3 and New macOS Permissions     13     3   2d │ │     Google announces Lyria 4 music AI with more …      ┃ │ › ○ renew passport                     25 Dec │
-│    12   Sprites 2                                     30    18   2h │ │     24 states challenge Trump admin's "unlawful …      ┃ │                                               │
-│    13   GPT-6.3 Astra is a beast at video creatio…   863   402  17h │ │   Business                                             ┃ │                                               │
-│    14   Show HN: QR Torture Lab – 112 simulated Q…    22     3   3d │ │     Billionaire Warren Buffett leaves millions f…   +1 ┃ │                                               │
-│    15   HarnessKG: Evolving Hypergraph Memory for…    23     2   2h │ │     Oracle pops 10% as analysts applaud earnings…      ┃ │                                               │
-│    16   Wisdom, believed to be the oldest wild bi…   131    43   2d │ │     Trump's cyber chief pick invested in Anthrop…      │ │                                               │
-│    17   Polish Diacritics: How To?                   108    62   1d │ │     New York Fed President Williams points to mo…      │ │                                               │
-│    18   Windows testing 2 new sub system NtBasic …     9     4   1h │ │     Gas prices fall to the lowest since early Ma…      │ │                                               │
-│    19   Skydive                                     1.6k↑ 1.4k  23h │ │   Science                                              │ │                                               │
-│    20   ChatGPT: Chat, Work and Codex now share u…    71    45   2h │ ╰────────────────────────────────────────────────────────╯ │                                               │
-│    21   Winamp clone in a 55kb HTML file               9     5   1h │ ╭─ Feeds  All  Blogs 150  Languages 20  E… ─ 213 unread ─╮ │                                               │
-│    22   Spanish court has ordered Proton to compl…    94    59   2h │ │ › • How GitHub Copilot Fusion can save energy o…    2h ┃ │                                               │
-│    23   "Christmascene": A Christmas tree illumin…    56     5   3d │ │   • Local privilege escalation via AccountsServ…    3h │ │                                               │
-│    24   Kyber – An OSS in-database reactivity eng…    15     3   1h │ │   • [$] Cancellation support in BPF                 3h │ │                                               │
-│    25   Amazon’s email campaign against NYC’s Int…   117    57   2h │ │   • Security updates for Tuesday                    4h │ │                                               │
-│    26   Stellantis to Pause Production at Nine No…    31    23   1h │ │   • Refactoring tables in Datasette with "extra…   18h │ │                                               │
-│    27   Beal's Conjecture has been solved by Open…    28    11   3h │ │   • Quoting Sarah Drasner                          19h │ │                                               │
-│    28   A Programmable Firewall for Linux             28     3   3h │ │   • sqlite-utils 4.4                               19h │ │                                               │
-│    29   The Xserve Raid Battery Module Has an iBo…    85    17   7h │ │   • Building for the next era: Updates to Cloud…    1d │ │                                               │
-│    30   How to get P-384 certificates from Let's …   248    95   4d │ │   • [$] openSUSE governance referendum 2026         1d │ │                                               │
-│                                                                     │ │   • Five stable kernels for Monday                  1d │ │                                               │
-│                                                                     │ │   • An overview of Fedora Release Engineering       1d │ │                                               │
-│                                                                     │ │   • Security updates for Monday                     1d │ │                                               │
-│                                                                     │ │   • Programmable Flow Protection is now general…    1d │ │                                               │
-│                                                                     │ │   • shot-scraper video, to help agents make vid…    1d │ │                                               │
-│                                                                     │ │   • Kernel prepatch 7.4-rc7                         1d │ │                                               │
-│                                                                     │ │   • Sign in with Bluesky for Datasette, plus an…    2d │ │                                               │
-│                                                                     │ │   • datasette-auth-atproto 0.1                      2d │ │                                               │
-│                                                                     │ │   • Adding GraphQL support to Datasette, and as…    3d │ │                                               │
-│                                                                     │ │   • GPT-6.3 Astra                                   3d │ │                                               │
-╰─────────────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
- Refreshing…  ·  242 unread                                                                                                                ? keys   : command   g r recent   q quit
+┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────────╮ ╭─ Markets ────────────────────────────── open ─╮
+┃ ›   1   Researcher releases iOS zero-day after no…   874↑  412   3h ┃ │   World                                                │ │     ^GSPC                6,924.16   -0.87%    │
+┃     2   Fibmalloc, the new fastest general-purpos…    62    17   1h ┃ │     Brazil Indigenous chief and ‘Guardian of the…   +3 │ │     ^IXIC               23,227.59   -0.35%    │
+┃     3   The Anthropic and OpenAI SDKs blew up my …    76    20   2h ┃ │     Watch: Crowds cross border in major Ukraine-…   +1 │ │     ^DJI                47,824.05   -1.39%    │
+┃     4   Ask HN: How do I stop getting dumber         294↑  247   3h ┃ │     UN decries Haiti raids that killed nearly 30…   +1 │ │     AAPL                   328.30   -1.32%    │
+┃     5   Go Contributions in the LLM Era              135    21   4h ┃ │     Toxic gas stalls rescue of 50 miners trapped…   +1 │ │     MSFT                   421.62   -1.54%    │
+┃     6   ZRuby: A Ruby Implementation in Zig           91    12   3h ┃ │     Planes collide at JFK Airport, injuring three   +1 │ │     NVDA                   120.34   -2.65%    │
+┃     7   Principles of Loop Engineering               429   280   7h ┃ │   Tech                                                 │ │     BTC-USD             45,339.51   -0.78%    │
+┃     8   Owl Attacks Persist Outside Boston, Despi…    86    64   2d ┃ │     Spotify expands audiobook offerings with 30-…   +1 │ ╰───────────────────────────────────────────────╯
+┃     9   Sprites 2                                     43    19   2h ┃ │     Tesla gets green light to sell its assisted …   +1 │ ╭─ To-dos ──────────────────────────────────────╮
+┃    10   This Weight Does Not Spark Joy                69     6   4h ┃ │     Wikipedia publisher’s hardware costs tripled…      │ │   Upcoming                                  1 │
+┃    11   SoundSource 6.3 and New macOS Permissions     22     7   2d ┃ │     Muse AI now has a Windows app                      │ │   ○ renew passport                     25 Dec │
+┃    12   Show HN: QR Torture Lab – 112 simulated Q…    30     4   3d ┃ │     As Stripe shows no signs of an IPO, Sequoia …      │ │                                               │
+┃    13   Perplexity: The Browser in the Agent API      65    35   3h ┃ │   Business                                             │ │                                               │
+┃    14   Windows testing 2 new sub system NtBasic …    17    10   1h ┃ │     Billionaire Warren Buffett leaves millions f…   +1 │ │                                               │
+┃    15   GPT-6.3 Astra is a beast at video creatio…   872   406  18h ┃ │     10-year Treasury yield slides as traders onc…      │ │                                               │
+┃    16   Wisdom, believed to be the oldest wild bi…   136    47   2d ┃ │     Oracle pops 10% as analysts applaud earnings…      │ │                                               │
+┃    17   Skydive                                     1.6k↑ 1.4k   1d ┃ │     Trump's cyber chief pick invested in Anthrop…      │ │                                               │
+┃    18   HarnessKG: Evolving Hypergraph Memory for…    24     2   3h ┃ │     New York Fed President Williams points to mo…      │ │                                               │
+┃    19   I found a bird in Gaussian primes, 16,658…     5     0   2d ┃ │   Science                                              │ │                                               │
+┃    20   Kyber – An OSS in-database reactivity eng…    22     4   2h ┃ ╰────────────────────────────────────────────────────────╯ │                                               │
+┃    21   ChatGPT: Chat, Work and Codex now share u…    84    56   2h ┃ ╭─ Feeds  All  Blogs 149  Languages 20  E… ─ 211 unread ─╮ │                                               │
+┃    22   Polish Diacritics: How To?                   110    66   1d ┃ │     How GitHub Copilot Fusion can save energy o…    3h │ │                                               │
+┃    23   Ask HN: Are you using your co-workers vib…    18    14   1h ┃ │   • Local privilege escalation via AccountsServ…    4h │ │                                               │
+┃    24   Spanish court has ordered Proton to compl…   112    72   3h ┃ │   • [$] Cancellation support in BPF                 4h │ │                                               │
+┃    25   Beal's Conjecture has been solved by Open…    37    11   3h ┃ │   • Security updates for Tuesday                    4h │ │                                               │
+┃    26   "Christmascene": A Christmas tree illumin…    59     6   3d ┃ │   • Refactoring tables in Datasette with "extra…   19h │ │                                               │
+┃    27   Amazon’s email campaign against NYC’s Int…   130    64   2h ┃ │   • Quoting Sarah Drasner                          20h │ │                                               │
+┃    28   A Programmable Firewall for Linux             34     4   4h ┃ │   • sqlite-utils 4.4                               20h │ │                                               │
+┃    29   How to get P-384 certificates from Let's …   249    95   4d ┃ │   • Building for the next era: Updates to Cloud…    1d │ │                                               │
+┃    30   Technical Review at Oxide                    485   164  23h ┃ │   • [$] openSUSE governance referendum 2026         1d │ │                                               │
+┃                                                                     ┃ │   • Five stable kernels for Monday                  1d │ │                                               │
+┃                                                                     ┃ │   • An overview of Fedora Release Engineering       1d │ │                                               │
+┃                                                                     ┃ │   • Security updates for Monday                     1d │ │                                               │
+┃                                                                     ┃ │   • Programmable Flow Protection is now general…    1d │ │                                               │
+┃                                                                     ┃ │   • shot-scraper video, to help agents make vid…    1d │ │                                               │
+┃                                                                     ┃ │   • Kernel prepatch 7.4-rc7                         1d │ │                                               │
+┃                                                                     ┃ │   • Sign in with Bluesky for Datasette, plus an…    2d │ │                                               │
+┃                                                                     ┃ │   • datasette-auth-atproto 0.1                      2d │ │                                               │
+┃                                                                     ┃ │   • Adding GraphQL support to Datasette, and as…    3d │ │                                               │
+┃                                                                     ┃ │   • GPT-6.3 Astra                                   3d │ │                                               │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+ Refreshing…  ·  238 unread                                                                                                                ? keys   : command   g r recent   q quit

@@ -1,0 +1,44 @@
+ Ω ohmen    Tue 15 Dec   13:02                                                                               Feeds  ›  How GitHub Copilot Fusion can save energy on co…  ›  Article
+
+                                                ┏━  Article  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ blog.github.com ━┓
+                                                ┃ How GitHub Copilot Fusion can save energy on coding agent tasks                  ┃
+                                                ┃ The GitHub Blog · Paull Young · 3h ago                                           ┃
+                                                ┃                                                                                  ┃
+                                                ┃ In a new analysis with Microsoft's AI for Good Lab, Copilot Fusion used an       ┃
+                                                ┃ estimated 41% less energy per attempt than the runner-up on Terminal-Bench 4.1.  ┃
+                                                ┃ Here's what we found and how we measured it.                                     ┃
+                                                ┃                                                                                  ┃
+                                                ┃ GitHub Copilot Fusion delivers frontier-level coding performance at a lower      ┃
+                                                ┃ cost, as demonstrated by recently published benchmarks on Artificial Analysis    ┃
+                                                ┃ and Terminal-Bench 4.1 [1].[1] [2][5] [3] New analysis suggests that the same    ┃
+                                                ┃ efficiency can also reduce the energy needed to get work done while maintaining  ┃
+                                                ┃ excellent coding performance.                                                    ┃
+                                                ┃                                                                                  ┃
+                                                ┃ This analysis estimated the energy used to complete the tasks in the Terminal    ┃
+                                                ┃ 4.1 benchmark and builds on Microsoft’s AI for Good Lab’s earlier peer-reviewed  ┃
+                                                ┃ work on the energy demand of large language models.[3] [4] We found that Copilot ┃
+                                                ┃ Fusion Max cost 58% less and used an estimated 41% less energy per attempt than  ┃
+                                                ┃ the runner-up at the time of the study, Opus 5.5 Max with Claude Code.           ┃
+                                                ┃                                                                                  ┃
+                                                ┃ What Copilot Fusion does [5]                                                     ┃
+                                                ┃                                                                                  ┃
+                                                ┃ Instead of picking the same model for every task in a long coding session,       ┃
+                                                ┃ Copilot Fusion [6] decides and orchestrates which models to call and when.       ┃
+                                                ┃ Sometimes one model can handle the whole task. Other times, it helps to have a   ┃
+                                                ┃ second model check the work.                                                     ┃
+                                                ┃                                                                                  ┃
+                                                ┃ For example, in a pattern called a cascade, an efficient model drafts a          ┃
+                                                ┃ solution. A second model checks the draft and decides whether to accept it or    ┃
+                                                ┃ ask a stronger model to try again.[4] [7] That review takes energy, too. To see  ┃
+                                                ┃ how the choices added up, we counted the work of all models Copilot Fusion Max   ┃
+                                                ┃ used on Terminal-Bench 4.1.                                                      ┃
+                                                ┃                                                                                  ┃
+                                                ┃ The results: Lower estimated energy and the best performance [8]                 ┃
+                                                ┃                                                                                  ┃
+                                                ┃ Terminal-Bench 4.1 uses automated, task-specific tests to determine whether an   ┃
+                                                ┃ agent successfully completes a coding or other computational task. Each coding   ┃
+                                                ┃ agent configuration was evaluated five times on each of the same 66 tasks, for a ┃
+                                                ┃ total of 330 attempts. The reported cost and estimated energy consumption are    ┃
+                                                ┃ averaged across all attempts, including unsuccessful ones.[1] [9]                ┃
+                                                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  238 unread                                                                                                                         esc back   o open   ? keys
