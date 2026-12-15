@@ -45,7 +45,7 @@ let arguments = skip(os.args(), 1)
 let out_folder = arguments[0]
 let (columns, rows) = size_of(arguments[1])
 unwrap(fs.create_dir_all(out_folder))
-let environment = #{ "TERM": "xterm-256color", "OHMEN_HOME": os.env("OHMEN_HOME"), "HEDDLE_REDUCED_MOTION": os.env("HEDDLE_REDUCED_MOTION") }
+let environment = #{ "TERM": "xterm-256color", "LANG": os.env("LANG") ?? "en_US.UTF-8", "OHMEN_HOME": os.env("OHMEN_HOME"), "HEDDLE_REDUCED_MOTION": os.env("HEDDLE_REDUCED_MOTION") }
 let terminal = unwrap(pty.spawn(["olang", "main.ol"], { cwd: os.cwd(), rows: rows, cols: columns, env: environment }))
 let screen = vt.new(rows, columns)
 for step in skip(arguments, 2) {
