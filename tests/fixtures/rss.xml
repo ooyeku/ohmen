@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Lamplight Notes</title>
+    <link>https://lamplight.example/</link>
+    <description>Notes on building small tools</description>
+    <item>
+      <title>Caching &amp; the first frame</title>
+      <link>https://lamplight.example/first-frame</link>
+      <guid isPermaLink="false">lamplight-41</guid>
+      <pubDate>Tue, 15 Dec 2026 14:05:00 GMT</pubDate>
+      <dc:creator>Ada Park</dc:creator>
+      <description>A short summary.</description>
+      <content:encoded><![CDATA[<p>Paint from the cache, then <a href="https://lamplight.example/fetch">fetch</a>.</p><p>Second paragraph.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title><![CDATA[Why <em>ETags</em> matter]]></title>
+      <link>https://lamplight.example/etags</link>
+      <pubDate>Mon, 14 Dec 2026 09:30:00 -0500</pubDate>
+      <description>&lt;p&gt;Conditional requests save &amp;amp; spare bandwidth.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>An entry with no link</title>
+      <guid>https://lamplight.example/no-link</guid>
+      <pubDate>Sun, 13 Dec 26 08:00 EST</pubDate>
+    </item>
+  </channel>
+</rss>

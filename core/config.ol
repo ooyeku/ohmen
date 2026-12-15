@@ -1,0 +1,201 @@
+//! config: ~/.config/ohmen/config.toml. The first run writes the file
+//! with every setting at its default and a comment on each, so the
+//! reader edits a file that explains itself; a setting left out keeps its
+//! default, and a value of the wrong kind is named rather than guessed
+//! at. Pure: reading and writing the file is the caller's.
+
+/// A clock in the top bar: what it is called and its zone (an IANA name,
+/// `America/New_York`, or `local`).
+share type Clock = { label: String, zone: String }
+
+/// Every setting, defaults filled in.
+share type Config = {
+    theme: String,
+    layout: String,
+    open_command: String,
+    hn: { tabs: [String], stories: Int, refresh_minutes: Int },
+    feeds: { refresh_minutes: Int },
+    headlines: { enabled: Bool, stories_a_group: Int, refresh_minutes: Int },
+    markets: { watchlist: [String], refresh_seconds: Int, stale_seconds: Int },
+    weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
+    clocks: [Clock],
+    watch: { keywords: [String] },
+}
+
+/// The themes ohmen draws in.
+share let THEMES = ["auto", "ink", "paper", "terminal"]
+
+/// The layouts the dashboard can take.
+share let LAYOUTS = ["overview", "reading", "markets", "focus"]
+
+/// The feeds a first run follows, so the Feeds panel is not empty; the
+/// reader replaces them with `ohmen import feeds.opml` or `:feed`.
+share let DEFAULT_FEEDS = [
+    { url: "https://simonwillison.net/atom/everything/", title: "Simon Willison", folder: "Blogs" },
+    { url: "https://jvns.ca/atom.xml", title: "Julia Evans", folder: "Blogs" },
+    { url: "https://danluu.com/atom.xml", title: "Dan Luu", folder: "Blogs" },
+    { url: "https://blog.rust-lang.org/feed.xml", title: "Rust Blog", folder: "Languages" },
+    { url: "https://go.dev/blog/feed.atom", title: "The Go Blog", folder: "Languages" },
+    { url: "https://github.blog/feed/", title: "The GitHub Blog", folder: "Engineering" },
+    { url: "https://blog.cloudflare.com/rss/", title: "The Cloudflare Blog", folder: "Engineering" },
+    { url: "https://lwn.net/headlines/rss", title: "LWN.net", folder: "Engineering" },
+]
+
+/// The settings file's text on a first run: every setting at its default,
+/// each explained.
+share let DEFAULT_CONFIG_TEXT = "# ohmen settings. Saved changes apply while ohmen runs.
+# A setting left out keeps its default.
+
+# ink (dark), paper (light), auto (follows the terminal) or terminal
+# (the terminal's own sixteen colours).
+theme = \"auto\"
+
+# The layout ohmen opens in: overview, reading, markets or focus.
+layout = \"overview\"
+
+# The command that opens a link. Empty: `open` on macOS, `xdg-open` elsewhere.
+open_command = \"\"
+
+[hn]
+# Hacker News tabs, in order: top, best, new, ask, show, job.
+tabs = [\"top\", \"best\", \"new\", \"ask\", \"show\"]
+# Stories fetched for each tab.
+stories = 30
+refresh_minutes = 2
+
+[feeds]
+# How often each feed is checked. A feed that fails waits longer each time.
+refresh_minutes = 30
+
+[headlines]
+enabled = true
+stories_a_group = 5
+refresh_minutes = 20
+
+[markets]
+# Yahoo Finance symbols: indexes start with ^, crypto ends in -USD.
+watchlist = [\"^GSPC\", \"^IXIC\", \"^DJI\", \"AAPL\", \"MSFT\", \"NVDA\", \"BTC-USD\"]
+# Quotes refresh only while ohmen is open, and slow to once an hour
+# while a market is closed.
+refresh_seconds = 30
+# A quote older than this is shown as stale, never as live.
+stale_seconds = 180
+
+[weather]
+# Leave latitude and longitude at 0 for no weather.
+place = \"\"
+latitude = 0.0
+longitude = 0.0
+# celsius or fahrenheit
+units = \"celsius\"
+refresh_minutes = 30
+
+# Clocks in the top bar, up to three. zone is an IANA name or \"local\".
+[[clocks]]
+label = \"Local\"
+zone = \"local\"
+
+# [[clocks]]
+# label = \"London\"
+# zone = \"Europe/London\"
+
+[watch]
+# Words to watch for in Hacker News and your feeds. A match is marked
+# and counted in the status bar.
+keywords = []
+"
+
+let MOST_CLOCKS = 3
+
+/// The settings with nothing changed.
+share fn default_config() -> Config = unwrap(config_from_text(DEFAULT_CONFIG_TEXT))
+
+/// The settings in `text`, defaults filled in; `Err` names the first
+/// setting that is wrong, or where the TOML does not parse.
+share fn config_from_text(text: String) = {
+    let table = match toml.parse(text) {
+        Ok(parsed) => parsed,
+        Err(why) => return Err(`config.toml does not parse: ${show(why)}`),
+    }
+    let hn = table.hn ?? #{}
+    let feeds = table.feeds ?? #{}
+    let headlines = table.headlines ?? #{}
+    let markets = table.markets ?? #{}
+    let weather = table.weather ?? #{}
+    let watch = table.watch ?? #{}
+    let theme = string_setting(table.theme, "theme", "auto")?
+    if !contains(THEMES, theme) => return Err(`theme is ${theme}: use one of ${str.join(THEMES, ", ")}`)
+    let layout = string_setting(table.layout, "layout", "overview")?
+    if !contains(LAYOUTS, layout) => return Err(`layout is ${layout}: use one of ${str.join(LAYOUTS, ", ")}`)
+    Ok({
+        theme: theme,
+        layout: layout,
+        open_command: string_setting(table.open_command, "open_command", "")?,
+        hn: {
+            tabs: string_list_setting(hn.tabs, "hn.tabs", ["top", "best", "new", "ask", "show"])?,
+            stories: whole_setting(hn.stories, "hn.stories", 30, 5, 100)?,
+            refresh_minutes: whole_setting(hn.refresh_minutes, "hn.refresh_minutes", 2, 1, 1440)?,
+        },
+        feeds: { refresh_minutes: whole_setting(feeds.refresh_minutes, "feeds.refresh_minutes", 30, 5, 1440)? },
+        headlines: {
+            enabled: bool_setting(headlines.enabled, "headlines.enabled", true)?,
+            stories_a_group: whole_setting(headlines.stories_a_group, "headlines.stories_a_group", 5, 1, 10)?,
+            refresh_minutes: whole_setting(headlines.refresh_minutes, "headlines.refresh_minutes", 20, 5, 1440)?,
+        },
+        markets: {
+            watchlist: string_list_setting(markets.watchlist, "markets.watchlist", [])? |> map(str.to_upper),
+            refresh_seconds: whole_setting(markets.refresh_seconds, "markets.refresh_seconds", 30, 15, 3600)?,
+            stale_seconds: whole_setting(markets.stale_seconds, "markets.stale_seconds", 180, 30, 86400)?,
+        },
+        weather: {
+            place: string_setting(weather.place, "weather.place", "")?,
+            latitude: number_setting(weather.latitude, "weather.latitude", 0.0)?,
+            longitude: number_setting(weather.longitude, "weather.longitude", 0.0)?,
+            units: string_setting(weather.units, "weather.units", "celsius")?,
+            refresh_minutes: whole_setting(weather.refresh_minutes, "weather.refresh_minutes", 30, 10, 1440)?,
+        },
+        clocks: clocks_setting(table.clocks)?,
+        watch: { keywords: string_list_setting(watch.keywords, "watch.keywords", [])? |> map(str.to_lower) },
+    })
+}
+
+/// Does the config ask for weather (a place set)?
+share fn wants_weather(config: Config) -> Bool = config.weather.latitude != 0.0 || config.weather.longitude != 0.0
+
+fn clocks_setting(value) = {
+    if value == () => return Ok([{ label: "Local", zone: "local" }])
+    if typeof(value) != "List" => return Err("clocks must be [[clocks]] tables with a label and a zone")
+    let mut clocks = []
+    for (index, entry) in enumerate(take(value, MOST_CLOCKS)) {
+        let zone = string_setting(entry.zone, `clocks[${index}].zone`, "local")?
+        let label = string_setting(entry.label, `clocks[${index}].label`, zone)?
+        clocks = clocks + [{ label: label, zone: zone }]
+    }
+    Ok(clocks)
+}
+
+fn string_setting(value, name, fallback) =
+    if value == () => Ok(fallback)
+    else if typeof(value) == "String" => Ok(value)
+    else => Err(`${name} must be text in quotes`)
+
+fn bool_setting(value, name, fallback) =
+    if value == () => Ok(fallback)
+    else if typeof(value) == "Bool" => Ok(value)
+    else => Err(`${name} must be true or false`)
+
+fn number_setting(value, name, fallback) =
+    if value == () => Ok(fallback)
+    else if typeof(value) == "Int" || typeof(value) == "Float" => Ok(to_float(value))
+    else => Err(`${name} must be a number`)
+
+fn whole_setting(value, name, fallback, least, most) =
+    if value == () => Ok(fallback)
+    else if typeof(value) != "Int" => Err(`${name} must be a whole number`)
+    else if value < least || value > most => Err(`${name} must be from ${least} to ${most}`)
+    else => Ok(value)
+
+fn string_list_setting(value, name, fallback) =
+    if value == () => Ok(fallback)
+    else if typeof(value) == "List" && all(value, (entry) => typeof(entry) == "String") => Ok(value)
+    else => Err(`${name} must be a list of text in quotes`)

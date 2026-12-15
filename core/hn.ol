@@ -1,0 +1,240 @@
+//! hn: Hacker News as Items. Stories come from the Firebase API (one
+//! list of ids per tab, then one item per id), searches from Algolia,
+//! and a story's discussion is a tree of comments flattened for the
+//! reader, with branches folded away. Pure: the fetching is fetch/hn.ol's.
+
+use core.item { new_item, Item, domain_of, age_words }
+use core.html { html_to_document, wrap_words }
+
+/// A comment as the reader shows it: `depth` 0 under the story, `text`
+/// its HTML, `replies` how many comments sit under it at any depth.
+share type Comment = { id: Int, author: String, time: Int, text: String, depth: Int, replies: Int }
+
+/// One line of a discussion laid out to a width: the comment it belongs
+/// to (an index into the flattened thread), whether it is that comment's
+/// header, and its text.
+share type ThreadLine = { comment: Int, is_header: Bool, depth: Int, text: String }
+
+/// The tabs of Hacker News, as `(name, title)` in the order they show.
+share let HN_TABS = [("top", "Top"), ("best", "Best"), ("new", "New"), ("ask", "Ask"), ("show", "Show"), ("job", "Jobs")]
+
+/// The Firebase API's root.
+share let HN_API = "https://hacker-news.firebaseio.com/v0/"
+
+/// Algolia's search endpoint for Hacker News.
+share let HN_SEARCH_API = "https://hn.algolia.com/api/v1/search"
+
+/// A story's discussion page on Hacker News.
+share let HN_ITEM_PAGE = "https://news.ycombinator.com/item?id="
+
+/// Points an hour since posting above which a story is rising fast.
+share let RISING_POINTS_AN_HOUR = 60
+
+let ITEM_ID_PREFIX = "hn:"
+let SOURCE_NAME = "Hacker News"
+let SECONDS_AN_HOUR = 3600
+// The youngest a story can be and still be judged by its pace: a story
+// a few minutes old with ten points is not yet rising.
+let LEAST_AGE_FOR_PACE_SECONDS = 1200
+let INDENT_STEP = 2
+
+/// The address of a tab's list of ids (`top` is `topstories.json`).
+share fn list_url(tab: String) -> String = `${HN_API}${tab}stories.json`
+
+/// The address of one item.
+share fn item_url(id: Int) -> String = `${HN_API}item/${id}.json`
+
+/// The id ohmen keeps a story under.
+share fn story_item_id(id: Int) -> String = `${ITEM_ID_PREFIX}${id}`
+
+/// The Hacker News id in an item id (`hn:8863` is 8863), or `()`.
+share fn hn_id_of(item_id: String) = {
+    if !str.starts_with(item_id, ITEM_ID_PREFIX) => return ()
+    unwrap_or(str.parse_int(str.substring(item_id, str.length(ITEM_ID_PREFIX), str.length(item_id))), ())
+}
+
+/// The ids in a list's response (`[8863, 8864, …]`); `[]` for anything else.
+share fn parse_story_ids(text: String) -> [Int] = match json.parse(text) {
+    Ok(ids) if typeof(ids) == "List" => filter(ids, (id) => typeof(id) == "Int"),
+    _ => [],
+}
+
+/// An item's response as an Item, or `()` when it is no story (deleted,
+/// dead, a comment, or not an object).
+share fn story_from_json(value, seen_at: Int) = {
+    if value == () || typeof(value) == "String" || value.id == () => return ()
+    if value.deleted == true || value.dead == true => return ()
+    let kind = show(value.type ?? "story")
+    if kind != "story" && kind != "job" && kind != "poll" => return ()
+    let id = value.id
+    let discussion = HN_ITEM_PAGE + to_string(id)
+    let url = show(value.url ?? discussion)
+    new_item({
+        id: story_item_id(id),
+        kind: "hn",
+        title: show(value.title ?? ""),
+        url: url,
+        source: if value.url == () => SOURCE_NAME else => domain_of(url),
+        folder: kind,
+        time: value.time ?? seen_at,
+        score: value.score ?? 0,
+        comments: value.descendants ?? 0,
+        seen_at: seen_at,
+        author: show(value.by ?? ""),
+        summary: show(value.text ?? ""),
+    })
+}
+
+/// The stories in an Algolia search's response, best match first.
+share fn search_results(text: String, seen_at: Int) -> [Item] = match json.parse(text) {
+    Ok(response) if response.hits != () => filter_map(response.hits, (hit) => algolia_hit_item(hit, seen_at)),
+    _ => [],
+}
+
+/// The address of an Algolia search for `query` among stories.
+share fn search_url(query: String) -> String =
+    `${HN_SEARCH_API}?${http.encode_query({ query: query, tags: "story", hitsPerPage: 40 })}`
+
+/// The discussion page of a story item.
+share fn discussion_url(item: Item) -> String = match hn_id_of(item.id) {
+    () => item.url,
+    id => HN_ITEM_PAGE + to_string(id),
+}
+
+/// Points an hour since the story was posted; 0 while it is too young
+/// to judge.
+share fn points_an_hour(item: Item, now: Int) -> Int = {
+    let age = now - item.time
+    if age < LEAST_AGE_FOR_PACE_SECONDS => 0 else => item.score * SECONDS_AN_HOUR / age
+}
+
+/// Is the story gathering points fast enough to point out?
+share fn is_rising(item: Item, now: Int) -> Bool = points_an_hour(item, now) >= RISING_POINTS_AN_HOUR
+
+/// The comments under `root_id`, depth first in the order Hacker News
+/// ranks them, from `by_id` (a map of id text to the item's response).
+/// Deleted and dead comments with no replies are left out.
+share fn flatten_thread(by_id, root_id: Int) -> [Comment] = {
+    let root = by_id[to_string(root_id)]
+    if root == () => return []
+    comments_under(by_id, root.kids ?? [], 0)
+}
+
+/// The thread with every comment under a folded one left out. `folded`
+/// is a list of comment ids.
+share fn visible_comments(thread: [Comment], folded) -> [Comment] = {
+    let mut shown = []
+    let mut hidden_below = -1
+    for comment in thread {
+        let is_under_a_fold = hidden_below >= 0 && comment.depth > hidden_below
+        if !is_under_a_fold => {
+            hidden_below = if contains(folded, comment.id) => comment.depth else => -1
+            shown = shown + [comment]
+        }
+    }
+    shown
+}
+
+/// The comments laid out at `width`: a header line for each (author,
+/// age, how many replies are folded) and its words wrapped under it,
+/// indented by depth, a blank line between comments.
+share fn thread_lines(comments: [Comment], folded, width: Int, now: Int) -> [ThreadLine] = {
+    let mut lines = []
+    for (index, comment) in enumerate(comments) {
+        let indent = min(comment.depth * INDENT_STEP, width / 2)
+        let is_folded = contains(folded, comment.id)
+        let fold_note = if is_folded && comment.replies > 0 => ` · ${comment.replies} folded` else => ""
+        let header = `${comment.author} · ${age_words(comment.time, now)}${fold_note}`
+        lines = lines + [{ comment: index, is_header: true, depth: comment.depth, text: header }]
+        if !is_folded => {
+            let body_width = max(20, width - indent)
+            for paragraph in comment_paragraphs(comment.text) {
+                for line in wrap_words(paragraph, body_width) {
+                    lines = lines + [{ comment: index, is_header: false, depth: comment.depth, text: line }]
+                }
+            }
+        }
+        lines = lines + [{ comment: index, is_header: false, depth: comment.depth, text: "" }]
+    }
+    lines
+}
+
+/// The index of the next comment at depth 0 after `index`, or `index`
+/// when there is none.
+share fn next_top_level(comments: [Comment], index: Int) -> Int = {
+    for candidate in (index + 1)..len(comments) {
+        if comments[candidate].depth == 0 => return candidate
+    }
+    index
+}
+
+/// The index of the top-level comment before `index`, or `index`.
+share fn previous_top_level(comments: [Comment], index: Int) -> Int = {
+    let mut candidate = index - 1
+    while candidate >= 0 {
+        if comments[candidate].depth == 0 => return candidate
+        candidate = candidate - 1
+    }
+    index
+}
+
+/// The ids of every comment in a response map still to be fetched: the
+/// kids of the items fetched so far that are not in `by_id` yet.
+share fn missing_comment_ids(by_id, ids) = {
+    let mut missing = []
+    for id in ids {
+        let comment = by_id[to_string(id)]
+        if comment == () => { missing = missing + [id] }
+    }
+    missing
+}
+
+fn comments_under(by_id, ids, depth) = {
+    let mut comments = []
+    for id in ids {
+        let value = by_id[to_string(id)]
+        if value != () => {
+            let below = comments_under(by_id, value.kids ?? [], depth + 1)
+            let gone = value.deleted == true || value.dead == true
+            if !(gone && len(below) == 0) => {
+                comments = comments + [{
+                    id: id,
+                    author: if gone => "[gone]" else => show(value.by ?? ""),
+                    time: value.time ?? 0,
+                    text: if gone => "" else => show(value.text ?? ""),
+                    depth: depth,
+                    replies: len(below),
+                }] + below
+            }
+        }
+    }
+    comments
+}
+
+// A comment's HTML as paragraphs of text: Hacker News separates them
+// with <p> and writes links as <a>, which read as their address.
+fn comment_paragraphs(html) = html_to_document(html).blocks
+    |> map((block) => unwrap(re.replace(" \\[\\d+\\]", block.text, "")))
+
+fn algolia_hit_item(hit, seen_at) = {
+    let id = unwrap_or(str.parse_int(show(hit.objectID ?? "")), ())
+    if id == () || hit.title == () => return ()
+    let discussion = HN_ITEM_PAGE + to_string(id)
+    let url = show(hit.url ?? discussion)
+    new_item({
+        id: story_item_id(id),
+        kind: "hn",
+        title: show(hit.title),
+        url: url,
+        source: if hit.url == () => SOURCE_NAME else => domain_of(url),
+        folder: "search",
+        time: hit.created_at_i ?? seen_at,
+        score: hit.points ?? 0,
+        comments: hit.num_comments ?? 0,
+        seen_at: seen_at,
+        author: show(hit.author ?? ""),
+        summary: show(hit.story_text ?? ""),
+    })
+}
+
+fn filter_map(values, convert) = filter(map(values, convert), (value) => value != ())

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title type="text">Harbor Engineering</title>
+  <link href="https://harbor.example/feed.xml" rel="self" type="application/atom+xml" />
+  <link href="https://harbor.example/" rel="alternate" type="text/html" />
+  <updated>2026-12-15T10:00:00+00:00</updated>
+  <id>https://harbor.example/</id>
+  <entry>
+    <title>Shipping 2.0</title>
+    <link href="https://harbor.example/2026/12/15/shipping-2.0/" rel="alternate" type="text/html" title="Shipping 2.0" />
+    <published>2026-12-15T10:00:00+00:00</published>
+    <updated>2026-12-15T11:00:00+00:00</updated>
+    <id>https://harbor.example/2026/12/15/shipping-2.0/</id>
+    <content type="html" xml:base="https://harbor.example/">&lt;p&gt;We shipped &lt;code&gt;2.0&lt;/code&gt; today.&lt;/p&gt;</content>
+    <author><name>The Harbor Team</name></author>
+  </entry>
+  <entry>
+    <title type="html">Notes from &lt;b&gt;the&lt;/b&gt; field</title>
+    <link href="https://harbor.example/notes/" />
+    <updated>2026-12-10T08:15:30.250-08:00</updated>
+    <id>tag:harbor.example,2026:notes</id>
+    <summary>Field notes.</summary>
+  </entry>
+</feed>

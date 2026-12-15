@@ -1,0 +1,228 @@
+//! store: ohmen's cache on disk, one SQLite file. The window reads only
+//! from here (at start, before the first frame) and the fetchers only
+//! write to it, so the dashboard paints at once from what was last
+//! fetched and a source that is down shows what it last said. It holds
+//! the items and their read state, the Hacker News lists, the feeds
+//! followed (with their ETag and Last-Modified), quotes, to-dos and a few
+//! settings the reader changes as they go.
+//!
+//! The one module of core/ that touches the disk: everything here is a
+//! function of a connection, so a test opens `:memory:` or a folder of
+//! its own (OHMEN_HOME).
+
+use core.item { Item, new_item }
+
+/// A feed followed, as the store keeps it: what the reader set (address,
+/// title, folder, whether it is a headline source) and what fetching
+/// learned (validators, when it last ran, how often it failed in a row,
+/// the last error, the earliest it may run again).
+share type StoredFeed = {
+    url: String,
+    title: String,
+    folder: String,
+    kind: String,
+    etag: String,
+    last_modified: String,
+    fetched_at: Int,
+    failures: Int,
+    error: String,
+    next_at: Int,
+}
+
+/// A to-do as the store keeps it. `due` is an ISO date or `""`;
+/// `priority` is `"high"`, `"normal"` or `"low"`; `link` the id of the
+/// item it was made from (or `""`); `done_at` 0 while open.
+share type Todo = {
+    id: String,
+    title: String,
+    due: String,
+    priority: String,
+    tags: [String],
+    created_at: Int,
+    done_at: Int,
+    link: String,
+    url: String,
+}
+
+/// The file the cache lives in, under the data folder.
+share let STORE_FILE_NAME = "ohmen.db"
+
+/// How long an item nobody saved is kept after it was first seen.
+share let KEEP_ITEMS_DAYS = 30
+
+let SECONDS_A_DAY = 86400
+
+// Each version brings the schema one step on; `db.migrate` records where
+// a file stands and runs only the steps it has not had.
+let MIGRATIONS = [
+    [
+        "CREATE TABLE items (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, source TEXT NOT NULL, folder TEXT NOT NULL, time INTEGER NOT NULL, score INTEGER NOT NULL, comments INTEGER NOT NULL, state TEXT NOT NULL, seen_at INTEGER NOT NULL, author TEXT NOT NULL, summary TEXT NOT NULL)",
+        "CREATE INDEX items_by_kind_time ON items (kind, time)",
+        "CREATE TABLE lists (name TEXT PRIMARY KEY, ids TEXT NOT NULL, fetched_at INTEGER NOT NULL)",
+        "CREATE TABLE feeds (url TEXT PRIMARY KEY, title TEXT NOT NULL, folder TEXT NOT NULL, kind TEXT NOT NULL, etag TEXT NOT NULL, last_modified TEXT NOT NULL, fetched_at INTEGER NOT NULL, failures INTEGER NOT NULL, error TEXT NOT NULL, next_at INTEGER NOT NULL, position INTEGER NOT NULL)",
+        "CREATE TABLE quotes (symbol TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL)",
+        "CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT NOT NULL, due TEXT NOT NULL, priority TEXT NOT NULL, tags TEXT NOT NULL, created_at INTEGER NOT NULL, done_at INTEGER NOT NULL, link TEXT NOT NULL, url TEXT NOT NULL)",
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    ],
+]
+
+let ITEM_COLUMNS = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author, summary"
+let FEED_COLUMNS = "url, title, folder, kind, etag, last_modified, fetched_at, failures, error, next_at"
+let TODO_COLUMNS = "id, title, due, priority, tags, created_at, done_at, link, url"
+
+/// The folder ohmen keeps its data in: `$OHMEN_HOME` when set (tests),
+/// else `$XDG_DATA_HOME/ohmen`, else `~/.local/share/ohmen`.
+share fn data_folder() -> String = {
+    let home_override = unwrap_or(os.get_env("OHMEN_HOME"), "")
+    if home_override != "" => return home_override
+    let xdg = unwrap_or(os.get_env("XDG_DATA_HOME"), "")
+    if xdg != "" => return fs.join([xdg, "ohmen"])
+    fs.join([unwrap_or(os.get_env("HOME"), "."), ".local", "share", "ohmen"])
+}
+
+/// Open (or make) the store at `path` and bring its schema up to date.
+/// `":memory:"` gives one that lives as long as the connection.
+share fn open_store(path: String) = {
+    if path != ":memory:" => { fs.create_dir_all(fs.dirname(path))? }
+    let connection = db.open(path)?
+    if path != ":memory:" => { db.query(connection, "PRAGMA journal_mode=WAL")? }
+    db.migrate(connection, MIGRATIONS)?
+    Ok(connection)
+}
+
+/// The items kept, newest first, at most `limit`.
+share fn load_items(connection, limit: Int = 5000) -> [Item] = {
+    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS} FROM items ORDER BY time DESC LIMIT ?`, [limit]), [])
+    map(rows, item_from_row)
+}
+
+/// Write fetched items: a new one as it is, a known one with the
+/// source's fields brought up to date and the reader's (state, when
+/// first seen) left as they were. `Ok(count)`.
+share fn save_items(connection, items: [Item]) = db.transaction(connection, (inside) => {
+    for item in items {
+        db.execute(inside, `INSERT INTO items (${ITEM_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, url = excluded.url,
+            source = excluded.source, folder = excluded.folder, time = excluded.time, score = excluded.score,
+            comments = excluded.comments, author = excluded.author, summary = excluded.summary`, item_row(item))?
+    }
+    Ok(len(items))
+})
+
+/// Set the reader's state of the items with these ids.
+share fn save_item_states(connection, ids: [String], state: String) = db.transaction(connection, (inside) => {
+    for id in ids { db.execute(inside, "UPDATE items SET state = ? WHERE id = ?", [state, id])? }
+    Ok(len(ids))
+})
+
+/// Each item's state by id, for the ids given: what the store says the
+/// reader did, to keep over a fresh fetch.
+share fn item_states(connection, ids: [String]) = {
+    let mut states = #{}
+    for id in ids {
+        let row = unwrap_or(db.query_one(connection, "SELECT state, seen_at FROM items WHERE id = ?", [id]), ())
+        if row != () => { states = map_set(states, id, { state: row.state, seen_at: row.seen_at }) }
+    }
+    states
+}
+
+/// Drop what is old and nobody kept: items first seen more than
+/// `keep_days` ago that are not saved and that no list still names.
+/// `Ok(count dropped)`.
+share fn prune_items(connection, now: Int, keep_days: Int = KEEP_ITEMS_DAYS) = {
+    let cutoff = now - keep_days * SECONDS_A_DAY
+    db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND kind != 'todo' AND seen_at < ? AND time < ?", [cutoff, cutoff])
+}
+
+/// The Hacker News lists kept: a map of tab name to `{ ids, fetched_at }`.
+share fn load_lists(connection) = {
+    let rows = unwrap_or(db.query(connection, "SELECT name, ids, fetched_at FROM lists"), [])
+    fold(rows, #{}, (lists, row) => map_set(lists, row.name, { ids: unwrap_or(json.parse(row.ids), []), fetched_at: row.fetched_at }))
+}
+
+/// Keep a list of ids under `name`.
+share fn save_list(connection, name: String, ids, fetched_at: Int) =
+    db.execute(connection, "INSERT INTO lists (name, ids, fetched_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET ids = excluded.ids, fetched_at = excluded.fetched_at",
+        [name, unwrap(json.stringify(ids)), fetched_at])
+
+/// The feeds followed, in the order they were added.
+share fn load_feeds(connection) -> [StoredFeed] =
+    unwrap_or(db.query(connection, `SELECT ${FEED_COLUMNS} FROM feeds ORDER BY position, url`), [])
+        |> map(feed_from_row)
+
+/// Add or update a feed; one added keeps its place at the end.
+share fn save_feed(connection, feed: StoredFeed) = db.execute(connection,
+    `INSERT INTO feeds (${FEED_COLUMNS}, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM feeds))
+     ON CONFLICT(url) DO UPDATE SET title = excluded.title, folder = excluded.folder, kind = excluded.kind, etag = excluded.etag,
+     last_modified = excluded.last_modified, fetched_at = excluded.fetched_at, failures = excluded.failures, error = excluded.error, next_at = excluded.next_at`,
+    [feed.url, feed.title, feed.folder, feed.kind, feed.etag, feed.last_modified, feed.fetched_at, feed.failures, feed.error, feed.next_at])
+
+/// Stop following a feed; its entries go with it unless saved.
+share fn remove_feed(connection, url: String) = db.transaction(connection, (inside) => {
+    db.execute(inside, "DELETE FROM feeds WHERE url = ?", [url])?
+    db.execute(inside, "DELETE FROM items WHERE kind IN ('feed', 'headline') AND state != 'saved' AND id LIKE ?", [`feed:${url}#%`])
+})
+
+/// A feed record with every field given a value.
+share fn new_stored_feed(fields) -> StoredFeed = {
+    url: "", title: "", folder: "", kind: "feed", etag: "", last_modified: "",
+    fetched_at: 0, failures: 0, error: "", next_at: 0, ...fields,
+}
+
+/// The quotes kept: a map of symbol to the quote as it was saved.
+share fn load_quotes(connection) = {
+    let rows = unwrap_or(db.query(connection, "SELECT symbol, data FROM quotes"), [])
+    fold(rows, #{}, (quotes, row) => match json.parse(row.data) {
+        Ok(quote) => map_set(quotes, row.symbol, quote),
+        Err(_) => quotes,
+    })
+}
+
+/// Keep a quote under its symbol.
+share fn save_quote(connection, quote) = db.execute(connection,
+    "INSERT INTO quotes (symbol, data, fetched_at) VALUES (?, ?, ?) ON CONFLICT(symbol) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
+    [quote.symbol, unwrap(json.stringify(quote)), quote.fetched_at ?? 0])
+
+/// The to-dos, oldest first.
+share fn load_todos(connection) -> [Todo] =
+    unwrap_or(db.query(connection, `SELECT ${TODO_COLUMNS} FROM todos ORDER BY created_at, id`), [])
+        |> map(todo_from_row)
+
+/// Add or replace a to-do.
+share fn save_todo(connection, todo: Todo) = db.execute(connection,
+    `INSERT INTO todos (${TODO_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title,
+     due = excluded.due, priority = excluded.priority, tags = excluded.tags, created_at = excluded.created_at, done_at = excluded.done_at,
+     link = excluded.link, url = excluded.url`,
+    [todo.id, todo.title, todo.due, todo.priority, unwrap(json.stringify(todo.tags)), todo.created_at, todo.done_at, todo.link, todo.url])
+
+/// Delete a to-do.
+share fn delete_todo(connection, id: String) = db.execute(connection, "DELETE FROM todos WHERE id = ?", [id])
+
+/// A setting kept under `key`, read back as the value it was, or `()`.
+share fn load_meta(connection, key: String) = match db.query_one(connection, "SELECT value FROM meta WHERE key = ?", [key]) {
+    Ok(row) if row != () => unwrap_or(json.parse(row.value), ()),
+    _ => (),
+}
+
+/// Keep `value` (anything JSON can say) under `key`.
+share fn save_meta(connection, key: String, value) = db.execute(connection,
+    "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [key, unwrap(json.stringify(value))])
+
+fn item_row(item) = [item.id, item.kind, item.title, item.url, item.source, item.folder, item.time, item.score, item.comments, item.state, item.seen_at, item.author, item.summary]
+
+fn item_from_row(row) -> Item = new_item({
+    id: row.id, kind: row.kind, title: row.title, url: row.url, source: row.source, folder: row.folder,
+    time: row.time, score: row.score, comments: row.comments, state: row.state, seen_at: row.seen_at,
+    author: row.author, summary: row.summary,
+})
+
+fn feed_from_row(row) -> StoredFeed = new_stored_feed({
+    url: row.url, title: row.title, folder: row.folder, kind: row.kind, etag: row.etag, last_modified: row.last_modified,
+    fetched_at: row.fetched_at, failures: row.failures, error: row.error, next_at: row.next_at,
+})
+
+fn todo_from_row(row) -> Todo = {
+    id: row.id, title: row.title, due: row.due, priority: row.priority, tags: unwrap_or(json.parse(row.tags), []),
+    created_at: row.created_at, done_at: row.done_at, link: row.link, url: row.url,
+}

@@ -1,0 +1,5 @@
+<rss><channel><title>Broken & Co</title>
+<item><title>Fine one</title><link>https://broken.example/1</link></item>
+<item><title>Unclosed <b>bold</title><link>https://broken.example/2</link><description>no end
+</item>
+<item><title>Third</title><link>https://broken.example/3</link></item>
