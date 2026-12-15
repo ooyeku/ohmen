@@ -34,7 +34,7 @@ share fn forecast_url(latitude: Float, longitude: Float, units: String = "celsiu
 }
 
 /// Open-Meteo's response read into Weather, or `Err` saying why not.
-share fn parse_forecast(text: String, now: Int) = {
+share fn parse_forecast(text: String, now: Int) -> Result<Weather, String> = {
     let document = json.parse(text)?
     if document.error == true => return Err(show(document.reason ?? "refused"))
     let current = document.current
@@ -60,7 +60,7 @@ share fn parse_forecast(text: String, now: Int) = {
 share fn sky_words(code: Int) -> String = SKY_WORDS[to_string(code)] ?? "Unsettled"
 
 /// The weather as the top bar says it: `16° Overcast · 18°/9°`.
-share fn weather_words(weather) -> String = {
+share fn weather_words(weather: Weather) -> String = {
     let now_part = `${math.round(weather.temperature) |> to_int}° ${sky_words(weather.code)}`
     match first(weather.daily ?? []) {
         () => now_part,

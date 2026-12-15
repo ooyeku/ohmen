@@ -53,7 +53,7 @@ share fn feeds_to_opml(feeds: [FeedSubscription], title: String = "ohmen feeds")
     str.join(lines + ["  </body>", "</opml>"], "\n") + "\n"
 }
 
-fn escape(text) = text
+fn escape(text: String) -> String = text
     |> str.replace("&", "&amp;")
     |> str.replace("\"", "&quot;")
     |> str.replace("<", "&lt;")

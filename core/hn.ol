@@ -54,7 +54,7 @@ share fn thread_url(id: Int) -> String = `${HN_THREAD_API}${id}`
 share fn story_item_id(id: Int) -> String = `${ITEM_ID_PREFIX}${id}`
 
 /// The Hacker News id in an item id (`hn:8863` is 8863), or `()`.
-share fn hn_id_of(item_id: String) = {
+share fn hn_id_of(item_id: String) -> Int | () = {
     if !str.starts_with(item_id, ITEM_ID_PREFIX) => return ()
     unwrap_or(str.parse_int(str.substring(item_id, str.length(ITEM_ID_PREFIX), str.length(item_id))), ())
 }
@@ -67,7 +67,7 @@ share fn parse_story_ids(text: String) -> [Int] = match json.parse(text) {
 
 /// An item's response as an Item, or `()` when it is no story (deleted,
 /// dead, a comment, or not an object).
-share fn story_from_json(value, seen_at: Int) = {
+share fn story_from_json(value: Any, seen_at: Int) -> Item | () = {
     if value == () || typeof(value) == "String" || value.id == () => return ()
     if value.deleted == true || value.dead == true => return ()
     let kind = show(value.type ?? "story")
@@ -120,7 +120,7 @@ share fn is_rising(item: Item, now: Int) -> Bool = points_an_hour(item, now) >= 
 /// The comments under `root_id`, depth first in the order Hacker News
 /// ranks them, from `by_id` (a map of id text to the item's response).
 /// Deleted and dead comments with no replies are left out.
-share fn flatten_thread(by_id, root_id: Int) -> [Comment] = {
+share fn flatten_thread(by_id: Map<String, Any>, root_id: Int) -> [Comment] = {
     let root = by_id[to_string(root_id)]
     if root == () => return []
     comments_under(by_id, root.kids ?? [], 0)
@@ -130,7 +130,7 @@ share fn flatten_thread(by_id, root_id: Int) -> [Comment] = {
 /// nested under `children`), flattened as `flatten_thread` does. Replies
 /// to the story follow `ranked_ids`, Hacker News's own order, where it is
 /// known; Algolia gives deeper replies oldest first.
-share fn flatten_algolia_thread(tree, ranked_ids) -> [Comment] = {
+share fn flatten_algolia_thread(tree: Any, ranked_ids: [Int] | ()) -> [Comment] = {
     if tree == () || tree.id == () => return []
     let by_id = algolia_items(tree, #{})
     let root = by_id[to_string(tree.id)]
@@ -140,7 +140,7 @@ share fn flatten_algolia_thread(tree, ranked_ids) -> [Comment] = {
 
 // Each node of an Algolia tree as Firebase answers an item: `by`, `time`,
 // `text`, `kids`, and `deleted` for one with no author or text left.
-fn algolia_items(node, by_id) = {
+fn algolia_items(node: Any, by_id: Map<String, Any>) -> Map<String, Any> = {
     let children = filter(node.children ?? [], (child) => child != () && child.id != ())
     let item = {
         by: node.author, time: node.created_at_i ?? 0, text: node.text,
@@ -151,7 +151,7 @@ fn algolia_items(node, by_id) = {
 
 /// The thread with every comment under a folded one left out. `folded`
 /// is a list of comment ids.
-share fn visible_comments(thread: [Comment], folded) -> [Comment] = {
+share fn visible_comments(thread: [Comment], folded: [Int]) -> [Comment] = {
     let mut shown = []
     let mut hidden_below = -1
     for comment in thread {
@@ -167,7 +167,7 @@ share fn visible_comments(thread: [Comment], folded) -> [Comment] = {
 /// The comments laid out at `width`: a header line for each (author,
 /// age, how many replies are folded) and its words wrapped under it,
 /// indented by depth, a blank line between comments.
-share fn thread_lines(comments: [Comment], folded, width: Int, now: Int) -> [ThreadLine] = {
+share fn thread_lines(comments: [Comment], folded: [Int], width: Int, now: Int) -> [ThreadLine] = {
     let mut lines = []
     for (index, comment) in enumerate(comments) {
         let indent = min(comment.depth * INDENT_STEP, width / 2)
@@ -209,7 +209,7 @@ share fn previous_top_level(comments: [Comment], index: Int) -> Int = {
 
 /// The ids of every comment in a response map still to be fetched: the
 /// kids of the items fetched so far that are not in `by_id` yet.
-share fn missing_comment_ids(by_id, ids) = {
+share fn missing_comment_ids(by_id: Map<String, Any>, ids: [Int]) -> [Int] = {
     let mut missing = []
     for id in ids {
         let comment = by_id[to_string(id)]
@@ -218,7 +218,7 @@ share fn missing_comment_ids(by_id, ids) = {
     missing
 }
 
-fn comments_under(by_id, ids, depth) = {
+fn comments_under(by_id: Map<String, Any>, ids: [Int], depth: Int) -> [Comment] = {
     let mut comments = []
     for id in ids {
         let value = by_id[to_string(id)]
@@ -242,10 +242,10 @@ fn comments_under(by_id, ids, depth) = {
 
 // A comment's HTML as paragraphs of text: Hacker News separates them
 // with <p> and writes links as <a>, which read as their address.
-fn comment_paragraphs(html) = html_to_document(html).blocks
+fn comment_paragraphs(html: String) -> [String] = html_to_document(html).blocks
     |> map((block) => unwrap(re.replace(" \\[\\d+\\]", block.text, "")))
 
-fn algolia_hit_item(hit, seen_at) = {
+fn algolia_hit_item(hit: Any, seen_at: Int) -> Item | () = {
     let id = unwrap_or(str.parse_int(show(hit.objectID ?? "")), ())
     if id == () || hit.title == () => return ()
     let discussion = HN_ITEM_PAGE + to_string(id)
@@ -266,4 +266,4 @@ fn algolia_hit_item(hit, seen_at) = {
     })
 }
 
-fn filter_map(values, convert) = filter(map(values, convert), (value) => value != ())
+fn filter_map(values: [Any], convert: (Any) -> Any) -> [Any] = filter(map(values, convert), (value) => value != ())

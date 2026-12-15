@@ -32,7 +32,7 @@ share fn new_history() -> History = { back: [], current: (), forward: [] }
 
 /// What makes a place itself: the view and what it shows. The selection
 /// and the scroll are not part of it.
-share fn place_identity(place) = match place.view {
+share fn place_identity(place: Place) -> [String | ()] = match place.view {
     "reader" => ["reader", place.reader.item_id, place.reader.kind],
     "zoom" => ["zoom", place.focus],
     "detail" => ["detail", place.symbol],
@@ -41,13 +41,13 @@ share fn place_identity(place) = match place.view {
 }
 
 /// Do `first_place` and `second_place` show the same thing?
-share fn same_place(first_place, second_place) -> Bool =
+share fn same_place(first_place: Place | (), second_place: Place | ()) -> Bool =
     first_place != () && second_place != () && place_identity(first_place) == place_identity(second_place)
 
 /// `history` having arrived at `place`. The same place as the current
 /// one replaces it (so its selection stays fresh); a new one pushes the
 /// current one behind and clears the way forward.
-share fn visit(history, place) = {
+share fn visit(history: History, place: Place) -> History = {
     if history.current == () || same_place(history.current, place) => return { ...history, current: place }
     let back = history.back + [history.current]
     let kept = if len(back) > MOST_PLACES_BACK => skip(back, len(back) - MOST_PLACES_BACK) else => back
@@ -56,7 +56,7 @@ share fn visit(history, place) = {
 
 /// A step back: the history after it and the place to show, or `()`
 /// with the history unchanged when there is nowhere back.
-share fn go_back(history) = {
+share fn go_back(history: History) -> (History, Place | ()) = {
     if len(history.back) == 0 => return (history, ())
     let place = last(history.back)
     let forward = if history.current == () => history.forward else => [history.current] + history.forward
@@ -64,7 +64,7 @@ share fn go_back(history) = {
 }
 
 /// A step forward, as `go_back` the other way.
-share fn go_forward(history) = {
+share fn go_forward(history: History) -> (History, Place | ()) = {
     if len(history.forward) == 0 => return (history, ())
     let place = first(history.forward)
     let back = if history.current == () => history.back else => history.back + [history.current]
@@ -72,12 +72,12 @@ share fn go_forward(history) = {
 }
 
 /// Can `history` step back, or forward?
-share fn can_go_back(history) -> Bool = len(history.back) > 0
-share fn can_go_forward(history) -> Bool = len(history.forward) > 0
+share fn can_go_back(history: History) -> Bool = len(history.back) > 0
+share fn can_go_forward(history: History) -> Bool = len(history.forward) > 0
 
 /// The places visited, newest first, each once, the current one left
 /// out: what a list of recent places offers.
-share fn recent_places(history, limit: Int = 20) = {
+share fn recent_places(history: History, limit: Int = 20) -> [Place] = {
     let newest_first = reverse(history.back) + history.forward
     let mut seen = []
     let mut places = []
@@ -93,4 +93,4 @@ share fn recent_places(history, limit: Int = 20) = {
 
 /// `history` having jumped to `place` from its list of recent places:
 /// an ordinary visit, so back returns to where the jump started.
-share fn jump_to(history, place) = visit(history, place)
+share fn jump_to(history: History, place: Place) -> History = visit(history, place)

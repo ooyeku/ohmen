@@ -38,7 +38,7 @@ let SECONDS_A_WEEK = 604800
 
 /// A new unread item with every field given a value; `fields` names the
 /// ones the source knows.
-share fn new_item(fields) -> Item = {
+share fn new_item(fields: Map) -> Item = {
     id: "",
     kind: "feed",
     title: "",
@@ -68,7 +68,7 @@ share fn is_dismissed(item: Item) -> Bool = item.state == "dismissed"
 /// `fresh`, an item just fetched, merged over `known`, the same item as
 /// the store has it: the source's fields come from `fresh`, the reader's
 /// (state, when first seen) stay as they were.
-share fn merge_fetched_item(known, fresh: Item) -> Item =
+share fn merge_fetched_item(known: Item | (), fresh: Item) -> Item =
     if known == () => fresh
     else => { ...fresh, state: known.state, seen_at: known.seen_at }
 
@@ -108,4 +108,4 @@ share fn short_count(count: Int) -> String =
     else => `${count / 1000}k`
 
 /// Items newest first, by when their source published them.
-share fn newest_first(items) = col.sort_by(items, (item) => 0 - item.time)
+share fn newest_first(items: [Item]) -> [Item] = col.sort_by(items, (item) => 0 - item.time)
