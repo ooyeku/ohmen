@@ -1,0 +1,103 @@
+//! The fetchers, with a `get` that answers from fixtures: a Hacker News
+//! tab into the store, a discussion a level at a time, feeds with their
+//! validators and failures, quotes. No network.
+use fetch.hacker_news { fetch_hn_tab, fetch_discussion, fetch_hn_search }
+use fetch.feeds { fetch_feed, refresh_feeds, fetch_article }
+use fetch.markets { fetch_quotes, fetch_weather }
+use core.store { open_store, load_items, load_lists, load_feeds, new_stored_feed, load_quotes }
+
+let FIXTURES = "tests/fixtures/"
+let NOW = 1797355673
+let FEED_URL = "https://lamplight.example/rss"
+
+fn fixture(name) = unwrap(fs.read_file(FIXTURES + name))
+fn ok_response(body, headers = #{}) = Ok({ status: 200, body: body, headers: headers })
+
+// Hacker News as recorded: a list of three ids, each a story.
+fn hn_get(url, headers) =
+    if str.ends_with(url, "topstories.json") => ok_response("[8863, 8864, 8865]")
+    else if str.contains(url, "/item/8863.json") => ok_response(fixture("hn_item_story.json"))
+    else if str.contains(url, "/item/8864.json") => ok_response("{\"id\": 8864, \"type\": \"story\", \"title\": \"Second\", \"score\": 5, \"time\": 1797350000, \"kids\": [9001]}")
+    else if str.contains(url, "/item/8865.json") => Err("timed out")
+    else if str.contains(url, "/item/9001.json") => ok_response("{\"id\": 9001, \"type\": \"comment\", \"by\": \"ada\", \"text\": \"Nice\", \"time\": 1797350100, \"kids\": [9002]}")
+    else if str.contains(url, "/item/9002.json") => ok_response("{\"id\": 9002, \"type\": \"comment\", \"by\": \"bo\", \"text\": \"Agreed\", \"time\": 1797350200}")
+    else if str.contains(url, "hn.algolia.com") => ok_response(fixture("hn_algolia_search.json"))
+    else => Ok({ status: 404, body: "", headers: #{} })
+
+test "a tab's stories are fetched, kept with the list, and one that fails is skipped" {
+    let store = unwrap(open_store(":memory:"))
+    let answer = unwrap(fetch_hn_tab(store, hn_get, "top", 30, NOW))
+    assert_eq(answer.ids, [8863, 8864, 8865])
+    assert_eq(map(answer.stories, (story) => story.id), ["hn:8863", "hn:8864"])
+    assert_eq(len(load_items(store)), 2)
+    assert_eq(load_lists(store).top.ids, [8863, 8864, 8865])
+}
+
+test "a discussion comes a level at a time and flattens" {
+    let answer = unwrap(fetch_discussion(hn_get, 8864))
+    assert_eq(map(answer.comments, (comment) => (comment.author, comment.depth)), [("ada", 0), ("bo", 1)])
+    assert(is_err(fetch_discussion(hn_get, 1)))
+}
+
+test "a search answers stories from Algolia" {
+    assert(len(unwrap(fetch_hn_search(hn_get, "sqlite", NOW)).stories) > 0)
+}
+
+test "a feed's entries take its title and folder; its validators are kept" {
+    let get = (url, headers) => ok_response(fixture("rss.xml"), #{ "etag": "\"v1\"", "last-modified": "Tue, 15 Dec 2026 14:05:00 GMT" })
+    let answer = fetch_feed(get, new_stored_feed({ url: FEED_URL, folder: "Blogs" }), 1800, NOW)
+    assert_eq(answer.outcome, "new")
+    assert_eq(answer.feed.title, "Lamplight Notes")
+    assert_eq(answer.feed.etag, "\"v1\"")
+    assert(answer.feed.next_at > NOW + 1700)
+    assert_eq(answer.items[0].source, "Lamplight Notes")
+    assert_eq(answer.items[0].folder, "Blogs")
+}
+
+test "a feed that has not changed is asked with its validators and answers 304" {
+    let get = (url, headers) => if headers["if-none-match"] == "\"v1\"" => Ok({ status: 304, body: "", headers: #{} }) else => ok_response(fixture("rss.xml"))
+    let answer = fetch_feed(get, new_stored_feed({ url: FEED_URL, title: "Mine", etag: "\"v1\"" }), 1800, NOW)
+    assert_eq(answer.outcome, "unchanged")
+    assert_eq(answer.items, [])
+    assert_eq(answer.feed.title, "Mine")
+}
+
+test "a failing feed waits longer each time and says why" {
+    let get = (url, headers) => Ok({ status: 500, body: "", headers: #{} })
+    let once = fetch_feed(get, new_stored_feed({ url: FEED_URL }), 1800, NOW)
+    assert_eq(once.outcome, "HTTP 500")
+    assert_eq(once.feed.failures, 1)
+    let twice = fetch_feed(get, once.feed, 1800, NOW)
+    assert(twice.feed.next_at - NOW > once.feed.next_at - NOW)
+}
+
+test "refreshing feeds keeps feeds and entries in the store and lists the failures" {
+    let store = unwrap(open_store(":memory:"))
+    let get = (url, headers) => if url == FEED_URL => ok_response(fixture("rss.xml")) else => Err("refused")
+    let feeds = [new_stored_feed({ url: FEED_URL }), new_stored_feed({ url: "https://down.example/rss" })]
+    let answer = unwrap(refresh_feeds(store, get, feeds, 1800, NOW))
+    assert_eq(len(answer.items), 3)
+    assert_eq(answer.failures, [("https://down.example/rss", "refused")])
+    assert_eq(len(load_items(store)), 3)
+    assert_eq(map(load_feeds(store), (feed) => feed.failures), [0, 1])
+}
+
+test "an article is read from its page's <article>" {
+    let page = "<html><nav>menu</nav><article><p>Short</p></article><article><h1>Main</h1><p>The body of it.</p></article></html>"
+    let answer = unwrap(fetch_article((url, headers) => ok_response(page), "https://a.example"))
+    assert_eq(map(answer.document.blocks, (block) => block.text), ["Main", "The body of it."])
+}
+
+test "quotes are fetched side by side, kept, and a refused symbol is a failure" {
+    let store = unwrap(open_store(":memory:"))
+    let get = (url, headers) => if str.contains(url, "AAPL") => ok_response(fixture("yahoo_chart_aapl.json")) else => Ok({ status: 404, body: "{\"chart\":{\"result\":null,\"error\":{\"code\":\"Not Found\",\"description\":\"No data found\"}}}", headers: #{} })
+    let answer = unwrap(fetch_quotes(store, get, ["AAPL", "NOPE"], NOW))
+    assert_eq(map(answer.quotes, (quote) => quote.symbol), ["AAPL"])
+    assert_eq(answer.failures, [("NOPE", "No data found")])
+    assert_eq(load_quotes(store).AAPL.price, 329.14)
+}
+
+test "the weather comes from Open-Meteo" {
+    let weather = unwrap(fetch_weather((url, headers) => ok_response(fixture("open_meteo.json")), 40.7, -74.0, "celsius", NOW))
+    assert_eq(weather.code, 3)
+}

@@ -1,0 +1,69 @@
+//! fetch/hacker_news: Hacker News over the network. A tab's list and its stories
+//! are fetched together (the stories side by side) and written to the
+//! store; a discussion is fetched a level at a time; a search goes to
+//! Algolia and is not kept.
+
+use core.hn { list_url, item_url, parse_story_ids, story_from_json, flatten_thread, search_url, search_results }
+use core.store { save_items, save_list }
+use fetch.net { body_of }
+
+/// The most comments of one discussion fetched.
+share let MOST_COMMENTS = 500
+
+/// Fetch tab `tab`'s first `count` stories at `now`, keep them and the
+/// list in `store` (when given), and answer `{ tab, ids, stories }`.
+share fn fetch_hn_tab(store, get, tab: String, count: Int, now: Int) = {
+    let list = get(list_url(tab), #{})?
+    let ids = take(parse_story_ids(body_of(list)?), count)
+    if len(ids) == 0 => return Err(`the ${tab} list came back empty`)
+    let responses = par_map(ids, (id) => get(item_url(id), #{}))
+    let stories = filter(map(responses, (response) => story_from_response(response, now)), (story) => story != ())
+    if store != () => {
+        save_items(store, stories)?
+        save_list(store, tab, ids, now)?
+    }
+    Ok({ tab: tab, ids: ids, stories: stories })
+}
+
+/// Fetch a story's discussion, a level of replies at a time (each level
+/// side by side), up to MOST_COMMENTS; answer `{ story_id, comments }`.
+share fn fetch_discussion(get, story_id: Int) = {
+    let mut by_id = #{}
+    let mut level = [story_id]
+    let mut fetched = 0
+    while len(level) > 0 && fetched < MOST_COMMENTS {
+        let batch = take(level, MOST_COMMENTS - fetched)
+        let responses = par_map(batch, (id) => get(item_url(id), #{}))
+        let mut next_level = []
+        for (index, response) in enumerate(responses) {
+            match response {
+                Ok(answer) if answer.status == 200 => match json.parse(answer.body) {
+                    Ok(value) if value != () => {
+                        by_id = map_set(by_id, to_string(batch[index]), value)
+                        next_level = next_level + (value.kids ?? [])
+                    },
+                    _ => (),
+                },
+                _ => (),
+            }
+        }
+        if fetched == 0 && by_id[to_string(story_id)] == () => return Err("the story could not be fetched")
+        fetched = fetched + len(batch)
+        level = next_level
+    }
+    Ok({ story_id: story_id, comments: flatten_thread(by_id, story_id) })
+}
+
+/// Search Hacker News's stories for `query`; answer `{ query, stories }`.
+share fn fetch_hn_search(get, query: String, now: Int) = {
+    let response = get(search_url(query), #{})?
+    Ok({ query: query, stories: search_results(body_of(response)?, now) })
+}
+
+fn story_from_response(response, now) = match response {
+    Ok(answer) if answer.status == 200 => match json.parse(answer.body) {
+        Ok(value) => story_from_json(value, now),
+        Err(_) => (),
+    },
+    _ => (),
+}
