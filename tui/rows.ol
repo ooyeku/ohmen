@@ -4,20 +4,20 @@
 //! panel; what is secondary (a source, an age) is muted.
 
 use heddle { text_width, truncate, pad_right, pad_left }
-use core.item { age_words, short_count }
+use core.item { Item, age_words, short_count }
 use core.hn { is_rising }
 use core.providers.quotes { price_words, signed_percent_words, block_sparkline, is_stale, is_alert_met }
 use core.times { relative_day_words, date_to_day_number }
 use core.todo { is_overdue }
-use tui.model { today_of, is_watched }
-use tui.frame { spans_with_right, pad_center_with }
+use tui.model { Model, Row, today_of, is_watched }
+use tui.frame { Span, spans_with_right, pad_center_with }
 
 let SOURCE_WIDTH = 16
 let SPARKLINE_WIDTH = 14
 let FAVOURITE_MARK = "★"
 
 /// A row of `panel` as spans.
-share fn row_content(model, panel: String, entry, width: Int) = match entry.kind {
+share fn row_content(model: Model, panel: String, entry: Row, width: Int) -> [Span] = match entry.kind {
     "divider" => [(pad_center_with(` ${entry.text} `, width, "─"), "border")],
     "group" => spans_with_right([(entry.text, { fg: "heading", bold: true })], [(if entry.count == () => "" else => to_string(entry.count), "muted")], width),
     "item" => if panel == "hn" => hn_row(model, entry, width) else => feed_row(model, entry, width),
@@ -28,7 +28,7 @@ share fn row_content(model, panel: String, entry, width: Int) = match entry.kind
 }
 
 /// What a panel says when it has no rows.
-share fn empty_words(model, panel: String) -> String = match panel {
+share fn empty_words(model: Model, panel: String) -> String = match panel {
     "hn" => if model.search != () => "No stories match."
         else if contains(model.running, "hn") => "Fetching stories…"
         else => "No stories yet. Press r to refresh.",
@@ -41,7 +41,7 @@ share fn empty_words(model, panel: String) -> String = match panel {
     _ => "",
 }
 
-fn hn_row(model, entry, width) = {
+fn hn_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let item = model.items[entry.id]
     let rank = (pad_left(to_string(entry.rank), 3) + " ", "muted")
     let rising = is_rising(item, model.now)
@@ -54,26 +54,26 @@ fn hn_row(model, entry, width) = {
     spans_with_right([rank, marker, (" " + item.title, title_style(model, item))], right, width)
 }
 
-fn feed_row(model, entry, width) = {
+fn feed_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let item = model.items[entry.id]
     let marker = if item.state == "unread" => ("• ", "accent") else if item.state == "saved" => ("+ ", "muted") else => ("  ", ())
     let source = if width >= 56 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
     spans_with_right([marker, (item.title, title_style(model, item))], source + [(pad_left(age_words(item.time, model.now), 5), "muted")], width)
 }
 
-fn story_row(model, entry, width) = {
+fn story_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let item = model.items[entry.id]
     let also = if entry.sources > 1 => `+${entry.sources - 1}` else => ""
     let source = if width >= 56 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
     spans_with_right([("  ", ()), (item.title, title_style(model, item))], source + [(pad_left(also, 4), "muted")], width)
 }
 
-fn title_style(model, item) =
+fn title_style(model: Model, item: Item) -> Any =
     if is_watched(model, item) => { fg: "fg", bold: true }
     else if item.state == "unread" => "fg"
     else => "muted"
 
-fn quote_row(model, symbol, width) = {
+fn quote_row(model: Model, symbol: String, width: Int) -> [Span] = {
     let quote = model.quotes[symbol]
     let favourite = contains(model.favourites ?? [], symbol)
     let star = if favourite => (FAVOURITE_MARK + " ", "accent") else => ("  ", ())
@@ -93,7 +93,7 @@ fn quote_row(model, symbol, width) = {
     spans_with_right([star, name], [price, change] + sparkline + state, width)
 }
 
-fn todo_row(model, id, width) = {
+fn todo_row(model: Model, id: String, width: Int) -> [Span] = {
     let todo = first(filter(model.todos, (candidate) => candidate.id == id))
     if todo == () => return [("", ())]
     let today = today_of(model)

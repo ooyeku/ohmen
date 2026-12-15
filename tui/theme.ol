@@ -41,4 +41,4 @@ share let TERMINAL_COLOURS = theme({
 })
 
 /// The theme a setting names.
-share fn theme_named(name: String) = if name == "terminal" => TERMINAL_COLOURS else => INK_AND_PAPER
+share fn theme_named(name: String) -> Map = if name == "terminal" => TERMINAL_COLOURS else => INK_AND_PAPER

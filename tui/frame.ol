@@ -8,6 +8,13 @@ use heddle { box, column, row, text, rich, spacer, text_width, truncate }
 
 use tui.plan { FRAME_ROWS }
 
+/// A piece of text and its style (a theme token, a style map, or `()`
+/// for none).
+share type Span = (String, Any)
+
+/// The characters a frame is drawn in: its corners, across and down.
+type FrameLines = { top_left: String, top_right: String, bottom_left: String, bottom_right: String, across: String, down: String }
+
 // The quiet frame of a panel without the focus, and the heavy one of
 // the panel with it: corners, across, down.
 let THIN = { top_left: "╭", top_right: "╮", bottom_left: "╰", bottom_right: "╯", across: "─", down: "│" }
@@ -22,7 +29,7 @@ let HEAVY = { top_left: "┏", top_right: "┓", bottom_left: "┗", bottom_righ
 /// accent; the others' thin and quiet. `options`: `context` (a key
 /// context, which makes the panel focusable), `label`, and `scroll`
 /// (`(top, shown, count)` of a list, drawn on the right edge).
-share fn framed(key: String, title, facts, size, focused: Bool, body, options = {}) = {
+share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), focused: Bool, body: Map, options: Map = {}) -> Map = {
     let (width, height) = size
     let edge = edge_style(focused)
     let lines = if focused => HEAVY else => THIN
@@ -44,11 +51,11 @@ share fn framed(key: String, title, facts, size, focused: Bool, body, options = 
 /// edges and a column of padding each side.
 share fn framed_row_width(width: Int) -> Int = max(4, width - 4)
 
-fn edge_style(focused: Bool) = if focused => { fg: "focus", bold: true } else => "border"
+fn edge_style(focused: Bool) -> Any = if focused => { fg: "focus", bold: true } else => "border"
 
 // The right edge as spans, a line a row: a scroll bar when the list
 // runs past the frame.
-fn right_edge(lines, height, edge, scroll) = {
+fn right_edge(lines: FrameLines, height: Int, edge: Any, scroll: Any) -> [Span] = {
     let plain = [(str.join(map(0..height, (unused) => lines.down), "\n"), edge)]
     if scroll == () || height == 0 => return plain
     let (top, shown, count) = scroll
@@ -65,7 +72,7 @@ fn right_edge(lines, height, edge, scroll) = {
 
 // "╭─ Title ─────────── facts ─╮", `width` cells, the title truncated
 // first when there is no room.
-fn top_edge(lines, title, facts, width: Int, edge) = {
+fn top_edge(lines: FrameLines, title: [Span], facts: [Span], width: Int, edge: Any) -> [Span] = {
     let facts_width = spans_width(facts)
     let facts_part = if facts_width == 0 => [] else => [(" ", ())] + facts + [(" ", ())]
     let fixed = 4 + 2 + spans_width(facts_part) + 1
@@ -76,10 +83,10 @@ fn top_edge(lines, title, facts, width: Int, edge) = {
 }
 
 /// The cells `spans` take.
-share fn spans_width(spans) -> Int = sum(map(spans, (span) => text_width(span[0])))
+share fn spans_width(spans: [Span]) -> Int = sum(map(spans, (span) => text_width(span[0])))
 
 /// `spans` cut to `width` cells, an ellipsis on the last piece kept.
-share fn truncate_spans(spans, width: Int) = {
+share fn truncate_spans(spans: [Span], width: Int) -> [Span] = {
     let mut kept = []
     let mut used = 0
     for (piece, style) in spans {
@@ -98,7 +105,7 @@ share fn truncate_spans(spans, width: Int) = {
 
 /// `left` and `right` on one line of `width` cells: the left truncated
 /// with an ellipsis to leave the right its room, the gap filled.
-share fn spans_with_right(left, right, width: Int) = {
+share fn spans_with_right(left: [Span], right: [Span], width: Int) -> [Span] = {
     let right_width = spans_width(right)
     let room = max(0, width - right_width - (if right_width > 0 => 1 else => 0))
     let kept = truncate_spans(left, room)

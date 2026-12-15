@@ -5,10 +5,11 @@
 //! the move's colour.
 
 use heddle { column, text, rich, pad_left, text_width }
-use core.providers.quotes { price_words, signed_words, signed_percent_words, braille_chart, QUOTE_RANGES }
+use core.providers.quotes { Quote, price_words, signed_words, signed_percent_words, braille_chart, QUOTE_RANGES }
 use core.chart { nice_ticks, tick_words, time_label }
 use core.times { clock_words }
-use tui.frame { framed, framed_row_width, spans_with_right }
+use tui.model { Model }
+use tui.frame { Span, framed, framed_row_width, spans_with_right }
 use tui.plan { FRAME_ROWS }
 
 // Rows above the line (name, price, ranges, a gap) and below it (the
@@ -21,7 +22,7 @@ let TICK_ROWS_APART = 3
 
 /// The chart panel for `symbol`'s quote (or a note when there is none),
 /// `size` cells big. `focused` lights its frame.
-share fn draw_chart_panel(model, symbol, quote, size, focused: Bool, context = ()) = {
+share fn draw_chart_panel(model: Model, symbol: String | (), quote: Quote | (), size: (Int, Int), focused: Bool, context: String | () = ()) -> Map = {
     let (width, height) = size
     let inner_width = max(10, framed_row_width(width))
     let options = { context: context, label: "Chart" }
@@ -49,7 +50,7 @@ share fn draw_chart_panel(model, symbol, quote, size, focused: Bool, context = (
 
 // The line with its scale: each row a tick's label (where a tick falls)
 // and an axis, then the bottom axis and the times under it.
-fn plot_lines(model, quote, width, rows, direction) = {
+fn plot_lines(model: Model, quote: Quote, width: Int, rows: Int, direction: String) -> [Map] = {
     let low = min(quote.points)
     let high = max(quote.points)
     let ticks = nice_ticks(low, high, min(TICKS_WANTED, max(2, rows / TICK_ROWS_APART + 1)))
@@ -74,7 +75,7 @@ fn plot_lines(model, quote, width, rows, direction) = {
 }
 
 // The first, middle and last points' times, under where they fall.
-fn time_axis(model, quote, indent, plot_width) = {
+fn time_axis(model: Model, quote: Quote, indent: Int, plot_width: Int) -> [Span] = {
     // A quote cached before charts kept their times has none.
     let times = quote.times ?? []
     if len(times) < 2 || first(times) == 0 => return [("", ())]

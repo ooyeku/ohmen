@@ -11,13 +11,14 @@ use heddle { run, program_args }
 use cli.boot { read_boot }
 use cli.commands { run_command_line, USAGE }
 use tui.app { ohmen_program }
+use tui.model { Boot }
 use tui.terminal { ohmen_terminal }
 
 let arguments = program_args(skip(os.args(), 1))
 
 // The opening mark plays only in a terminal, and not when it is turned
 // off: OHMEN_NO_ANIMATION=1, or animation = false under [ui].
-fn wants_animation(boot) -> Bool =
+fn wants_animation(boot: Boot) -> Bool =
     os.is_tty() && (os.env("OHMEN_NO_ANIMATION") ?? "") != "1" && boot.config.ui.animation
 
 match read_boot() {

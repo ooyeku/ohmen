@@ -2,14 +2,15 @@
 //! the cache (no network, so it answers at once) and prints; `brief`
 //! says what changed since yesterday.
 
-use core.item { age_words, short_count }
-use core.store { save_todo, save_feed, new_stored_feed, load_feeds }
+use core.item { Item, age_words, short_count }
+use core.store { Todo, save_todo, save_feed, new_stored_feed, load_feeds }
 use core.todo { parse_todo, todos_in_bucket, is_overdue }
 use core.opml { parse_opml, feeds_to_opml }
 use core.headlines { headlines_by_group }
 use core.times { local_day_number, clock_words, day_words, relative_day_words, date_to_day_number }
-use core.providers.quotes { price_words, signed_percent_words, is_stale }
+use core.providers.quotes { Quote, price_words, signed_percent_words, is_stale }
 use core.brand { logo_lines }
+use tui.model { Boot }
 
 /// What `ohmen help` prints, under the mark.
 share let USAGE_TEXT = "ohmen: an always-open terminal dashboard
@@ -36,8 +37,25 @@ let SECONDS_A_DAY = 86400
 let BRIEF_STORIES = 5
 let BRIEF_ENTRIES = 5
 
+/// A group's top headline in the brief, and how many sources carry it.
+share type BriefHeadline = { group: String, title: String, url: String, sources: Int }
+
+/// What changed since yesterday: the day's best stories, each group's
+/// top headline, the newest feed entries (and how many came), the
+/// watchlist's quotes, the to-dos due today and how many are late.
+share type Brief = {
+    at: Int,
+    stories: [Item],
+    headlines: [BriefHeadline],
+    new_entries: Int,
+    entries: [Item],
+    quotes: [Quote],
+    todos_today: [Todo],
+    overdue: Int,
+}
+
 /// Run the command `arguments` name over `boot`: `(exit code, output)`.
-share fn run_command_line(boot, arguments) = match arguments {
+share fn run_command_line(boot: Boot, arguments: [String]) -> (Int, String) = match arguments {
     ["brief"] => (0, brief_text(boot)),
     ["brief", "--json"] => (0, brief_json(boot)),
     ["--json"] => (0, brief_json(boot)),
@@ -55,7 +73,7 @@ share fn run_command_line(boot, arguments) = match arguments {
 /// What changed since yesterday, as a record: the day's best Hacker News
 /// stories, the top headline of each group, the newest feed entries,
 /// quotes and the to-dos due.
-share fn brief_of(boot) = {
+share fn brief_of(boot: Boot) -> Brief = {
     let now = boot.now
     let offset = boot.offsets.local ?? 0
     let since = now - SECONDS_A_DAY
@@ -81,7 +99,7 @@ share fn brief_of(boot) = {
 }
 
 /// The brief as text for a terminal.
-share fn brief_text(boot) -> String = {
+share fn brief_text(boot: Boot) -> String = {
     let brief = brief_of(boot)
     let offset = boot.offsets.local ?? 0
     let today = local_day_number(boot.now, offset)
@@ -110,7 +128,7 @@ share fn brief_text(boot) -> String = {
 }
 
 /// The brief as JSON, for scripts.
-share fn brief_json(boot) -> String = {
+share fn brief_json(boot: Boot) -> String = {
     let brief = brief_of(boot)
     let shaped = {
         at: brief.at,
@@ -125,12 +143,12 @@ share fn brief_json(boot) -> String = {
     unwrap(json.prettify(unwrap(json.stringify(shaped)))) + "\n"
 }
 
-fn headline_line(headline) = {
+fn headline_line(headline: BriefHeadline) -> String = {
     let carried = if headline.sources > 1 => " (" + to_string(headline.sources) + " sources)" else => ""
     `  ${str.pad_end(headline.group, 9, " ")} ${headline.title}${carried}`
 }
 
-fn add_todo_command(boot, typed) = {
+fn add_todo_command(boot: Boot, typed: String) -> (Int, String) = {
     let today = local_day_number(boot.now, boot.offsets.local ?? 0)
     match parse_todo(typed, today, time.now_ms()) {
         Err(why) => (1, `ohmen: ${why}`),
@@ -144,7 +162,7 @@ fn add_todo_command(boot, typed) = {
     }
 }
 
-fn import_feeds(boot, path) = match fs.read_file(path) {
+fn import_feeds(boot: Boot, path: String) -> (Int, String) = match fs.read_file(path) {
     Err(why) => (1, `ohmen: could not read ${path}: ${show(why)}`),
     Ok(text) => {
         let feeds = parse_opml(text)

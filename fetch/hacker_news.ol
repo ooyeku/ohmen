@@ -4,16 +4,27 @@
 //! Hacker News (a level at a time from Hacker News when Algolia fails);
 //! a search goes to Algolia and is not kept.
 
-use core.hn { list_url, item_url, thread_url, parse_story_ids, story_from_json, flatten_thread, flatten_algolia_thread, search_url, search_results }
+use core.item { Item }
+use core.hn { Comment, list_url, item_url, thread_url, parse_story_ids, story_from_json, flatten_thread, flatten_algolia_thread, search_url, search_results }
 use core.store { save_items, save_list }
-use fetch.net { body_of }
+use fetch.net { Response, body_of }
 
 /// The most comments of one discussion fetched.
 share let MOST_COMMENTS = 500
 
+/// A tab's list fetched: the story ids in rank order and the stories.
+share type HackerNewsTab = { tab: String, ids: [Int], stories: [Item] }
+
+/// A story's discussion: the story as Hacker News answers it (JSON) and
+/// its comments in reading order.
+share type Discussion = { story_id: Int, story: Any, comments: [Comment] }
+
+/// The stories a search found.
+share type HackerNewsSearch = { query: String, stories: [Item] }
+
 /// Fetch tab `tab`'s first `count` stories at `now`, keep them and the
 /// list in `store` (when given), and answer `{ tab, ids, stories }`.
-share fn fetch_hn_tab(store, get, tab: String, count: Int, now: Int) = {
+share fn fetch_hn_tab(store: Any, get: (String, Map) -> Result<Response, String>, tab: String, count: Int, now: Int) -> Result<HackerNewsTab, String> = {
     let list = get(list_url(tab), #{})?
     let ids = take(parse_story_ids(body_of(list)?), count)
     if len(ids) == 0 => return Err(`the ${tab} list came back empty`)
@@ -29,7 +40,7 @@ share fn fetch_hn_tab(store, get, tab: String, count: Int, now: Int) = {
 /// Fetch a story's discussion: the story from Hacker News (for the order
 /// it ranks the replies in) and the whole thread from Algolia, side by
 /// side, in one request each. Answer `{ story_id, story, comments }`.
-share fn fetch_discussion(get, story_id: Int) = {
+share fn fetch_discussion(get: (String, Map) -> Result<Response, String>, story_id: Int) -> Result<Discussion, String> = {
     let (story_response, thread_response) = match par_map([item_url(story_id), thread_url(story_id)], (url) => get(url, #{})) { [first_answer, second_answer] => (first_answer, second_answer) }
     let story = match story_response { Ok(answer) if answer.status == 200 => unwrap_or(json.parse(answer.body), ()), _ => () }
     let tree = match thread_response { Ok(answer) if answer.status == 200 => unwrap_or(json.parse(answer.body), ()), _ => () }
@@ -39,7 +50,7 @@ share fn fetch_discussion(get, story_id: Int) = {
 
 /// Fetch a story's discussion from Hacker News alone, a level of replies
 /// at a time (each level side by side), up to MOST_COMMENTS.
-share fn fetch_discussion_by_levels(get, story_id: Int) = {
+share fn fetch_discussion_by_levels(get: (String, Map) -> Result<Response, String>, story_id: Int) -> Result<Discussion, String> = {
     let mut by_id = #{}
     let mut level = [story_id]
     let mut fetched = 0
@@ -67,12 +78,12 @@ share fn fetch_discussion_by_levels(get, story_id: Int) = {
 }
 
 /// Search Hacker News's stories for `query`; answer `{ query, stories }`.
-share fn fetch_hn_search(get, query: String, now: Int) = {
+share fn fetch_hn_search(get: (String, Map) -> Result<Response, String>, query: String, now: Int) -> Result<HackerNewsSearch, String> = {
     let response = get(search_url(query), #{})?
     Ok({ query: query, stories: search_results(body_of(response)?, now) })
 }
 
-fn story_from_response(response, now) = match response {
+fn story_from_response(response: Result<Response, String>, now: Int) -> Item | () = match response {
     Ok(answer) if answer.status == 200 => match json.parse(answer.body) {
         Ok(value) => story_from_json(value, now),
         Err(_) => (),
