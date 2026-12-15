@@ -1,0 +1,116 @@
+//! turn_bench: what a key costs at 180x45 on a cache the size of a real
+//! one (30 stories, 600 feed entries in 24 feeds, 7 quotes), from the key
+//! to the bytes of the frame. It prints each action's median and 99th
+//! percentile and fails when one is more than twice its baseline in
+//! tools/turn_bench_baseline.json. No terminal, no network, no store.
+//!
+//!     olang tools/turn_bench.ol            check against the baseline
+//!     olang tools/turn_bench.ol --write    write the baseline
+
+use heddle.test { drive }
+use heddle.lib.engine { rt_turn, rt_drain }
+use core.config { default_config }
+use core.item { new_item }
+use core.store { new_stored_feed }
+use tui.app { ohmen_program }
+
+let NOW = 1797355673
+let SIZE = (180, 45)
+let BASELINE_FILE = "tools/turn_bench_baseline.json"
+// How far over its baseline an action may go before the bench fails:
+// machines and loads differ, a regression is a step.
+let ALLOWED_RATIO = 2.0
+let STORY_COUNT = 30
+let FEED_COUNT = 24
+let ENTRIES_A_FEED = 25
+let SYMBOLS = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
+// Titles with the punctuation real ones have, so text is measured as it
+// is in use.
+let TITLE_WORDS = ["Researcher’s notes on", "Show HN: a tool for", "Why we moved to", "The cost of", "Ask HN: what is", "A field guide to"]
+
+fn title_of(index: Int) -> String = `${TITLE_WORDS[index % len(TITLE_WORDS)]} item ${index} — and a longer tail that gets cut`
+
+fn story(index: Int) = new_item({
+    id: `hn:${9000 + index}`, kind: "hn", title: title_of(index), url: `https://example.com/${index}`,
+    source: "example.com", time: NOW - index * 600, seen_at: NOW, score: 900 - index * 25, comments: 400 - index * 10, state: "unread",
+})
+
+fn entry(feed_index: Int, index: Int) = new_item({
+    id: `feed:${feed_index}:${index}`, kind: "feed", title: title_of(feed_index * ENTRIES_A_FEED + index), url: `https://feed${feed_index}.example/${index}`,
+    source: `Feed ${feed_index}`, folder: if feed_index % 2 == 0 => "Blogs" else => "Languages",
+    time: NOW - index * 3600 - feed_index * 60, seen_at: NOW, state: if index % 3 == 0 => "read" else => "unread",
+})
+
+fn quote(index: Int, symbol: String) = {
+    let points = map(0..60, (minute) => 100.0 + to_float(index) + math.sin(to_float(minute) / 6.0))
+    { symbol: symbol, name: symbol, price: last(points), previous_close: 100.0, change: last(points) - 100.0, change_percent: last(points) - 100.0,
+      currency: "USD", market_state: "REGULAR", fetched_at: NOW, points: points, times: map(0..60, (minute) => NOW - (60 - minute) * 60) }
+}
+
+fn bench_boot() = {
+    let stories = map(0..STORY_COUNT, story)
+    let entries = flatten(map(0..FEED_COUNT, (feed_index) => map(0..ENTRIES_A_FEED, (index) => entry(feed_index, index))))
+    let feeds = map(0..FEED_COUNT, (feed_index) => new_stored_feed({ url: `https://feed${feed_index}.example/rss`, title: `Feed ${feed_index}`, folder: if feed_index % 2 == 0 => "Blogs" else => "Languages", kind: "feed" }))
+    let config = default_config()
+    {
+        config: { ...config, markets: { ...config.markets, symbols: SYMBOLS }, ui: { ...config.ui, prefetch: false } },
+        config_problem: (), config_path: (), now: NOW,
+        items: stories + entries,
+        lists: #{ "top": { ids: map(0..STORY_COUNT, (index) => 9000 + index), fetched_at: NOW } },
+        feeds: feeds,
+        quotes: fold(enumerate(SYMBOLS), #{}, (all, (index, symbol)) => map_set(all, symbol, quote(index, symbol))),
+        todos: [], meta: #{}, offsets: #{ "local": 0 }, store: (), get: (url, headers) => Err("no network in the bench"),
+    }
+}
+
+fn percentile(sorted, fraction: Float) = sorted[min(len(sorted) - 1, to_int(to_float(len(sorted)) * fraction))]
+
+// Each action's keys pressed `rounds` times: (name, median ms, p99 ms).
+fn measured(runtime_in, name: String, chords: [String], rounds: Int) = {
+    let mut runtime = runtime_in
+    let mut times = []
+    for round in 0..rounds {
+        for chord in chords {
+            let started = time.monotonic()
+            let (drained, bytes, requests, cancels, lines) = rt_drain(rt_turn(runtime, [{ src: "input", event: { type: "key", key: chord } }]))
+            times = times + [time.monotonic() - started]
+            runtime = drained
+        }
+    }
+    let sorted = sort(times)
+    (runtime, { name: name, median: percentile(sorted, 0.5), p99: percentile(sorted, 0.99) })
+}
+
+let ACTIONS = [
+    ("hn j and k", ["j", "j", "j", "k", "k", "k"], 15),
+    ("tab between panels", ["tab"], 20),
+    ("feeds j and k", ["3", "j", "j", "j", "k", "k", "k"], 12),
+    ("feeds page down and up", ["ctrl+d", "ctrl+u"], 10),
+    ("open and back", ["enter", "h"], 6),
+    ("zoom", ["z"], 10),
+]
+
+let started_state = drive(ohmen_program({ ...bench_boot(), animate: false }), #{ "size": SIZE, "default_effect": "pending" })
+let mut runtime = started_state.state.rt
+let mut results = []
+for (name, chords, rounds) in ACTIONS {
+    let (after, result) = measured(runtime, name, chords, rounds)
+    runtime = after
+    results = results + [result]
+    println(`${str.pad_end(name, 26, " ")} median ${str.fixed(result.median, 1)} ms   p99 ${str.fixed(result.p99, 1)} ms`)
+}
+
+if contains(os.args(), "--write") => {
+    unwrap(fs.write_file(BASELINE_FILE, unwrap(json.stringify(map(results, (result) => { name: result.name, p99: result.p99 })))))
+    println("wrote " + BASELINE_FILE)
+} else => {
+    let baseline = match fs.read_file(BASELINE_FILE) { Ok(text) => unwrap_or(json.parse(text), []), Err(why) => [] }
+    let slower = filter(results, (result) => {
+        let known = first(filter(baseline, (line) => line.name == result.name))
+        known != () && result.p99 > known.p99 * ALLOWED_RATIO
+    })
+    if len(slower) > 0 => {
+        eprintln("turn_bench: slower than twice the baseline: " + str.join(map(slower, (result) => result.name), ", "))
+        os.exit(1)
+    }
+}
