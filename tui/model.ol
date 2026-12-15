@@ -5,7 +5,7 @@
 //! only moves the selection costs a lookup. Pure: no I/O.
 
 use core.item { Item, is_unread, newest_first }
-use core.headlines { HEADLINE_GROUPS, HEADLINE_HOURS, top_stories, canonical_url, telling_words }
+use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_words }
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
@@ -232,20 +232,14 @@ fn with_headline_words(model) = {
 fn headline_rows(model) = {
     if !model.config.headlines.enabled => return []
     let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && matches_filter(model, "headlines", item))
-    let mut rows = []
-    for group in HEADLINE_GROUPS {
-        let stories = top_stories(filter(headlines, (item) => item.folder == group), model.now, model.config.headlines.stories_a_group, (item) => model.headline_words[item.id] ?? telling_words(item.title))
-        if len(stories) > 0 => {
-            rows = rows + [{ kind: "group", text: group }]
-            rows = rows + map(stories, (story) => {
-                kind: "story",
-                id: story.lead.id,
-                ids: map(story.items, (item) => item.id),
-                sources: len(story.sources),
-            })
-        }
-    }
-    rows
+    let words_of = (item) => model.headline_words[item.id] ?? telling_words(item.title)
+    flatten(map(headlines_by_group(headlines, model.now, model.config.headlines.stories_a_group, words_of), (grouped) =>
+        [{ kind: "group", text: grouped.group }] + map(grouped.stories, (story) => {
+            kind: "story",
+            id: story.lead.id,
+            ids: map(story.items, (item) => item.id),
+            sources: len(story.sources),
+        })))
 }
 
 fn market_rows(model) = map(model.watchlist, (symbol) => { kind: "quote", id: symbol })

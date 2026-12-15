@@ -6,7 +6,7 @@ use core.item { age_words, short_count }
 use core.store { save_todo, save_feed, new_stored_feed, load_feeds }
 use core.todo { parse_todo, todos_in_bucket, is_overdue }
 use core.opml { parse_opml, feeds_to_opml }
-use core.headlines { HEADLINE_GROUPS, top_stories }
+use core.headlines { headlines_by_group }
 use core.times { local_day_number, clock_words, day_words, relative_day_words, date_to_day_number }
 use core.providers.quotes { price_words, signed_percent_words, is_stale }
 
@@ -58,10 +58,10 @@ share fn brief_of(boot) = {
     {
         at: now,
         stories: stories,
-        headlines: filter(map(HEADLINE_GROUPS, (group) => {
-            let story = first(top_stories(filter(headlines, (item) => item.folder == group), now, 1))
-            if story == () => () else => { group: group, title: story.lead.title, url: story.lead.url, sources: len(story.sources) }
-        }), (entry) => entry != ()),
+        headlines: map(headlines_by_group(headlines, now, 1), (grouped) => {
+            let story = grouped.stories[0]
+            { group: grouped.group, title: story.lead.title, url: story.lead.url, sources: len(story.sources) }
+        }),
         new_entries: len(entries),
         entries: take(entries, BRIEF_ENTRIES),
         quotes: filter(map(watchlist, (symbol) => boot.quotes[symbol]), (quote) => quote != ()),
@@ -77,7 +77,7 @@ share fn brief_text(boot) -> String = {
     let today = local_day_number(boot.now, offset)
     let mut lines = [`ohmen · ${day_words(boot.now, offset)} ${clock_words(boot.now, offset)}`, ""]
     if len(brief.stories) > 0 => {
-        lines = lines + ["Hacker News, the last day"] + map(brief.stories, (story) => `  ${str.pad_start(short_count(story.score), 5)}  ${story.title}  (${story.source})`) + [""]
+        lines = lines + ["Hacker News, the last day"] + map(brief.stories, (story) => `  ${str.pad_start(short_count(story.score), 5, " ")}  ${story.title}  (${story.source})`) + [""]
     }
     if len(brief.headlines) > 0 => {
         lines = lines + ["Headlines"] + map(brief.headlines, headline_line) + [""]
@@ -88,7 +88,7 @@ share fn brief_text(boot) -> String = {
     if len(brief.quotes) > 0 => {
         let stale = any(brief.quotes, (quote) => is_stale(quote, boot.now, boot.config.markets.stale_seconds))
         let heading = if stale => "Markets (cached, not live)" else => "Markets"
-        lines = lines + [heading] + map(brief.quotes, (quote) => `  ${str.pad_end(quote.symbol, 9)} ${str.pad_start(price_words(quote.price), 11)} ${str.pad_start(signed_percent_words(quote.change_percent), 8)}`) + [""]
+        lines = lines + [heading] + map(brief.quotes, (quote) => `  ${str.pad_end(quote.symbol, 9, " ")} ${str.pad_start(price_words(quote.price), 11, " ")} ${str.pad_start(signed_percent_words(quote.change_percent), 8, " ")}`) + [""]
     }
     let todo_lines = map(brief.todos_today, (todo) => {
         let due_day = date_to_day_number(todo.due)
@@ -117,7 +117,7 @@ share fn brief_json(boot) -> String = {
 
 fn headline_line(headline) = {
     let carried = if headline.sources > 1 => " (" + to_string(headline.sources) + " sources)" else => ""
-    `  ${str.pad_end(headline.group, 9)} ${headline.title}${carried}`
+    `  ${str.pad_end(headline.group, 9, " ")} ${headline.title}${carried}`
 }
 
 fn add_todo_command(boot, typed) = {

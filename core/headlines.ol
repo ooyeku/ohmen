@@ -98,6 +98,24 @@ share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, word
         |> map((story) => { lead: story.lead, items: story.items, sources: story.sources })
 }
 
+/// Each group's top stories, `{ group, stories }` in HEADLINE_GROUPS
+/// order (a group with none left out). A story a group earlier in the
+/// order already shows is not shown again: the same news filed under
+/// World and Science appears once.
+share fn headlines_by_group(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of = (item) => telling_words(item.title)) = {
+    let mut shown_words = []
+    let mut groups = []
+    for group in HEADLINE_GROUPS {
+        let ranked = top_stories(filter(items, (item) => item.folder == group), now, limit * 2, words_of)
+        let fresh = ranked
+            |> filter((story) => !any(shown_words, (words) => is_same_story(words, words_of(story.lead))))
+            |> take(limit)
+        shown_words = shown_words + map(fresh, (story) => words_of(story.lead))
+        if len(fresh) > 0 => { groups = groups + [{ group: group, stories: fresh }] }
+    }
+    groups
+}
+
 // The first story (in the order they were found) that `words` tell, or ().
 fn first_story_told(stories, stories_by_word, words: [String]) = {
     let shared_counts = fold(words, #{}, (counts, word) =>

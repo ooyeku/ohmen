@@ -1,6 +1,6 @@
 //! Headlines: one story from many outlets, ranked by how many carry it;
 //! links compared without their tracking; duplicates across sources.
-use core.headlines { telling_words, is_same_story, top_stories, canonical_url, duplicate_ids }
+use core.headlines { telling_words, is_same_story, top_stories, headlines_by_group, canonical_url, duplicate_ids }
 use core.item { new_item }
 
 let NOW = 1797355673
@@ -31,6 +31,16 @@ test "stories carried by more sources rank first; old ones are left out" {
     assert_eq(len(stories[0].sources), 3)
     assert_eq(stories[1].lead.id, "b1")
     assert_eq(len(top_stories(items, NOW, 1)), 1)
+}
+
+test "a story an earlier group shows is not shown again in a later one" {
+    let items = [
+        { ...headline("w1", "Brazil Indigenous chief and Guardian of the Amazon dies", "bbc.co.uk"), folder: "World" },
+        { ...headline("s1", "Guardian of the Amazon chief Raoni dies aged 94", "theguardian.com"), folder: "Science" },
+        { ...headline("s2", "Ancient bridge found under river", "bbc.co.uk"), folder: "Science" },
+    ]
+    let grouped = headlines_by_group(items, NOW)
+    assert_eq(map(grouped, (entry) => (entry.group, map(entry.stories, (story) => story.lead.id))), [("World", ["w1"]), ("Science", ["s2"])])
 }
 
 test "links compare without scheme, www, tracking or a final slash" {
