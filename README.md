@@ -23,6 +23,8 @@ The width decides the layout:
 
 A column too short for all its panels shows the focused one first, and the rest stay a digit away.
 
+A link is shown once. A feed entry whose link is on the Hacker News list only appears there, beside its discussion. A story several publishers carry is one headline, ranked by how many carry it, and it appears in one group only.
+
 There are four layouts, and `L` cycles through them:
 
 - `overview`: everything.

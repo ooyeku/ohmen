@@ -148,6 +148,15 @@ fn problems_at_every_size(states) = {
     problems
 }
 
+test "a feed entry whose link is on Hacker News is shown there only" {
+    let same_link = new_item({ id: "feed:x#1", kind: "feed", title: "Dropbox screencast", url: "https://getdropbox.com/u/2/screencast.html?utm_source=rss", source: "Lamplight Notes", folder: "Blogs", time: NOW - 60, seen_at: NOW - 60 })
+    let other = new_item({ id: "feed:x#2", kind: "feed", title: "Something else", url: "https://lamplight.example/else", source: "Lamplight Notes", folder: "Blogs", time: NOW - 60, seen_at: NOW - 60 })
+    let screen = drive(ohmen_program({ ...TEST_BOOT, items: [same_link, other] }), #{ "size": (120, 40), "effects": STUBS }) |> settle()
+    let feed_ids = map(screen.model().rows.feeds, (row) => row.id)
+    assert(!contains(feed_ids, "feed:x#1"))
+    assert(contains(feed_ids, "feed:x#2"))
+}
+
 test "a wrong setting is named on the status bar" {
     let screen = drive(ohmen_program({ ...TEST_BOOT, config_problem: "layout is wide: use one of overview, reading, markets, focus" }), #{ "size": (120, 40), "effects": STUBS })
     assert(str.contains(screen.text(), "layout is wide"))

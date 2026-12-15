@@ -79,6 +79,7 @@ share fn new_model(boot) = {
         rows: #{},
         at: #{},
         headline_words: #{},
+        feed_links: #{},
         headline_key: "",
         unread: #{},
     }
@@ -100,15 +101,15 @@ share fn first_slots(config, lists, feeds, quotes, now: Int) = {
     }
 }
 
-/// `model` with every panel's rows worked out again, and each panel's
-/// selection kept on the thing it was on.
 let SECONDS_AN_HOUR = 3600
 
 // How often the headlines are ranked again with nothing new.
 let HEADLINE_CLOCK_SECONDS = 300
 
+/// `model` with every panel's rows worked out again, and each panel's
+/// selection kept on the thing it was on.
 share fn with_rows(unworded) = {
-    let model = with_headline_words(unworded)
+    let model = with_feed_links(with_headline_words(unworded))
     let rows = #{
         "hn": hn_rows(model),
         "headlines": if model.headline_key == headline_key(model) => model.rows.headlines ?? [] else => headline_rows(model),
@@ -120,7 +121,12 @@ share fn with_rows(unworded) = {
     for panel in PANELS {
         at = map_set(at, panel, index_of_selection(rows[panel], model.selected[panel]))
     }
-    let unread = #{ "hn": count_unread(model, rows.hn), "feeds": count_unread(model, rows.feeds), "watched": count_watched(model) }
+    let unread = #{
+        "hn": count_unread(model, rows.hn),
+        "feeds": count_unread(model, rows.feeds),
+        "watched": count_watched(model),
+        "folders": unread_by_folder(model),
+    }
     { ...model, rows: rows, at: at, unread: unread, headline_key: headline_key(model) }
 }
 
@@ -209,11 +215,15 @@ fn hn_rows(model) = {
     rows
 }
 
+// An entry whose link is on the Hacker News list shown is left out of
+// the feeds: it is read once, with its discussion.
 fn feed_rows(model) = {
     let folder = model.feed_folder
     let looked = model.looked.feeds ?? 0
+    let on_hn = hn_links(model)
     let shown = map_values(model.items)
         |> filter((item) => item.kind == "feed" && item.state != "dismissed" && (folder == "" || item.folder == folder) && matches_filter(model, "feeds", item))
+        |> filter((item) => !map_has_key(on_hn, model.feed_links[item.id] ?? ""))
         |> newest_first
     let fresh = if looked == 0 => [] else => filter(shown, (item) => item.seen_at > looked)
     let earlier = if looked == 0 => shown else => filter(shown, (item) => item.seen_at <= looked)
@@ -221,6 +231,30 @@ fn feed_rows(model) = {
     if len(fresh) == 0 || len(earlier) == 0 => map(shown, item_row)
     else => map(fresh, item_row) + [{ kind: "divider", text: "Seen before" }] + map(earlier, item_row)
 }
+
+// The links of the Hacker News stories shown, as a set.
+fn hn_links(model) = {
+    let ids = if model.search != () => model.search.ids else => model.hn_lists[model.hn_tab] ?? []
+    fold(ids, #{}, (links, id) => {
+        let item = model.items["hn:" + to_string(id)]
+        if item == () || item.url == "" => links else => map_set(links, canonical_url(item.url), true)
+    })
+}
+
+// Every feed entry's link without what does not change the page, worked
+// out once an entry.
+fn with_feed_links(model) = {
+    let known = model.feed_links
+    let entries = filter(map_values(model.items), (item) => item.kind == "feed")
+    let missing = filter(entries, (item) => !map_has_key(known, item.id))
+    if len(missing) == 0 => return model
+    { ...model, feed_links: fold(missing, known, (links, item) => map_set(links, item.id, canonical_url(item.url))) }
+}
+
+// Unread entries in each feed folder.
+fn unread_by_folder(model) =
+    fold(map_values(model.items), #{}, (counts, item) =>
+        if item.kind == "feed" && is_unread(item) => map_set(counts, item.folder, (counts[item.folder] ?? 0) + 1) else => counts)
 
 // The telling words of every headline, worked out once an entry: they
 // are most of what ranking the headlines costs.

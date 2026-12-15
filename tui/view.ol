@@ -174,7 +174,12 @@ fn panel_tabs(model, panel) = match panel {
     "feeds" => {
         let folders = [""] + feed_folders(model)
         if len(folders) == 1 => []
-        else => flatten(map(folders, (folder) => [("  ", ()), (if folder == "" => "All" else => folder, if folder == model.feed_folder => { fg: "fg", underline: true } else => "muted")]))
+        else => flatten(map(folders, (folder) => {
+            let style = if folder == model.feed_folder => { fg: "fg", underline: true } else => "muted"
+            let unread = if folder == "" => 0 else => (model.unread.folders ?? #{})[folder] ?? 0
+            let count = if unread == 0 => [] else => [(" " + short_count(unread), "accent")]
+            [("  ", ()), (if folder == "" => "All" else => folder, style)] + count
+        }))
     },
     _ => [],
 }
