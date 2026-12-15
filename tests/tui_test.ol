@@ -148,6 +148,11 @@ fn problems_at_every_size(states) = {
     problems
 }
 
+test "a wrong setting is named on the status bar" {
+    let screen = drive(ohmen_program({ ...TEST_BOOT, config_problem: "layout is wide: use one of overview, reading, markets, focus" }), #{ "size": (120, 40), "effects": STUBS })
+    assert(str.contains(screen.text(), "layout is wide"))
+}
+
 test "the screens hold at every size" {
     let screen = started()
     let problems = problems_at_every_size([screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("a")])

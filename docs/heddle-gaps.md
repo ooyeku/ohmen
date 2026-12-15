@@ -1,0 +1,39 @@
+# Heddle and olang gaps found building ohmen
+
+Written against olang 1.1.3 and Heddle 0.2.0 (the shelf copy). Nothing here was changed in Heddle or olang. ohmen works around each one, and the workaround is named.
+
+## Heddle
+
+**A theme can't choose the background or the colour depth.** The `bg` token isn't painted, and there's no way to ask for truecolor or 16 colours. So ohmen can't pin Ink (dark) or Paper (light) against the terminal's own background. Workaround: the settings offer `auto` (Ink or Paper, chosen by the background Heddle detects) and `terminal` (every token pinned to one of the 16 ANSI colours).
+
+**`table_view` always draws a header row.** A dashboard panel wants aligned columns with no header. Workaround: panels are `list_view`s, and each row lays out its own columns with `pad_left`, `truncate` and `text_width`.
+
+**`view(model)` isn't told the size.** A program that plans its layout from the width (three columns from 160, two from 100, one under that) has to keep the size from `heddle.resize` in its model.
+
+**The size sweep doesn't send `heddle.resize`.** `sweep` paints one state at each size without telling the program, so a layout planned for 120×40 is judged at 40×12 and reports clipping that a real resize would never show. Workaround in `tests/tui_test.ol`: resize the driver state to each size with `resize(state, w, h)`, then `sweep_report` that state at that one size.
+
+**An unsized child is measured, and measuring a list samples its rows.** `distribute` measures every child that has no size along its parent's direction. Measuring a `list_view` builds up to 100 rows to find their width (`lf_sample_width`). ohmen's row of columns had no `width`, and that cost about 7 ms a frame at 180×45. Workaround: `width: "fill"` on the row. The guide could say this.
+
+**`memo` caches nodes, not layout.** A list's rows come from its `row` function during layout, so a memoized panel still builds, measures and draws its visible rows every frame. That work is most of a frame. ohmen doesn't use `memo`. It works out rows in `update`, keyed on what they depend on, and the row text per frame is all that's left.
+
+**Measuring text is most of a frame.** At 180×45, `text_width`, `cell_width`, `is_plain_ascii` and `sanitize`'s `tx_needs_escape` take about 55% of a keypress's frame. They run per span in the VM, mostly on plain ASCII. A keypress is 5.8 ms median and 8.3 ms p99 there. An ASCII fast path, or caching widths by string, would take most of that away.
+
+**Startup waits on three terminal probes, 100 ms each.** These are the synchronized-output query, the background colour and the kitty keyboard query. A terminal that answers none of them adds 300 ms before the first frame. When all three were answered, ohmen's first frame came about 89 ms after launch. When only the background was answered, it took 290 ms.
+
+**Testing tasks.** The driver needs every `task` stubbed by tag. The stub `(effect) => effect["fn"]()` runs the task's own function, so the fetchers run against a fixture `get`, but this isn't written down anywhere. The fuzzer answers tasks with any shape of value. So every `*.fetched` arm checks the answer's fields before using it (`fetched_value(message, fields)` in `tui/app.ol`).
+
+**Internals.** `heddle.vt` (the headless terminal) isn't public, so a captured byte stream can't be turned back into a screen outside Heddle's own tests. `lib.engine` is public, but only as `heddle.lib.engine`, while the error message suggests `heddle.engine`.
+
+## olang
+
+**`olang check` misses arity errors on stdlib calls.** It passed `str.pad_start(text, 5)` and `str.pad_end(text, 9)`, which then fail at run time with "missing argument 3". It also passed `len(a_map)`, which is a run-time type error.
+
+**Two modules with the same last name collide.** `use fetch.hn` and `use core.hn` in one program clash. Workaround: `fetch/hacker_news.ol`.
+
+**`http.get` doesn't decode gzip.** Sending `accept-encoding: gzip` returns the compressed bytes as the body. Workaround: send no `accept-encoding`.
+
+**`db.execute` refuses a PRAGMA that answers rows.** `PRAGMA journal_mode = WAL` errors through `execute`. Workaround: `db.query`.
+
+**`xs[i] ?? fallback` still raises when `i` is out of bounds.** `??` covers `()` only. Workaround: check `len` first, or use `first`/`last`/`skip`.
+
+**Top-level values aren't hoisted.** A `let` that refers to functions defined below it fails, although functions are hoisted. Workaround: `YAHOO_PROVIDER` sits at the bottom of `core/providers/quotes.ol`.

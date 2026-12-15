@@ -1,24 +1,187 @@
 # ohmen
 
-A full-screen terminal app on Heddle: core/ and tui/.
+A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headlines, a market watchlist and my to-dos on one screen, with a reader for articles and comment threads.
+
+It's written in olang on the Heddle TUI framework.
 
 ```bash
-olang main.ol      # run it
-olang test             # run the tests
-olang check .          # check the whole project
+olang main.ol            # the dashboard
+olang main.ol brief      # what changed in the last day, printed from the cache
+olang main.ol add "renew passport fri !2 #admin"
+olang main.ol help       # every command
 ```
 
-## Layout
+ohmen draws its first frame from the local cache, before it fetches anything. After that it keeps itself current: Hacker News every 2 minutes, feeds every 30 minutes (a feed that fails waits longer each time), quotes every 30 seconds while a market is open, and the weather every 30 minutes. It does nothing while there's nothing to do.
+
+## The screen
+
+The width decides the layout:
+
+- 160 columns or more: three columns.
+- 100 to 159: two columns.
+- Under 100: one panel at a time, with a strip of the panels above it.
+
+A column too short for all its panels shows the focused one first, and the rest stay a digit away.
+
+There are four layouts, and `L` cycles through them:
+
+- `overview`: everything.
+- `reading`: Hacker News and feeds.
+- `markets`: the watchlist and a chart of the selected symbol.
+- `focus`: to-dos and headlines.
+
+The top bar has the date, up to three clocks and the weather. The status bar shows:
+
+- how long ago things refreshed
+- which sources are failing
+- unread counts
+- the keys that matter in the current place
+
+The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
+
+## Keys
+
+In a panel:
+
+| key | does |
+|---|---|
+| `j` `k` | next, previous |
+| `g g` `G` | first, last |
+| `ctrl+d` `ctrl+u` | page down, up |
+| `Enter` | read it |
+| `o` | open in the browser |
+| `s` | save, or unsave |
+| `x` | dismiss (a to-do: done) |
+| `t` | make a to-do of it |
+| `y` | copy the link |
+| `m` | mark read or unread |
+| `space` | a to-do done or not |
+| `e` | edit the to-do |
+| `[` `]` | the panel's tabs: HN tab, feed folder, chart range |
+
+Everywhere:
+
+| key | does |
+|---|---|
+| `1` to `5` | Hacker News, Headlines, Feeds, Markets, To-dos |
+| `Tab` `Shift+Tab` | the next or previous panel |
+| `/` | filter the panel |
+| `:` | the command line |
+| `a` | add a to-do |
+| `r` | refresh everything |
+| `u` | undo (state changes, to-dos, the watchlist) |
+| `z` | zoom the panel, or back |
+| `L` | the next layout |
+| `?` | every key |
+| `ctrl+p` | the palette |
+| `Esc` | back |
+| `q` | quit |
+
+In the reader:
+
+| key | does |
+|---|---|
+| `j` `k` | next or previous comment, or a line |
+| `space` `b` | page down, up |
+| `n` `p` | next or previous top-level thread |
+| `Enter` | fold or unfold the comment |
+| `c` | switch between the comments and the article |
+| `1` to `9` | open a numbered link |
+| `o` `y` `s` `t` | as in a panel |
+| `Esc` `h` | back |
+
+## Commands
+
+After `:`:
+
+| command | does |
+|---|---|
+| `hn <query>` | search Hacker News (Algolia); `hn` alone goes back to the tab |
+| `add <to-do>` | add a to-do |
+| `watch rust` | mark stories and entries with that word |
+| `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
+| `unwatch <word or symbol>` | stop watching |
+| `quote add AAPL` / `quote remove AAPL` | the watchlist |
+| `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
+| `layout reading` | switch layout |
+| `refresh` | refresh everything |
+| `open 3` | open link 3 in the reader |
+
+A to-do takes its date from the end of what you typed:
+
+- `today`, `tomorrow` or a weekday
+- `next friday`, `next week` or `in 3 days`
+- `2027-01-04`
+- `someday`
+
+`!1` to `!3` sets the priority and `#word` adds a tag. Each to-do goes into one of three groups: Today, Upcoming or Someday.
+
+## The command line outside the dashboard
+
+| command | does |
+|---|---|
+| `ohmen brief` | the last day: top stories, a headline a group, new entries, quotes, what's due |
+| `ohmen brief --json` | the same as JSON |
+| `ohmen --json` | the cached dashboard as JSON |
+| `ohmen add "<to-do>"` | add a to-do |
+| `ohmen import <file.opml>` | follow the feeds in an OPML file |
+| `ohmen export` | the feeds you follow, as OPML |
+
+## Settings
+
+`~/.config/ohmen/config.toml` is written with commented defaults the first time ohmen runs. Changes apply while it runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
+
+```toml
+theme = "auto"          # or "terminal": the terminal's own 16 colours
+layout = "overview"
+open_command = ""       # empty: open on macOS, xdg-open elsewhere
+
+[hn]
+tabs = ["top", "best", "new", "ask", "show"]
+stories = 30
+refresh_minutes = 2
+
+[feeds]
+refresh_minutes = 30
+
+[headlines]
+enabled = true
+stories_a_group = 5
+refresh_minutes = 20
+
+[markets]
+watchlist = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
+refresh_seconds = 30
+stale_seconds = 180
+
+[weather]
+place = ""
+latitude = 0.0          # leave at 0 for no weather
+longitude = 0.0
+units = "celsius"
+refresh_minutes = 30
+
+[[clocks]]
+label = "Local"
+zone = "local"          # or an IANA name, up to three clocks
+
+[watch]
+keywords = []
+```
+
+The cache is in `~/.local/share/ohmen/ohmen.db` (SQLite). `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the cache. `OHMEN_HOME` puts both in one folder.
+
+## The code
 
 ```text
-ohmen/
-  olang.toml
-  main.ol
-  core/model.ol
-  tui/app.ol
-  tests/model_test.ol
-  tools/verify.sh
-  README.md
+core/       pure: items, feeds (RSS, Atom, JSON Feed, OPML), Hacker News,
+            quotes, weather, headlines, to-dos, times, settings, the
+            schedule; store.ol is the one module that touches the disk
+fetch/      the fetchers, each given a get(url, headers) to call
+tui/        the Heddle program: model, view, keys, theme, app
+cli/        reading the cache before the first frame; brief, add, import, export
+tests/      core and fetchers against fixtures; the TUI driven headless
+tools/verify.sh
 ```
 
-The project is layered: `core/` holds the model and its rules as pure functions (no I/O, nothing from the window), the window's code sits beside it, and `main.ol` only starts the program. Tests of `core/` need no window.
+`tools/verify.sh` runs `olang check .` and `olang test`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it.

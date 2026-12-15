@@ -74,7 +74,8 @@ share fn new_model(boot) = {
         command_purpose: (),
         reader: (),
         undo: [],
-        notice: "",
+        // A wrong setting is named until the next notice replaces it.
+        notice: boot.config_problem ?? "",
         rows: #{},
         at: #{},
         headline_words: #{},
@@ -119,7 +120,7 @@ share fn with_rows(unworded) = {
     for panel in PANELS {
         at = map_set(at, panel, index_of_selection(rows[panel], model.selected[panel]))
     }
-    let unread = #{ "hn": count_unread(model, rows.hn), "feeds": count_unread(model, rows.feeds) }
+    let unread = #{ "hn": count_unread(model, rows.hn), "feeds": count_unread(model, rows.feeds), "watched": count_watched(model) }
     { ...model, rows: rows, at: at, unread: unread, headline_key: headline_key(model) }
 }
 
@@ -172,6 +173,11 @@ share fn with_selected_index(model, panel: String, index: Int) = {
 
 /// The unread items a panel shows.
 share fn unread_count(model, panel: String) -> Int = model.unread[panel] ?? 0
+
+// Unread stories and entries that hold a watched word.
+fn count_watched(model) -> Int =
+    if len(model.keywords) == 0 => 0
+    else => len(filter(map_values(model.items), (item) => item.state == "unread" && (item.kind == "hn" || item.kind == "feed") && is_watched(model, item)))
 
 fn count_unread(model, rows) -> Int =
     len(filter(rows, (row) => row.kind == "item" && is_unread(model.items[row.id] ?? { state: "read" })))

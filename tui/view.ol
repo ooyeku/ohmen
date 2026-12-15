@@ -343,7 +343,7 @@ fn status_spans(model) = {
     let failing_words = if failing == 0 => [] else => [(` · ${failing} failing`, "warn")]
     let unread = unread_count(model, "hn") + unread_count(model, "feeds")
     let unread_words_list = if unread == 0 => [] else => [(` · ${unread} unread`, "muted")]
-    let watched = len(filter(map_values(model.items), (item) => item.state == "unread" && (item.kind == "hn" || item.kind == "feed") && is_watched(model, item)))
+    let watched = model.unread.watched ?? 0
     let watched_words = if watched == 0 => [] else => [(` · ${watched} watched`, "muted")]
     refreshing + failing_words + unread_words_list + watched_words
 }
