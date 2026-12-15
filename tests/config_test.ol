@@ -13,15 +13,15 @@ test "the default file reads back as the defaults" {
 }
 
 test "a setting left out keeps its default; one given wins" {
-    let config = unwrap(config_from_text("theme = \"paper\"\n[markets]\nwatchlist = [\"tsla\"]\n[[clocks]]\nlabel = \"NYC\"\nzone = \"America/New_York\""))
-    assert_eq(config.theme, "paper")
+    let config = unwrap(config_from_text("theme = \"terminal\"\n[markets]\nwatchlist = [\"tsla\"]\n[[clocks]]\nlabel = \"NYC\"\nzone = \"America/New_York\""))
+    assert_eq(config.theme, "terminal")
     assert_eq(config.markets.watchlist, ["TSLA"])
     assert_eq(config.markets.refresh_seconds, 30)
     assert_eq(config.clocks, [{ label: "NYC", zone: "America/New_York" }])
 }
 
 test "a wrong value is named, not guessed at" {
-    assert_eq(config_from_text("theme = \"neon\""), Err("theme is neon: use one of auto, ink, paper, terminal"))
+    assert_eq(config_from_text("theme = \"neon\""), Err("theme is neon: use one of auto, terminal"))
     assert_eq(config_from_text("[hn]\nstories = 0"), Err("hn.stories must be from 5 to 100"))
     assert(is_err(config_from_text("this is = = not toml")))
 }

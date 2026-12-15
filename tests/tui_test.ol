@@ -1,0 +1,159 @@
+//! The program with no terminal and no network: heddle.test drives it,
+//! every fetcher's task runs against a `get` that answers from the
+//! fixtures, the clock is fixed, and nothing is written (no store). The
+//! size sweep and the key-table fuzzer run over the same program.
+use heddle.test { drive, press, type, settle, resize, boot_check, sweep_report, sweep_sizes, fuzz }
+use tui.app { ohmen_program }
+use core.config { default_config }
+use core.item { new_item }
+use core.store { new_stored_feed }
+
+let FIXTURES = "tests/fixtures/"
+let NOW = 1797355673
+let FEED_URL = "https://lamplight.example/rss"
+
+fn fixture(name) = unwrap(fs.read_file(FIXTURES + name))
+fn ok_response(body) = Ok({ status: 200, body: body, headers: #{} })
+
+// The web as the fixtures have it: Hacker News, one feed, a quote, the
+// forecast. Anything else is a 404.
+fn fixture_get(url, headers) =
+    if str.ends_with(url, "stories.json") => ok_response("[8863, 8864]")
+    else if str.contains(url, "/item/8863.json") => ok_response(fixture("hn_item_story.json"))
+    else if str.contains(url, "/item/8864.json") => ok_response("{\"id\": 8864, \"type\": \"story\", \"title\": \"Second story\", \"url\": \"https://second.example/post\", \"score\": 5, \"time\": 1797350000, \"kids\": [9001]}")
+    else if str.contains(url, "/item/9001.json") => ok_response("{\"id\": 9001, \"type\": \"comment\", \"by\": \"ada\", \"text\": \"Nice\", \"time\": 1797350100}")
+    else if str.contains(url, "hn.algolia.com") => ok_response(fixture("hn_algolia_search.json"))
+    else if url == FEED_URL => ok_response(fixture("rss.xml"))
+    else if str.contains(url, "query1.finance.yahoo.com") => ok_response(fixture("yahoo_chart_aapl.json"))
+    else if str.contains(url, "api.open-meteo.com") => ok_response(fixture("open_meteo.json"))
+    else => Ok({ status: 404, body: "", headers: #{} })
+
+let TEST_BOOT = {
+    config: default_config(),
+    config_problem: (),
+    config_path: (),
+    now: NOW,
+    items: [],
+    lists: #{},
+    feeds: [new_stored_feed({ url: FEED_URL, title: "Lamplight Notes", folder: "Blogs", kind: "feed" })],
+    quotes: #{},
+    todos: [],
+    meta: #{},
+    offsets: #{ "local": 0 },
+    store: (),
+    get: fixture_get,
+}
+
+let PROGRAM = ohmen_program(TEST_BOOT)
+
+// A task runs as the runtime would run it; the clock answers NOW, and
+// the zones answer UTC (no `date` is started).
+fn run_task(effect) = effect["fn"]()
+
+let STUBS = #{
+    "now": Ok(NOW),
+    "zones.fetched": Ok(#{}),
+    "hn.fetched": run_task,
+    "feeds.fetched": run_task,
+    "quotes.fetched": run_task,
+    "weather.fetched": run_task,
+    "discussion.fetched": run_task,
+    "article.fetched": run_task,
+    "search.fetched": run_task,
+    "detail.fetched": run_task,
+    "opened": Ok(""),
+}
+
+fn started(size = (120, 40)) = drive(PROGRAM, #{ "size": size, "effects": STUBS }) |> settle()
+
+test "the program passes Heddle's boot check" {
+    assert_eq(boot_check(PROGRAM), [])
+}
+
+test "the first frame fetches and fills the panels" {
+    let screen = started()
+    let text = screen.text()
+    assert(str.contains(text, "Hacker News"))
+    assert(str.contains(text, "Second story"))
+    assert(str.contains(text, "Lamplight Notes") || str.contains(text, "Feeds"))
+    assert_eq(screen.focused(), "panel:hn")
+}
+
+test "j moves the selection and Enter opens the reader; Esc comes back" {
+    let screen = started() |> press("j")
+    assert_eq(screen.model().selected.hn, screen.model().rows.hn[1].id)
+    let reading = screen |> press("enter") |> settle()
+    assert_eq(reading.model().mode, "reader")
+    assert(str.contains(reading.text(), "ada"))
+    let back = reading |> press("esc")
+    assert_eq(back.model().mode, "dashboard")
+}
+
+test "Tab and the digits move between panels" {
+    let screen = started()
+    assert_eq((screen |> press("tab")).focused(), "panel:headlines")
+    assert_eq((screen |> press("3")).focused(), "panel:feeds")
+    assert_eq((screen |> press("5")).focused(), "panel:todos")
+}
+
+test "a to-do is captured from the command line and undone with u" {
+    let added = started() |> press("a") |> type("call the dentist tomorrow !1") |> press("enter")
+    let todos = added.model().todos
+    assert_eq(len(todos), 1)
+    assert_eq(todos[0].title, "call the dentist")
+    assert_eq(len((added |> press("u")).model().todos), 0)
+}
+
+test "s saves and x dismisses the story under the cursor" {
+    let screen = started()
+    let saved = screen |> press("s")
+    let first_id = saved.model().rows.hn[0].id
+    assert_eq(saved.model().items[first_id].state, "saved")
+    let dismissed = screen |> press("x")
+    assert(!any(dismissed.model().rows.hn, (row) => row.id == first_id))
+}
+
+test "a filter narrows the focused panel" {
+    let narrowed = started() |> press("/") |> type("Second") |> press("enter")
+    let model = narrowed.model()
+    let titles = map(filter(model.rows.hn, (row) => row.kind == "item"), (row) => model.items[row.id].title)
+    assert_eq(titles, ["Second story"])
+}
+
+test "the layout follows the width: three columns, two, one with a tab strip" {
+    let wide = started((180, 40))
+    let middle = resize(wide, 120, 40)
+    let narrow = resize(wide, 80, 30)
+    assert(str.contains(wide.text(), "Markets"))
+    assert(str.contains(narrow.text(), "Hacker News"))
+    assert_eq(narrow.model().size, (80, 30))
+    assert_eq(middle.model().size, (120, 40))
+}
+
+test "a story can be made into a to-do with t" {
+    let made = started() |> press("t") |> press("enter")
+    assert_eq(len(made.model().todos), 1)
+}
+
+// ohmen plans its panels from the size Heddle tells it (heddle.resize),
+// and Heddle's sweep paints a state at each size without telling it; so
+// each state is resized first and then swept at that one size.
+fn problems_at_every_size(states) = {
+    let mut problems = []
+    for size in sweep_sizes(#{}, PROGRAM.min_size) {
+        let (width, height) = size
+        let at_size = map(states, (state) => resize(state, width, height))
+        problems = problems + sweep_report(PROGRAM, at_size, #{ "sizes": [size] })
+    }
+    problems
+}
+
+test "the screens hold at every size" {
+    let screen = started()
+    let problems = problems_at_every_size([screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("a")])
+    assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
+}
+
+test "the key table survives the fuzzer" {
+    fuzz(PROGRAM, #{ "rounds": 6, "steps": 25, "seed": 11, "effects": STUBS })
+}

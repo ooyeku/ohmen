@@ -1,0 +1,100 @@
+//! boot: what ohmen reads before the first frame. The settings file (made
+//! with its defaults on a first run), the store (opened, its schema
+//! brought up to date, old entries pruned, the starting feeds followed on
+//! a first run), and everything cached in it, so the dashboard paints
+//! from the cache at once and the network only brings it up to date.
+
+use core.store { data_folder, open_store, load_items, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, STORE_FILE_NAME }
+use core.config { DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
+use core.headlines { DEFAULT_HEADLINE_SOURCES }
+use fetch.net { web_get }
+
+let CONFIG_FILE_NAME = "config.toml"
+let FIRST_RUN_KEY = "followed_starting_feeds"
+
+/// The folder the settings live in: `$OHMEN_HOME` when set (tests and a
+/// second profile), else `$XDG_CONFIG_HOME/ohmen`, else `~/.config/ohmen`.
+share fn config_folder() -> String = {
+    let home_override = unwrap_or(os.get_env("OHMEN_HOME"), "")
+    if home_override != "" => return home_override
+    let xdg = unwrap_or(os.get_env("XDG_CONFIG_HOME"), "")
+    if xdg != "" => return fs.join([xdg, "ohmen"])
+    fs.join([unwrap_or(os.get_env("HOME"), "."), ".config", "ohmen"])
+}
+
+/// The settings file's path.
+share fn config_path() -> String = fs.join([config_folder(), CONFIG_FILE_NAME])
+
+/// The settings, the file written with its defaults when there is none;
+/// `{ config, problem }`, `problem` the reason the defaults stand in
+/// (the file does not parse, a value is wrong) or `""`.
+share fn read_config(path: String) = {
+    if !fs.exists(path) => {
+        // A first run: the file is written with its defaults. Failing to
+        // write it only means the defaults stand in, so the failure is let go.
+        let _ = fs.create_dir_all(fs.dirname(path))
+        let _ = fs.write_file(path, DEFAULT_CONFIG_TEXT)
+    }
+    match fs.read_file(path) {
+        Err(why) => { config: default_config(), problem: `could not read ${path}: ${show(why)}` },
+        Ok(text) => match config_from_text(text) {
+            Ok(config) => { config: config, problem: "" },
+            Err(why) => { config: default_config(), problem: why },
+        },
+    }
+}
+
+/// Open the store and read everything the first frame needs: answer the
+/// boot record `ohmen_program` takes, or `Err` when the store cannot be
+/// opened.
+share fn read_boot() = {
+    let now = time.now_ms() / 1000
+    let settings = read_config(config_path())
+    let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
+    follow_starting_feeds(store)?
+    prune_items(store, now)?
+    Ok({
+        config: settings.config,
+        config_problem: settings.problem,
+        config_path: config_path(),
+        now: now,
+        items: load_items(store),
+        lists: load_lists(store),
+        feeds: load_feeds(store),
+        quotes: load_quotes(store),
+        todos: load_todos(store),
+        meta: {
+            looked: load_meta(store, "looked"),
+            alerts: load_meta(store, "alerts"),
+            keywords: load_meta(store, "keywords"),
+            watchlist: load_meta(store, "watchlist"),
+            weather: load_meta(store, "weather"),
+        },
+        offsets: #{ "local": local_offset_seconds() },
+        store: store,
+        get: web_get,
+    })
+}
+
+// On a first run, follow the starting feeds and the headline sources, so
+// no panel is empty; never again after, so a feed the reader dropped
+// stays dropped.
+fn follow_starting_feeds(store) = {
+    if load_meta(store, FIRST_RUN_KEY) == true => return Ok(())
+    for feed in DEFAULT_FEEDS { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "feed" }))? }
+    for feed in DEFAULT_HEADLINE_SOURCES { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "headline" }))? }
+    save_meta(store, FIRST_RUN_KEY, true)?
+    Ok(())
+}
+
+// The machine's offset from UTC now, as its clock says it.
+fn local_offset_seconds() = match os.exec(["date", "+%z"]) {
+    Ok(run) if run.code == 0 => {
+        let text = str.trim(run.stdout)
+        let sign = if str.starts_with(text, "-") => -1 else => 1
+        let hours = unwrap_or(str.parse_int(str.substring(text, 1, 3)), 0)
+        let minutes = unwrap_or(str.parse_int(str.substring(text, 3, 5)), 0)
+        sign * (hours * 3600 + minutes * 60)
+    },
+    _ => 0,
+}

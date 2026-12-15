@@ -1,0 +1,264 @@
+//! model: the dashboard's state and the rows each panel shows. The first
+//! model comes from `boot` (what main.ol read from the store and the
+//! settings before the first frame). Each panel's rows are worked out
+//! when the data under them changes, not on every frame, so a key that
+//! only moves the selection costs a lookup. Pure: no I/O.
+
+use core.item { Item, is_unread, newest_first }
+use core.headlines { HEADLINE_GROUPS, top_stories, canonical_url }
+use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
+use core.times { local_day_number }
+use core.schedule { new_slot }
+
+/// The panels, in the order 1–5 and Tab reach them.
+share let PANELS = ["hn", "headlines", "feeds", "markets", "todos"]
+
+/// Each panel's title.
+share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos" }
+
+/// The view key of a panel's list: what takes the focus.
+share fn panel_key(panel: String) -> String = "panel:" + panel
+
+/// The panel a view key belongs to, or `()`.
+share fn panel_of_key(key) = {
+    if key == () || !str.starts_with(show(key), "panel:") => return ()
+    let name = str.substring(show(key), 6, str.length(show(key)))
+    if contains(PANELS, name) => name else => ()
+}
+
+// Row kinds a selection can rest on; the others (a group's heading, a
+// divider) are skipped over.
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo"]
+let SECONDS_A_MINUTE = 60
+
+/// The first model, from what main.ol read before the first frame:
+/// `boot` has `config`, `now`, `items`, `lists`, `feeds`, `quotes`,
+/// `todos`, `meta` (`looked`, `alerts`, `keywords`, `watchlist`), and
+/// `offsets` (each clock zone's offset from UTC).
+share fn new_model(boot) = {
+    let config = boot.config
+    let meta = boot.meta ?? #{}
+    let lists = boot.lists ?? #{}
+    let model = {
+        config: config,
+        now: boot.now,
+        offsets: boot.offsets ?? #{ "local": 0 },
+        size: (120, 40),
+        items: fold(boot.items ?? [], #{}, (items, item) => map_set(items, item.id, item)),
+        hn_lists: fold(map_keys(lists), #{}, (by_tab, tab) => map_set(by_tab, tab, lists[tab].ids)),
+        hn_tab: first(config.hn.tabs) ?? "top",
+        search: (),
+        feeds: boot.feeds ?? [],
+        feed_folder: "",
+        quotes: boot.quotes ?? #{},
+        watchlist: meta.watchlist ?? config.markets.watchlist,
+        alerts: meta.alerts ?? [],
+        alerts_met: [],
+        quote_range: "1d",
+        detail: (),
+        todos: boot.todos ?? [],
+        weather: meta.weather,
+        keywords: col.unique(config.watch.keywords + (meta.keywords ?? [])),
+        slots: first_slots(config, lists, boot.feeds ?? [], boot.quotes ?? #{}, boot.now),
+        running: [],
+        failures: #{},
+        refreshed: initial_refresh_times(lists, boot.feeds ?? []),
+        looked: meta.looked ?? #{},
+        mode: "dashboard",
+        layout: config.layout,
+        focus: "hn",
+        selected: #{},
+        filter: (),
+        filters: #{},
+        command: (),
+        command_purpose: (),
+        reader: (),
+        undo: [],
+        notice: "",
+        rows: #{},
+        at: #{},
+    }
+    with_rows(model)
+}
+
+/// The slots of the schedule: one per source, each due when what the
+/// store has is older than its pace.
+share fn first_slots(config, lists, feeds, quotes, now: Int) = {
+    let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
+    let quotes_fetched = fold(map_values(quotes), 0, (latest, quote) => max(latest, quote.fetched_at ?? 0))
+    let feed_due = fold(feeds, now + config.feeds.refresh_minutes * SECONDS_A_MINUTE, (soonest, feed) => min(soonest, feed.next_at))
+    #{
+        "hn": slot_due_after(config.hn.refresh_minutes * SECONDS_A_MINUTE, hn_fetched),
+        "feeds": { ...new_slot(config.feeds.refresh_minutes * SECONDS_A_MINUTE), next_at: feed_due },
+        "quotes": slot_due_after(config.markets.refresh_seconds, quotes_fetched),
+        "weather": new_slot(config.weather.refresh_minutes * SECONDS_A_MINUTE),
+        "zones": new_slot(3600),
+    }
+}
+
+/// `model` with every panel's rows worked out again, and each panel's
+/// selection kept on the thing it was on.
+share fn with_rows(model) = {
+    let rows = #{
+        "hn": hn_rows(model),
+        "headlines": headline_rows(model),
+        "feeds": feed_rows(model),
+        "markets": market_rows(model),
+        "todos": todo_rows(model),
+    }
+    let mut at = #{}
+    for panel in PANELS {
+        at = map_set(at, panel, index_of_selection(rows[panel], model.selected[panel]))
+    }
+    { ...model, rows: rows, at: at }
+}
+
+/// The row a panel's selection is on, or `()` when it has none.
+share fn selected_row(model, panel: String) = {
+    let rows = model.rows[panel] ?? []
+    let index = model.at[panel] ?? 0
+    if index >= 0 && index < len(rows) && contains(SELECTABLE_KINDS, rows[index].kind) => rows[index] else => ()
+}
+
+/// The item a panel's selection is on (an HN story, a feed's entry, a
+/// headline's lead), or `()`.
+share fn selected_item(model, panel: String) = {
+    let row = selected_row(model, panel)
+    if row == () || row.id == () => () else => model.items[row.id]
+}
+
+/// `model` with a panel's selection moved by `step` selectable rows
+/// (`"top"`, `"bottom"`, or a number, a page being a number too).
+share fn with_selection_moved(model, panel: String, step) = {
+    let rows = model.rows[panel] ?? []
+    let selectable = filter(0..len(rows), (index) => contains(SELECTABLE_KINDS, rows[index].kind))
+    if len(selectable) == 0 => return model
+    let current = model.at[panel] ?? 0
+    let position = col.index_of(selectable, current) ?? 0
+    let target = match step {
+        "top" => 0,
+        "bottom" => len(selectable) - 1,
+        _ => clamp(position + step, 0, len(selectable) - 1),
+    }
+    with_selected_index(model, panel, selectable[target])
+}
+
+/// `model` with a panel's selection on row `index`.
+share fn with_selected_index(model, panel: String, index: Int) = {
+    let rows = model.rows[panel] ?? []
+    if index < 0 || index >= len(rows) => return model
+    { ...model, selected: map_set(model.selected, panel, row_identity(rows[index])), at: map_set(model.at, panel, index) }
+}
+
+/// The unread items a panel shows.
+share fn unread_count(model, panel: String) -> Int =
+    len(filter(model.rows[panel] ?? [], (row) => row.kind == "item" && is_unread(model.items[row.id] ?? { state: "read" })))
+
+/// Today's day number where the reader is.
+share fn today_of(model) -> Int = local_day_number(model.now, model.offsets.local ?? 0)
+
+/// Does the item's title hold one of the watched words?
+share fn is_watched(model, item: Item) -> Bool = {
+    if len(model.keywords) == 0 => return false
+    let lowered = str.to_lower(item.title)
+    any(model.keywords, (keyword) => contains(str.words(unwrap(re.replace("[^\\p{L}\\p{N}\\s+#.-]", lowered, " "))), keyword))
+}
+
+/// The feeds' folders, in the order the feeds were added.
+share fn feed_folders(model) -> [String] =
+    col.unique(map(filter(model.feeds, (feed) => feed.kind == "feed"), (feed) => feed.folder)) |> filter((folder) => folder != "")
+
+fn hn_rows(model) = {
+    let ids = if model.search != () => model.search.ids else => model.hn_lists[model.hn_tab] ?? []
+    let looked = model.looked.hn ?? 0
+    let mut rows = []
+    for (index, id) in enumerate(ids) {
+        let item = model.items["hn:" + to_string(id)]
+        if item != () && item.state != "dismissed" && matches_filter(model, "hn", item) => {
+            rows = rows + [{ kind: "item", id: item.id, rank: index + 1, is_new: looked > 0 && item.seen_at > looked }]
+        }
+    }
+    rows
+}
+
+fn feed_rows(model) = {
+    let folder = model.feed_folder
+    let looked = model.looked.feeds ?? 0
+    let shown = map_values(model.items)
+        |> filter((item) => item.kind == "feed" && item.state != "dismissed" && (folder == "" || item.folder == folder) && matches_filter(model, "feeds", item))
+        |> newest_first
+    let fresh = if looked == 0 => [] else => filter(shown, (item) => item.seen_at > looked)
+    let earlier = if looked == 0 => shown else => filter(shown, (item) => item.seen_at <= looked)
+    let item_row = (item) => { kind: "item", id: item.id }
+    if len(fresh) == 0 || len(earlier) == 0 => map(shown, item_row)
+    else => map(fresh, item_row) + [{ kind: "divider", text: "Seen before" }] + map(earlier, item_row)
+}
+
+fn headline_rows(model) = {
+    if !model.config.headlines.enabled => return []
+    let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && matches_filter(model, "headlines", item))
+    let mut rows = []
+    for group in HEADLINE_GROUPS {
+        let stories = top_stories(filter(headlines, (item) => item.folder == group), model.now, model.config.headlines.stories_a_group)
+        if len(stories) > 0 => {
+            rows = rows + [{ kind: "group", text: group }]
+            rows = rows + map(stories, (story) => {
+                kind: "story",
+                id: story.lead.id,
+                ids: map(story.items, (item) => item.id),
+                sources: len(story.sources),
+            })
+        }
+    }
+    rows
+}
+
+fn market_rows(model) = map(model.watchlist, (symbol) => { kind: "quote", id: symbol })
+
+fn todo_rows(model) = {
+    let today = today_of(model)
+    let mut rows = []
+    for bucket in TODO_BUCKETS {
+        let todos = filter(todos_in_bucket(model.todos, bucket, today), (todo) => matches_text(model, "todos", todo.title + " " + str.join(todo.tags, " ")))
+        if len(todos) > 0 => {
+            rows = rows + [{ kind: "group", text: bucket_title(bucket), count: len(todos) }]
+            rows = rows + map(todos, (todo) => { kind: "todo", id: todo.id })
+        }
+    }
+    rows
+}
+
+fn bucket_title(bucket) = match bucket {
+    "today" => "Today",
+    "upcoming" => "Upcoming",
+    _ => "Someday",
+}
+
+fn matches_filter(model, panel, item) = matches_text(model, panel, item.title + " " + item.source)
+
+fn matches_text(model, panel, text) = {
+    let wanted = model.filters[panel] ?? ""
+    wanted == "" || str.contains(str.to_lower(text), str.to_lower(wanted))
+}
+
+fn row_identity(row) = row.id ?? row.text ?? ""
+
+fn index_of_selection(rows, identity) = {
+    if identity != () => {
+        for (index, row) in enumerate(rows) {
+            if row_identity(row) == identity && contains(SELECTABLE_KINDS, row.kind) => return index
+        }
+    }
+    for (index, row) in enumerate(rows) {
+        if contains(SELECTABLE_KINDS, row.kind) => return index
+    }
+    0
+}
+
+fn slot_due_after(every, fetched_at) = { ...new_slot(every), next_at: if fetched_at == 0 => 0 else => fetched_at + every }
+
+fn initial_refresh_times(lists, feeds) = {
+    let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
+    let feeds_fetched = fold(feeds, 0, (latest, feed) => max(latest, feed.fetched_at))
+    #{ "hn": hn_fetched, "feeds": feeds_fetched }
+}

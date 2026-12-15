@@ -23,7 +23,7 @@ share type Config = {
 }
 
 /// The themes ohmen draws in.
-share let THEMES = ["auto", "ink", "paper", "terminal"]
+share let THEMES = ["auto", "terminal"]
 
 /// The layouts the dashboard can take.
 share let LAYOUTS = ["overview", "reading", "markets", "focus"]
@@ -46,8 +46,8 @@ share let DEFAULT_FEEDS = [
 share let DEFAULT_CONFIG_TEXT = "# ohmen settings. Saved changes apply while ohmen runs.
 # A setting left out keeps its default.
 
-# ink (dark), paper (light), auto (follows the terminal) or terminal
-# (the terminal's own sixteen colours).
+# auto: Ink on a dark terminal, Paper on a light one. terminal: the
+# terminal's own sixteen colours, so your colour scheme shows through.
 theme = \"auto\"
 
 # The layout ohmen opens in: overview, reading, markets or focus.
