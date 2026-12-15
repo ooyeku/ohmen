@@ -1,35 +1,36 @@
- Ω ohmen    Tue 15 Dec   13:03                                                                     Overview  ›  Markets
 
-╭─ Hacker News  Top  Best  New  Ask  Show ────────── 27 unread ─╮ ╭─ Headlines ────────────────────────────────────────╮
-│     1   Researcher releases iOS zero-day af…   874↑  412   3h │ │   World                                            │
-│     2   Fibmalloc, the new fastest general-…    62    17   1h │ │     Brazil Indigenous chief and ‘Guardian of…   +3 │
-│     3   The Anthropic and OpenAI SDKs blew …    76    20   2h │ │     Watch: Crowds cross border in major Ukra…   +1 │
-│     4   Ask HN: How do I stop getting dumber   294↑  247   3h │ │     UN decries Haiti raids that killed nearl…   +1 │
-│     5   Go Contributions in the LLM Era        135    21   4h │ ╰────────────────────────────────────────────────────╯
-│     6   ZRuby: A Ruby Implementation in Zig     91    12   3h │ ╭─ Feeds  All  Blogs 149  Languages 20 ─ 211 unread ─╮
-│     7   Principles of Loop Engineering         429   280   7h │ │     How GitHub Copilot Fusion can save ener…    3h │
-│     8   Owl Attacks Persist Outside Boston,…    86    64   2d │ │   • Local privilege escalation via Accounts…    4h │
-│     9   Sprites 2                               43    19   2h │ │   • [$] Cancellation support in BPF             4h │
-│    10   This Weight Does Not Spark Joy          69     6   4h │ │   • Security updates for Tuesday                4h │
-│    11   SoundSource 6.3 and New macOS Permi…    22     7   2d │ ╰────────────────────────────────────────────────────╯
-│    12   Show HN: QR Torture Lab – 112 simul…    30     4   3d │ ┏━  Markets  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ open ━┓
-│    13   Perplexity: The Browser in the Agen…    65    35   3h │ ┃ ›   ^GSPC                     6,924.16   -0.87%    ┃
-│    14   Windows testing 2 new sub system Nt…    17    10   1h │ ┃     ^IXIC                    23,227.59   -0.35%    ┃
-│    15   GPT-6.3 Astra is a beast at video c…   872   406  18h │ ┃     ^DJI                     47,824.05   -1.39%    ┃
-│    16   Wisdom, believed to be the oldest w…   136    47   2d │ ┃     AAPL                        328.30   -1.32%    ┃
-│    17   Skydive                               1.6k↑ 1.4k   1d │ ┃     MSFT                        421.62   -1.54%    ┃
-│    18   HarnessKG: Evolving Hypergraph Memo…    24     2   3h │ ┃     NVDA                        120.34   -2.65%    ┃
-│    19   I found a bird in Gaussian primes, …     5     0   2d │ ┃     BTC-USD                  45,339.51   -0.78%    ┃
-│    20   Kyber – An OSS in-database reactivi…    22     4   2h │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
-│    21   ChatGPT: Chat, Work and Codex now s…    84    56   2h │ ╭─ To-dos ───────────────────────────────────────────╮
-│    22   Polish Diacritics: How To?             110    66   1d │ │   Upcoming                                       1 │
-│    23   Ask HN: Are you using your co-worke…    18    14   1h │ │   ○ renew passport                  #admin  25 Dec │
-│    24   Spanish court has ordered Proton to…   112    72   3h │ │                                                    │
-│    25   Beal's Conjecture has been solved b…    37    11   3h │ │                                                    │
-╰───────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
-┏━  Add a symbol  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ ↑↓ choose   enter adds   esc closes ━┓
-┃   AAPL      Apple Inc.                                                                                NASDAQ  Equity ┃
-┃ › APLE      Apple Hospitality REIT, Inc.                                                                NYSE  Equity ┃
-┃   AAPL.BA   Apple Inc.                                                                          Buenos Aires  Equity ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Add symbol apple
+═══ Execution Error ═══
+  × Error: Cannot find 'code_rgb' in heddle.lib.theme
+  │   --> /private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol
+  │ 
+  │ In import statement:
+  │   use heddle.lib.theme { code_rgb }
+  │              ^^^^^^^^
+  │ 
+  │ Available functions in heddle.lib.theme:
+  │   • TOKENS
+  │   • DEFAULT_THEME
+  │   • BOLD
+  │   • DIM
+  │   • ITALIC
+  │   • UNDERLINE
+  │   • REVERSE_VIDEO
+  │   • STRIKE
+  │   • has_bit
+  │   • bits_and
+  │   ... and 23 more
+  │ 
+  │ Help:
+  │   • Check the function name spelling
+  │   • A name is imported only when heddle.lib.theme shares it ('share fn')
+  │   • Try: use heddle.lib.theme { available_function_name }
+  │ 
+   ╭─[/private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol:4:1]
+ 3 │ use heddle.test { drive, press, settle, advance, type, cells }
+ 4 │ use heddle.lib.theme { style_fg, style_bg, style_attrs, code_rgb, BOLD, DIM, UNDERLINE }
+   · ▲
+   · ╰── error occurred here
+ 5 │ use cli.boot { read_boot }
+   ╰────
+
+ERROR: Error executing file: Execution failed

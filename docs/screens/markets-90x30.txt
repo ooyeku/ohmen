@@ -1,30 +1,36 @@
- Ω ohmen    Tue 15 Dec   13:03                                                    Markets
 
- 1 Hacker News   2 Headlines   3 Feeds   4 Markets   5 To-dos
-┏━  Markets  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ open ━┓
-┃     ^GSPC                                         6,924.16   -0.87%  █▇▃▄▃▄▃▃▂▂▃▃▁▁    ┃
-┃     ^IXIC                                        23,227.59   -0.35%  █▇▃▃▃▆▄▅▄▃▄▃▁▁    ┃
-┃     ^DJI                                         47,824.05   -1.39%  █▇▄▄▃▄▃▂▂▁▂▂▁▁    ┃
-┃ ›   AAPL                                            328.30   -1.32%  █▇▄▃▂▄▅▄▃▃▄▄▁▁    ┃
-┃     MSFT                                            421.62   -1.54%  ██▆▆▅▅▄▃▂▂▂▂▁▁    ┃
-┃     NVDA                                            120.34   -2.65%  ██▁▂▃▅▃▅▄▂▄▃▂▁    ┃
-┃     BTC-USD                                      45,339.51   -0.78%  █▇▅▄▂▁▃▅▆█▅▄▄▆    ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┃                                                                                        ┃
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
- Refreshing…  ·  238 unread       a add symbol   ? keys   : command   g r recent   q quit
+═══ Execution Error ═══
+  × Error: Cannot find 'code_rgb' in heddle.lib.theme
+  │   --> /private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol
+  │ 
+  │ In import statement:
+  │   use heddle.lib.theme { code_rgb }
+  │              ^^^^^^^^
+  │ 
+  │ Available functions in heddle.lib.theme:
+  │   • TOKENS
+  │   • DEFAULT_THEME
+  │   • BOLD
+  │   • DIM
+  │   • ITALIC
+  │   • UNDERLINE
+  │   • REVERSE_VIDEO
+  │   • STRIKE
+  │   • has_bit
+  │   • bits_and
+  │   ... and 23 more
+  │ 
+  │ Help:
+  │   • Check the function name spelling
+  │   • A name is imported only when heddle.lib.theme shares it ('share fn')
+  │   • Try: use heddle.lib.theme { available_function_name }
+  │ 
+   ╭─[/private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol:4:1]
+ 3 │ use heddle.test { drive, press, settle, advance, type, cells }
+ 4 │ use heddle.lib.theme { style_fg, style_bg, style_attrs, code_rgb, BOLD, DIM, UNDERLINE }
+   · ▲
+   · ╰── error occurred here
+ 5 │ use cli.boot { read_boot }
+   ╰────
+
+ERROR: Error executing file: Execution failed

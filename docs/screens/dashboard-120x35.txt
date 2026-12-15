@@ -1,35 +1,36 @@
- Ω ohmen    Tue 15 Dec   13:03                                                                 Overview  ›  Hacker News
 
-┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────╮
-┃ ›   1   Researcher releases iOS zero-day af…   874↑  412   3h ┃ │   World                                            │
-┃     2   Fibmalloc, the new fastest general-…    62    17   1h ┃ │     Brazil Indigenous chief and ‘Guardian of…   +3 │
-┃     3   The Anthropic and OpenAI SDKs blew …    76    20   2h ┃ │     Watch: Crowds cross border in major Ukra…   +1 │
-┃     4   Ask HN: How do I stop getting dumber   294↑  247   3h ┃ │     UN decries Haiti raids that killed nearl…   +1 │
-┃     5   Go Contributions in the LLM Era        135    21   4h ┃ │     Toxic gas stalls rescue of 50 miners tra…   +1 │
-┃     6   ZRuby: A Ruby Implementation in Zig     91    12   3h ┃ ╰────────────────────────────────────────────────────╯
-┃     7   Principles of Loop Engineering         429   280   7h ┃ ╭─ Feeds  All  Blogs 149  Languages 20 ─ 211 unread ─╮
-┃     8   Owl Attacks Persist Outside Boston,…    86    64   2d ┃ │     How GitHub Copilot Fusion can save ener…    3h │
-┃     9   Sprites 2                               43    19   2h ┃ │   • Local privilege escalation via Accounts…    4h │
-┃    10   This Weight Does Not Spark Joy          69     6   4h ┃ │   • [$] Cancellation support in BPF             4h │
-┃    11   SoundSource 6.3 and New macOS Permi…    22     7   2d ┃ │   • Security updates for Tuesday                4h │
-┃    12   Show HN: QR Torture Lab – 112 simul…    30     4   3d ┃ │   • Refactoring tables in Datasette with "e…   19h │
-┃    13   Perplexity: The Browser in the Agen…    65    35   3h ┃ ╰────────────────────────────────────────────────────╯
-┃    14   Windows testing 2 new sub system Nt…    17    10   1h ┃ ╭─ Markets ─────────────────────────────────── open ─╮
-┃    15   GPT-6.3 Astra is a beast at video c…   872   406  18h ┃ │     ^GSPC                     6,924.16   -0.87%    │
-┃    16   Wisdom, believed to be the oldest w…   136    47   2d ┃ │     ^IXIC                    23,227.59   -0.35%    │
-┃    17   Skydive                               1.6k↑ 1.4k   1d ┃ │     ^DJI                     47,824.05   -1.39%    │
-┃    18   HarnessKG: Evolving Hypergraph Memo…    24     2   3h ┃ │     AAPL                        328.30   -1.32%    │
-┃    19   I found a bird in Gaussian primes, …     5     0   2d ┃ │     MSFT                        421.62   -1.54%    │
-┃    20   Kyber – An OSS in-database reactivi…    22     4   2h ┃ │     NVDA                        120.34   -2.65%    │
-┃    21   ChatGPT: Chat, Work and Codex now s…    84    56   2h ┃ │     BTC-USD                  45,339.51   -0.78%    │
-┃    22   Polish Diacritics: How To?             110    66   1d ┃ ╰────────────────────────────────────────────────────╯
-┃    23   Ask HN: Are you using your co-worke…    18    14   1h ┃ ╭─ To-dos ───────────────────────────────────────────╮
-┃    24   Spanish court has ordered Proton to…   112    72   3h ┃ │   Upcoming                                       1 │
-┃    25   Beal's Conjecture has been solved b…    37    11   3h ┃ │   ○ renew passport                  #admin  25 Dec │
-┃    26   "Christmascene": A Christmas tree i…    59     6   3d ┃ │                                                    │
-┃    27   Amazon’s email campaign against NYC…   130    64   2h ┃ │                                                    │
-┃    28   A Programmable Firewall for Linux       34     4   4h ┃ │                                                    │
-┃    29   How to get P-384 certificates from …   249    95   4d ┃ │                                                    │
-┃    30   Technical Review at Oxide              485   164  23h ┃ │                                                    │
-┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────╯
- Refreshing…  ·  238 unread                                                    ? keys   : command   g r recent   q quit
+═══ Execution Error ═══
+  × Error: Cannot find 'code_rgb' in heddle.lib.theme
+  │   --> /private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol
+  │ 
+  │ In import statement:
+  │   use heddle.lib.theme { code_rgb }
+  │              ^^^^^^^^
+  │ 
+  │ Available functions in heddle.lib.theme:
+  │   • TOKENS
+  │   • DEFAULT_THEME
+  │   • BOLD
+  │   • DIM
+  │   • ITALIC
+  │   • UNDERLINE
+  │   • REVERSE_VIDEO
+  │   • STRIKE
+  │   • has_bit
+  │   • bits_and
+  │   ... and 23 more
+  │ 
+  │ Help:
+  │   • Check the function name spelling
+  │   • A name is imported only when heddle.lib.theme shares it ('share fn')
+  │   • Try: use heddle.lib.theme { available_function_name }
+  │ 
+   ╭─[/private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol:4:1]
+ 3 │ use heddle.test { drive, press, settle, advance, type, cells }
+ 4 │ use heddle.lib.theme { style_fg, style_bg, style_attrs, code_rgb, BOLD, DIM, UNDERLINE }
+   · ▲
+   · ╰── error occurred here
+ 5 │ use cli.boot { read_boot }
+   ╰────
+
+ERROR: Error executing file: Execution failed

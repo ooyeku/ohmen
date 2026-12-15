@@ -5,7 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
-use heddle { column, row, text, rich, input, box, memo, text_width, input_value }
+use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value }
 use core.item { age_words, short_count, domain_of }
 use core.hn { HN_TABS }
 use core.weather { weather_words }
@@ -15,7 +15,7 @@ use core.html { READING_MEASURE }
 use core.providers.quotes { Quote }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
 use tui.frame { framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
-use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, scrolled_top, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
+use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
@@ -96,19 +96,15 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
 // The symbol box's suggestions, framed under the panels: symbol, name,
 // where it trades and what it is, the chosen one marked.
 fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
-    let every_choice = model.symbol_choices ?? []
-    let visible = max(1, rows - FRAME_ROWS)
-    let start = max(0, (model.symbol_at ?? 0) - visible + 1)
-    let choices = take(skip(every_choice, start), visible)
+    let choices = model.symbol_choices ?? []
     let typed = str.trim(input_value(model.command))
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let lines = if len(choices) == 0 => [rich([(if typed == "" => "Type a company, fund or symbol" else => "Searching…", "muted")], { key: "suggestion:none", truncate: "end" })]
-        else => map(enumerate(choices), ((index, choice)) => {
+        else => map(choices, (choice) => {
             let left = [(str.pad_end(choice.symbol, 10, " "), { fg: "fg", bold: true }), (choice.name, "fg")]
-            let spans = spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], row_width)
-            list_line(spans, index + start == (model.symbol_at ?? 0))
+            spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], row_width)
         })
-    let body = if len(choices) == 0 => column(lines, { width: "fill" }) else => list_body("suggestions:rows", lines)
+    let body = if len(choices) == 0 => column(lines, { width: "fill" }) else => focused_list("suggestions:rows", len(lines), (index) => lines[index], model.symbol_at ?? 0)
     framed("suggestions", focused_title("Add a symbol"), [("↑↓ choose   enter adds   esc closes", "muted")], (width, rows), true, body)
 }
 
@@ -150,23 +146,23 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let at = model.at[panel] ?? 0
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
-        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => {
-            let spans = row_content(model, panel, rows[index], row_width)
-            list_line(if focused => spans else => quieted(spans), focused && index == at)
-        }))
+        else if focused => focused_list(panel + ":rows", len(rows), (index) => row_content(model, panel, rows[index], row_width), at)
+        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width))))
     let title = (if focused => focused_title(PANEL_TITLES[panel]) else => [(PANEL_TITLES[panel], { fg: "heading", bold: true })]) + panel_tabs(model, panel)
-    let options = { context: panel, label: PANEL_TITLES[panel], scroll: (top, list_rows, len(rows)) }
+    let options = { context: panel, label: PANEL_TITLES[panel] }
     framed(panel_key(panel), title, panel_facts(model, panel), (width, height), focused, shown, options)
 }
 
 // The columns a list's marker takes: "› " on the selected row.
 let MARKER_WIDTH = 2
 
-// One row of a list as spans: the marker and the selection bar on the
-// selected row of the focused list; none in the others.
-fn list_line(spans: [(String, Any)], selected: Bool) -> [(String, Any)] =
-    if selected => map([("› ", { fg: "focus", bold: true })] + spans, (span) => (span[0], with_selection(span[1])))
-    else => [("  ", ())] + spans
+// The focused panel's list: Heddle marks the selected row with "› " and
+// the selection bar, keeps it in view the way `scrolled_top` does, and
+// draws its scroll bar on the frame's right edge. It never takes the
+// focus itself: the panel's box has it.
+// Only the rows on screen are laid out: `line_at` is asked for them.
+fn focused_list(key: String, count: Int, line_at: (Int) -> [(String, Any)], at: Int) -> Map =
+    list_view(key, (), at, { count: count, row: (index) => joined_spans(line_at(index)), scrollbar: "border", focusable: false, width: "fill", height: "fill" })
 
 // A list's shown rows, a text node a row. The rows are laid out to the
 // list's width already, so Heddle is not asked to cut them again; spans
@@ -184,11 +180,6 @@ fn joined_spans(spans: [(String, Any)]) -> [(String, Any)] = fold(spans, [], (jo
 })
 
 fn is_ascii(words: String) -> Bool = str.byte_len(words) == str.length(words)
-
-fn with_selection(style: Any) -> Map =
-    if style == () => { bg: "selection" }
-    else if typeof(style) == "String" => { fg: style, bg: "selection" }
-    else => { ...style, bg: "selection" }
 
 // A panel without the focus says its rows more quietly: text in the
 // quiet colour, numbers and marks in theirs.
@@ -260,14 +251,11 @@ fn market_words(model: Model) -> [(String, Any)] = {
 // The places visited, newest first, to go back to with Enter.
 fn draw_recent(model: Model, width: Int, height: Int) -> Map = {
     let places = model.recent ?? []
-    let list_rows = max(1, height - FRAME_ROWS)
     let at = model.recent_at ?? 0
-    let top = scrolled_top(0, at, list_rows, len(places))
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let body = if len(places) == 0 => rich([("Nowhere yet. Places you open are listed here.", "muted")], { key: "recent:empty", truncate: "end" })
-        else => list_body("recent:rows", map(top..min(len(places), top + list_rows), (index) =>
-            list_line(crumb_spans(places[index].words, row_width, "fg"), index == at)))
-    framed("panel:recent", focused_title("Recent"), [("enter goes there", "muted")], (width, height), true, body, { context: "recent", label: "Recent", scroll: (top, list_rows, len(places)) })
+        else => focused_list("recent:rows", len(places), (index) => crumb_spans(places[index].words, row_width, "fg"), at)
+    framed("panel:recent", focused_title("Recent"), [("enter goes there", "muted")], (width, height), true, body, { context: "recent", label: "Recent" })
 }
 
 // A trail of place words, the last one in `last_style`, in `width`
@@ -370,9 +358,10 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     let page = column(header + [text("reader:gap", "")] + body, { width: "fill" })
     let kind_words = if reader.kind == "discussion" => "Comments" else => "Article"
     let item = model.items[reader.item_id] ?? reader.item
-    let facts = if item == () => [] else => [(domain_of(item.url), "muted")]
+    let source = if item == () => [] else => [(domain_of(item.url), "muted")]
+    let facts = source + reading_position(top, body_rows, len(lines))
     let framed_page = framed("reader", focused_title(kind_words), facts, (frame_width, max(FRAME_ROWS + 1, height - CHROME_ROWS)), true, page,
-        { context: "reader", label: "Reader", scroll: (top, body_rows, len(lines)) })
+        { context: "reader", label: "Reader" })
     column([
         top_bar(model, width),
         text("gap", ""),
@@ -380,6 +369,12 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         bottom_line(model, width),
     ])
 }
+
+// How far down a page that runs past the frame the reader is, as
+// "· 40%"; nothing for a page that fits.
+fn reading_position(top: Int, shown_rows: Int, line_count: Int) -> [(String, Any)] =
+    if line_count <= shown_rows => []
+    else => [(" · " + to_string(100 * min(top, line_count - shown_rows) / (line_count - shown_rows)) + "%", "muted")]
 
 /// The reading column's width for a window `width` wide.
 share fn reader_measure(width: Int) -> Int = min(READING_MEASURE + 8, max(20, width - 4))
