@@ -51,7 +51,7 @@ share fn fetch_discussion(get, story_id: Int) = {
         fetched = fetched + len(batch)
         level = next_level
     }
-    Ok({ story_id: story_id, comments: flatten_thread(by_id, story_id) })
+    Ok({ story_id: story_id, story: by_id[to_string(story_id)], comments: flatten_thread(by_id, story_id) })
 }
 
 /// Search Hacker News's stories for `query`; answer `{ query, stories }`.

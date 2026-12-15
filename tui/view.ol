@@ -82,7 +82,9 @@ fn draw_dashboard(model, width, height) = {
     let body_height = max(1, height - CHROME_ROWS)
     let body = match model.mode {
         "zoom" => draw_panel(model, model.focus, width, body_height),
-        "detail" => draw_chart_panel(model, model.detail_symbol, chart_quote(model, model.detail_symbol), (width, body_height), true),
+        "detail" => box({ key: "detail", focusable: true, context: "detail", label: "Chart", width: "fill", height: body_height }, [
+            draw_chart_panel(model, model.detail_symbol, chart_quote(model, model.detail_symbol), (width, body_height), true),
+        ]),
         "recent" => draw_recent(model, width, body_height),
         _ => draw_columns(model, width, body_height),
     }

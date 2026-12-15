@@ -2,7 +2,8 @@
 //! moved through a comment or a page at a time.
 
 use heddle { task, focus }
-use core.hn { hn_id_of, visible_comments, thread_lines, next_top_level, previous_top_level }
+use core.hn { hn_id_of, visible_comments, thread_lines, next_top_level, previous_top_level, story_from_json }
+use core.item { new_item }
 use core.html { document_lines, html_to_document, html_to_plain_text }
 use core.store { load_summary }
 use fetch.hacker_news { fetch_discussion }
@@ -14,12 +15,20 @@ use tui.common { open_url_effect, with_states, fetched_value, with_notice }
 // is fetched for the reader.
 let LEAST_SUMMARY_CHARACTERS = 600
 
-share fn open_reader(boot, model, item) = {
-    let kind = if item.kind == "hn" => "discussion" else => "article"
+// Discussions kept for going back and forth without fetching again.
+let MOST_KEPT_DISCUSSIONS = 8
+let HN_ITEM_LINK = "news.ycombinator.com/item?id="
+
+/// Open `item` in the reader: its discussion when it is a Hacker News
+/// story, else the article, unless `kind` says which. `resume` (a
+/// place's `{top, current, folded}`) puts the reader back where it was.
+share fn open_reader(boot, model, item, kind = (), resume = ()) = {
+    let shown_kind = kind ?? (if item.kind == "hn" => "discussion" else => "article")
     let (read_model, effects) = with_states(boot, model, [item.id], (known) => if known.state == "unread" => "read" else => known.state, false)
     let reader = {
-        kind: kind, item_id: item.id, item: item, lines: [], top: 0, current: 0,
-        comments: [], folded: [], document: (), loading: true, error: (), return_mode: model.mode,
+        kind: shown_kind, item_id: item.id, item: item, lines: [],
+        top: (resume ?? {}).top ?? 0, current: (resume ?? {}).current ?? 0, folded: (resume ?? {}).folded ?? [],
+        comments: [], document: (), loading: true, error: (), return_mode: if model.mode == "reader" => "dashboard" else => model.mode,
     }
     let opened = { ...read_model, mode: "reader", reader: reader, command: (), filter: () }
     let (loaded, load_effects) = load_reader(boot, opened)
@@ -38,6 +47,8 @@ fn load_reader(boot, model) = {
     if reader.kind == "discussion" => {
         let id = hn_id_of(item.id)
         let story_text = if item.summary == "" => () else => html_to_document(item.summary)
+        let kept = (model.discussions ?? #{})[item.id]
+        if kept != () => return (with_reader_lines({ ...model, reader: { ...reader, document: story_text, comments: kept, loading: false } }), [])
         let waiting = with_reader_lines({ ...model, reader: { ...reader, document: story_text, loading: true } })
         return (waiting, [task("discussion.fetched", () => fetch_discussion(boot.get, id), { key: "reader" })])
     }
@@ -120,12 +131,29 @@ share fn scroll_reader(model, step) = {
     { ...model, reader: { ...reader, top: clamp(reader.top + step, 0, most) } }
 }
 
+/// Follow the reader's link `number`: a Hacker News item opens here, in
+/// the reader (a new place, so back returns); anything else opens in the
+/// browser.
 share fn open_link(boot, model, number) = {
     let reader = model.reader
     if reader == () || reader.document == () => return (model, [])
     let links = reader.document.links
-    if number < 1 || number > len(links) => with_notice(model, `There is no link ${number}`)
-    else => (model, [open_url_effect(model, links[number - 1])])
+    if number < 1 || number > len(links) => return with_notice(model, `There is no link ${number}`)
+    let link = links[number - 1]
+    let story_id = hn_story_in_link(link)
+    if story_id == () => return (model, [open_url_effect(model, link)])
+    let item_id = "hn:" + story_id
+    let item = model.items[item_id] ?? new_item({ id: item_id, kind: "hn", title: "Hacker News item " + story_id, url: link, source: "news.ycombinator.com", state: "read" })
+    open_reader(boot, model, item, "discussion")
+}
+
+// The story number in a link to a Hacker News item, or `()`.
+fn hn_story_in_link(link: String) = {
+    let at = str.index_of(link, HN_ITEM_LINK)
+    if at == () => return ()
+    let after = str.chars(str.substring(link, at + str.length(HN_ITEM_LINK), str.length(link)))
+    let digits = str.join(col.take_while(after, (character) => character >= "0" && character <= "9"), "")
+    if digits == "" => () else => digits
 }
 
 share fn on_discussion_fetched(model, message) = {
@@ -133,8 +161,21 @@ share fn on_discussion_fetched(model, message) = {
     if reader == () || reader.kind != "discussion" => return (model, [])
     match fetched_value(message, ["comments"]) {
         Err(why) => ({ ...model, reader: { ...reader, loading: false, error: why } }, []),
-        Ok(answer) => (with_reader_lines({ ...model, reader: { ...reader, comments: answer.comments, loading: false, error: () } }), []),
+        Ok(answer) => {
+            // An item followed from a link is known only by its number
+            // until its story arrives with the comments.
+            let item = if model.items[reader.item_id] == () && answer.story != () => { ...reader.item, ...(story_from_json(answer.story, model.now) ?? {}), state: "read" } else => reader.item
+            let kept = with_kept_discussion(model, reader.item_id, answer.comments)
+            (with_reader_lines({ ...kept, reader: { ...reader, item: item, comments: answer.comments, loading: false, error: () } }), [])
+        },
     }
+}
+
+fn with_kept_discussion(model, item_id, comments) = {
+    let order = filter(model.discussion_order ?? [], (id) => id != item_id) + [item_id]
+    let dropped = if len(order) > MOST_KEPT_DISCUSSIONS => take(order, len(order) - MOST_KEPT_DISCUSSIONS) else => []
+    let kept = fold(dropped, map_set(model.discussions ?? #{}, item_id, comments), (discussions, id) => map_remove(discussions, id))
+    { ...model, discussions: kept, discussion_order: skip(order, len(dropped)) }
 }
 
 share fn on_article_fetched(model, message) = {

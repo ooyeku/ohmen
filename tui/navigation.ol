@@ -1,0 +1,81 @@
+//! navigation: back and forward through the places you have been. After
+//! every turn the place on screen is recorded (core/history.ol keeps
+//! one entry per place and the selection fresh in it); back and forward
+//! put a recorded place on screen again, its selection, scroll and open
+//! comment with it. Recent lists the places to jump to.
+
+use heddle { focus }
+use core.history { visit, go_back, go_forward, can_go_back, recent_places, jump_to }
+use tui.model { panel_key, with_rows }
+use tui.view { place_words }
+use tui.reader { open_reader }
+use tui.common { with_notice }
+
+/// What the window shows now, as a place history keeps.
+share fn place_of(model) = {
+    let reader = model.reader
+    {
+        view: model.mode,
+        layout: model.layout,
+        focus: model.focus,
+        selected: model.selected,
+        hn_tab: model.hn_tab,
+        feed_folder: model.feed_folder,
+        search: model.search,
+        search_query: if model.search == () => () else => model.search.query,
+        symbol: model.detail_symbol,
+        reader: if reader == () => () else => { item_id: reader.item_id, item: reader.item, kind: reader.kind, top: reader.top, current: reader.current, folded: reader.folded },
+        words: place_words(model),
+    }
+}
+
+/// `model` after a turn, the place it shows recorded.
+share fn with_place_recorded(model) = { ...model, history: visit(model.history, place_of(model)) }
+
+/// Can back step anywhere?
+share fn has_back(model) -> Bool = can_go_back(model.history)
+
+/// One step back (`step` -1) or forward (1): the place shows again.
+share fn step_history(boot, model, step: Int) = {
+    let (history, place) = if step < 0 => go_back(model.history) else => go_forward(model.history)
+    if place == () => return with_notice(model, if step < 0 => "Nothing further back" else => "Nothing further forward")
+    let (restored, effects) = restore_place(boot, model, place)
+    ({ ...restored, history: history }, effects)
+}
+
+/// The list of recent places, to pick one with Enter.
+share fn open_recent(model) = ({ ...model, mode: "recent", recent: recent_places(model.history), recent_at: 0, command: (), filter: () }, [focus("recent")])
+
+/// Move the recent list's selection by `step`.
+share fn move_in_recent(model, step: Int) = {
+    let most = max(0, len(model.recent ?? []) - 1)
+    { ...model, recent_at: clamp((model.recent_at ?? 0) + step, 0, most) }
+}
+
+/// Go to the place chosen in the recent list.
+share fn go_to_recent(boot, model) = {
+    let place = (model.recent ?? [])[model.recent_at ?? 0]
+    if place == () => return (model, [])
+    let (restored, effects) = restore_place(boot, model, place)
+    ({ ...restored, history: jump_to(model.history, place_of(restored)) }, effects)
+}
+
+/// Put `place` on screen: its layout, panel, tab, selection and view,
+/// the reader opened where it was left.
+share fn restore_place(boot, model, place) = {
+    let base = with_rows({
+        ...model,
+        layout: place.layout, focus: place.focus, selected: place.selected,
+        hn_tab: place.hn_tab, feed_folder: place.feed_folder, search: place.search,
+        filter: (), command: (), command_purpose: (),
+    })
+    match place.view {
+        "reader" => {
+            let item = base.items[place.reader.item_id] ?? place.reader.item
+            open_reader(boot, { ...base, mode: "dashboard", reader: () }, item, place.reader.kind, place.reader)
+        },
+        "detail" => ({ ...base, mode: "detail", detail_symbol: place.symbol, reader: () }, [focus("detail")]),
+        "recent" => open_recent({ ...base, reader: () }),
+        view => ({ ...base, mode: view, reader: () }, [focus(panel_key(place.focus))]),
+    }
+}

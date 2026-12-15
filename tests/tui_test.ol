@@ -89,6 +89,54 @@ test "j moves the selection and Enter opens the reader; Esc comes back" {
     assert_eq(back.model().mode, "dashboard")
 }
 
+test "back and forward walk the places visited, the selection with them" {
+    let dashboard = started() |> press("j")
+    let selected_title = if str.contains(dashboard.text(), "› ") => "Second story" else => ""
+    let reading = dashboard |> press("enter")
+    assert_eq(reading.model().mode, "reader")
+    let comments = reading |> press("c")
+    assert_eq(comments.model().reader.kind, "article")
+    let once = comments |> press("h")
+    assert_eq(once.model().mode, "reader")
+    assert_eq(once.model().reader.kind, "discussion")
+    let twice = once |> press("backspace")
+    assert_eq(twice.model().mode, "dashboard")
+    assert_eq(twice.model().selected.hn, dashboard.model().selected.hn)
+    let ahead = twice |> press("l")
+    assert_eq(ahead.model().mode, "reader")
+    assert_eq(ahead.model().reader.kind, "discussion")
+    assert(str.contains(ahead.text(), "Hacker News  ›  "))
+    let further = ahead |> press("alt+right")
+    assert_eq(further.model().reader.kind, "article")
+    assert_eq((further |> press("l")).model().notice, "Nothing further forward")
+}
+
+test "a layout change and a zoom are places; g r lists them to jump back" {
+    let markets = started() |> press("L") |> press("L")
+    assert_eq(markets.model().layout, "markets")
+    let zoomed = markets |> press("z")
+    let recent = zoomed |> press("g") |> press("r")
+    assert_eq(recent.model().mode, "recent")
+    assert(str.contains(recent.text(), "Recent"))
+    assert_eq(map(recent.model().recent, (place) => place.layout), ["markets", "reading", "overview"])
+    let jumped = recent |> press("j") |> press("j") |> press("enter")
+    assert_eq(jumped.model().mode, "dashboard")
+    assert_eq(jumped.model().layout, "overview")
+    assert_eq((jumped |> press("esc")).model().mode, "recent")
+}
+
+test "Enter on a symbol opens its chart, ] fetches a longer range, Esc returns" {
+    // The fixture answers every symbol with Apple's chart, kept as AAPL.
+    let markets = started() |> press("4")
+    let apple_row = first(filter(0..len(markets.model().rows.markets), (index) => markets.model().rows.markets[index].id == "AAPL"))
+    let detail = fold(0..apple_row, markets, (screen, unused) => screen |> press("j")) |> press("enter")
+    assert_eq(detail.model().mode, "detail")
+    assert(str.contains(detail.text(), "Apple"))
+    let longer = detail |> press("]") |> settle()
+    assert_eq(longer.model().quote_range, "5d")
+    assert_eq((longer |> press("esc")).model().mode, "dashboard")
+}
+
 test "Tab and the digits move between panels" {
     let screen = started()
     assert_eq((screen |> press("tab")).focused(), "panel:headlines")
@@ -114,7 +162,8 @@ test "s saves and x dismisses the story under the cursor" {
 }
 
 test "a filter narrows the focused panel" {
-    let narrowed = started() |> press("/") |> type("Second") |> press("enter")
+    // Backspace and h edit the filter; they go back only outside an input.
+    let narrowed = started() |> press("/") |> type("Secondh") |> press("backspace") |> press("enter")
     let model = narrowed.model()
     let titles = map(filter(model.rows.hn, (row) => row.kind == "item"), (row) => model.items[row.id].title)
     assert_eq(titles, ["Second story"])

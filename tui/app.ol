@@ -25,6 +25,7 @@ use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_state
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_detail_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_discussion_fetched, on_article_fetched, on_summary_loaded }
 use tui.watchlist { change_watchlist, set_watchlist }
+use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 
 /// How often the scheduler looks at the clock.
 share let TICK_MS = 15000
@@ -48,7 +49,7 @@ share fn ohmen_program(boot) = {
 // Every tag `update` answers: the keys' and the effects'.
 let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
-    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back",
+    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -67,7 +68,28 @@ fn subscriptions(boot, model) = {
     if boot.config_path == () => ticking else => ticking + [watch_file(boot.config_path, "config.changed")]
 }
 
+// Back, forward and the recent places move through history; every
+// other message is answered and the place it leaves on screen recorded.
 fn update(boot, model, message) = match message.tag {
+    "back" => go_back(boot, model),
+    "forward" => step_history(boot, model, 1),
+    "history.recent" => open_recent(model),
+    _ => {
+        let (changed, effects) = if model.mode == "recent" => in_recent(boot, model, message) else => route(boot, model, message)
+        (with_place_recorded(changed), effects)
+    },
+}
+
+// The recent places list takes the list keys for itself.
+fn in_recent(boot, model, message) = match message.tag {
+    "move" => (move_in_recent(model, message.arg), []),
+    "page" => (move_in_recent(model, message.arg * page_rows(model)), []),
+    "read" => go_to_recent(boot, model),
+    "heddle.focused" => (model, []),
+    _ => route(boot, model, message),
+}
+
+fn route(boot, model, message) = match message.tag {
     "move" => (with_selection_moved(model, model.focus, message.arg), []),
     "page" => (with_selection_moved(model, model.focus, message.arg * page_rows(model)), []),
     "read" => read_selected(boot, model),
@@ -86,7 +108,6 @@ fn update(boot, model, message) = match message.tag {
     "reader.fold" => (toggle_fold(model), []),
     "reader.switch" => switch_reader(boot, model),
     "reader.link" => open_link(boot, model, message.arg),
-    "back" => go_back(model),
     "input.enter" => if model.command != () => run_command_line(boot, model) else => keep_filter(model),
     "input.escape" => if model.command != () => close_command_line(model) else => clear_filter(model),
     "focus_panel" => focus_panel(model, message.arg),
@@ -134,7 +155,7 @@ fn read_selected(boot, model) = match model.focus {
         else if todo.link != "" && model.items[todo.link] != () => open_reader(boot, model, model.items[todo.link])
         else => edit_selected_todo(model)
     },
-    "markets" => switch_layout(model, "markets"),
+    "markets" => open_detail(boot, model),
     _ => {
         let item = selected_item(model, model.focus)
         if item == () => (model, []) else => open_reader(boot, model, item)
@@ -291,10 +312,10 @@ fn step_tab(boot, model, step) = match model.focus {
     },
     "markets" => {
         let range = next_in(QUOTE_RANGES, model.quote_range, step)
-        let row = selected_row(model, "markets")
+        let symbol = if model.mode == "detail" => model.detail_symbol else => (selected_row(model, "markets") ?? {}).id
         let changed = { ...model, quote_range: range, detail: () }
-        if row == () || range == "1d" => (changed, [])
-        else => (changed, [task("detail.fetched", () => fetch_quotes((), boot.get, [row.id], model.now, range), { key: "detail" })])
+        if symbol == () || range == "1d" => (changed, [])
+        else => (changed, [task("detail.fetched", () => fetch_quotes((), boot.get, [symbol], model.now, range), { key: "detail" })])
     },
     _ => (model, []),
 }
@@ -320,10 +341,26 @@ fn on_focus_moved(boot, model, key) = {
     (changed, store_effect(boot, (store) => save_meta(store, "looked", looked)))
 }
 
-fn go_back(model) = match model.mode {
-    "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
-    "zoom" => ({ ...model, mode: "dashboard" }, [focus(panel_key(model.focus))]),
-    _ => clear_filter(model),
+// Back clears a kept filter first, then steps back through history;
+// with no history it leaves whatever is open for the dashboard.
+fn go_back(boot, model) = {
+    if model.mode == "dashboard" && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
+    if has_back(model) => return step_history(boot, model, -1)
+    match model.mode {
+        "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
+        "dashboard" => (model, []),
+        _ => ({ ...model, mode: "dashboard", reader: () }, [focus(panel_key(model.focus))]),
+    }
+}
+
+// The chosen symbol's chart, the whole window, its range fetched when
+// the range is longer than a day.
+fn open_detail(boot, model) = {
+    let row = selected_row(model, "markets")
+    if row == () => return (model, [])
+    let opened = { ...model, mode: "detail", detail_symbol: row.id, detail: if (model.detail ?? {}).symbol == row.id => model.detail else => () }
+    if model.quote_range == "1d" || opened.detail != () => (opened, [focus("detail")])
+    else => (opened, [focus("detail"), task("detail.fetched", () => fetch_quotes((), boot.get, [row.id], model.now, model.quote_range), { key: "detail" })])
 }
 
 fn start_filter(model) = {

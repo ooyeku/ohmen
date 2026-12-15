@@ -4,6 +4,7 @@
 //! when the data under them changes, not on every frame, so a key that
 //! only moves the selection costs a lookup. Pure: no I/O.
 
+use core.history { new_history }
 use core.item { Item, is_unread, newest_first }
 use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_words }
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
@@ -84,6 +85,9 @@ share fn new_model(boot) = {
         detail_symbol: (),
         chart_symbol: meta.chart_symbol,
         favourites: meta.favourites ?? config.markets.favourites ?? [],
+        history: new_history(),
+        discussions: #{},
+        discussion_order: [],
         recent: [],
         recent_at: 0,
         unread: #{},

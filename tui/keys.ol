@@ -2,7 +2,8 @@
 //! opens in the browser, s saves, x dismisses, t makes a to-do, y copies
 //! the link, m marks read or unread. Everywhere: / filters, : runs a
 //! command, r refreshes, u undoes, z zooms, L changes the layout, 1–5
-//! reach the panels, ? shows these keys, q quits. The reader has its own
+//! reach the panels, h or Backspace goes back and l forward, g r lists
+//! the recent places, ? shows these keys, q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
 //! its comments, 1–9 open a numbered link).
 
@@ -51,7 +52,13 @@ share let OHMEN_KEYS = [
     key(["7"], "Open link 7", "reader.link:7", { when: "reader" }),
     key(["8"], "Open link 8", "reader.link:8", { when: "reader" }),
     key(["9"], "Open link 9", "reader.link:9", { when: "reader" }),
-    key(["backspace", "h"], "Back", "back", { when: "reader" }),
+    key(["["], "Back", "back", { when: "reader" }),
+    key(["]"], "Forward", "forward", { when: "reader" }),
+
+    key(["["], "Shorter range", "tab:-1", { when: "detail" }),
+    key(["]"], "Longer range", "tab:1", { when: "detail" }),
+    key(["o"], "Open the quote page", "open", { when: "detail" }),
+    key(["y"], "Copy the quote page's link", "copy", { when: "detail" }),
 
     key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }),
     key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }),
@@ -68,6 +75,9 @@ share let OHMEN_KEYS = [
     key(["u"], "Undo", "undo"),
     key(["z"], "Zoom the panel, or back", "zoom"),
     key(["L"], "Next layout", "layout.next"),
-    key(["esc"], "Back", "back", { when: (model) => model.mode != "dashboard" || len(model.filters[model.focus] ?? "") > 0 }),
+    key(["esc"], "Go back", "back", { when: (model) => model.mode != "dashboard" || len(model.filters[model.focus] ?? "") > 0 || len(model.history.back) > 0 }),
+    key(["backspace", "h", "alt+left"], "Go back", "back"),
+    key(["l", "alt+right"], "Go forward", "forward"),
+    key(["g r"], "Recent places", "history.recent"),
     key(["q"], "Quit", "quit"),
 ]
