@@ -1,64 +1,71 @@
-//! frame: a panel's rounded frame with its title set into the top edge
-//! and its facts at the right of it, and the line helpers every part of
-//! the view lays text out with. The focused panel's frame is in the
-//! accent; the others' in the quiet border colour. A list that scrolls
-//! keeps its scroll bar on the frame's right edge, so the frame and the
-//! bar are one line.
+//! frame: a panel's frame with its title set into the top edge and its
+//! facts at the right of it, and the line helpers every part of the view
+//! lays text out with. The focused panel's frame is heavy and in the
+//! accent, the others' thin and quiet. A list that scrolls keeps its
+//! scroll bar on the focused frame's right edge.
 
-use heddle { column, row, text, rich, spacer, text_width, truncate }
+use heddle { box, column, row, text, rich, spacer, text_width, truncate }
 
-/// Columns a framed list's rows lose to the frame: the edges, a column
-/// of padding each side, and the list's marker.
-share let FRAME_COLUMNS = 6
+use tui.plan { FRAME_ROWS }
 
-/// Rows the frame takes: its top and bottom edges.
-share let FRAME_ROWS = 2
-
-let TOP_LEFT = "╭"
-let TOP_RIGHT = "╮"
-let BOTTOM_LEFT = "╰"
-let BOTTOM_RIGHT = "╯"
-let ACROSS = "─"
-let DOWN = "│"
+// The quiet frame of a panel without the focus, and the heavy one of
+// the panel with it: corners, across, down.
+let THIN = { top_left: "╭", top_right: "╮", bottom_left: "╰", bottom_right: "╯", across: "─", down: "│" }
+let HEAVY = { top_left: "┏", top_right: "┓", bottom_left: "┗", bottom_right: "┛", across: "━", down: "┃" }
+// The focused frame's right edge doubles as the list's scroll bar: the
+// track is dashed, the part showing is solid.
+let SCROLL_TRACK = "╏"
 
 /// A framed panel `size` cells big: `title` (spans) set into the top
 /// edge, `facts` (spans) at the right of it, and `body` inside, a column
-/// of padding each side. With `scrolls`, `body` is a list whose scroll
-/// bar takes the right edge's place. `context` names the panel for the
-/// key table.
-share fn framed(key: String, title, facts, size, focused: Bool, scrolls: Bool, body, context = ()) = {
+/// of padding each side. The focused panel's frame is heavy and in the
+/// accent; the others' thin and quiet. `options`: `context` (a key
+/// context, which makes the panel focusable), `label`, and `scroll`
+/// (`(top, shown, count)` of a list, drawn on the right edge).
+share fn framed(key: String, title, facts, size, focused: Bool, body, options = {}) = {
     let (width, height) = size
     let edge = edge_style(focused)
+    let lines = if focused => HEAVY else => THIN
     let inner_height = max(0, height - FRAME_ROWS)
-    let side = (name) => text(key + ":" + name, str.join(map(0..inner_height, (unused) => DOWN), "\n"), { style: edge, width: 1, height: inner_height })
-    let inside = if scrolls => [side("left"), spacer(1), body]
-        else => [side("left"), spacer(1), body, spacer(1), side("right")]
-    column([
-        rich(top_edge(title, facts, width, edge), { key: key + ":top", truncate: "end", width: width, height: 1 }),
-        row(inside, { height: inner_height }),
-        text(key + ":bottom", BOTTOM_LEFT + str.repeat(ACROSS, max(0, width - 2)) + BOTTOM_RIGHT, { style: edge, truncate: "end", width: width, height: 1 }),
-    ], { key: key + ":frame", width: width, height: height, context: context })
+    let left = text(key + ":left", str.join(map(0..inner_height, (unused) => lines.down), "\n"), { style: edge, width: 1, height: inner_height })
+    let right = text(key + ":right", right_edge(lines, inner_height, if focused => options.scroll else => ()), { style: edge, width: 1, height: inner_height })
+    let props = {
+        key: key, dir: "column", width: width, height: height,
+        context: options.context, focusable: options.context != (), label: options.label,
+    }
+    box(props, [
+        rich(top_edge(lines, title, facts, width, edge), { key: key + ":top", truncate: "end", width: width, height: 1 }),
+        row([left, spacer(1), body, spacer(1), right], { height: inner_height }),
+        text(key + ":bottom", lines.bottom_left + str.repeat(lines.across, max(0, width - 2)) + lines.bottom_right, { style: edge, truncate: "end", width: width, height: 1 }),
+    ])
 }
 
-/// The width a framed list gets: all but the edges and their padding.
-/// A list that scrolls also takes the right edge's column for its bar.
-share fn framed_body_width(width: Int, scrolls: Bool) -> Int = max(1, width - (if scrolls => 2 else => 4))
+/// The width a framed panel's rows lay their text out in: all but the
+/// edges and a column of padding each side.
+share fn framed_row_width(width: Int) -> Int = max(4, width - 4)
 
-/// The width a framed list's rows lay their text out in.
-share fn framed_row_width(width: Int) -> Int = max(4, width - FRAME_COLUMNS)
+fn edge_style(focused: Bool) = if focused => { fg: "focus", bold: true } else => "border"
 
-fn edge_style(focused: Bool) = if focused => "focus" else => "border"
+// The right edge, a scroll bar when the list runs past the frame.
+fn right_edge(lines, height, scroll) = {
+    if scroll == () => return str.join(map(0..height, (unused) => lines.down), "\n")
+    let (top, shown, count) = scroll
+    if count <= shown || height == 0 => return str.join(map(0..height, (unused) => lines.down), "\n")
+    let thumb_size = clamp(height * shown / count, 1, height)
+    let thumb_from = min(height - thumb_size, (height - thumb_size) * top / max(1, count - shown))
+    str.join(map(0..height, (index) => if index >= thumb_from && index < thumb_from + thumb_size => lines.down else => SCROLL_TRACK), "\n")
+}
 
 // "╭─ Title ─────────── facts ─╮", `width` cells, the title truncated
 // first when there is no room.
-fn top_edge(title, facts, width: Int, edge) = {
+fn top_edge(lines, title, facts, width: Int, edge) = {
     let facts_width = spans_width(facts)
     let facts_part = if facts_width == 0 => [] else => [(" ", ())] + facts + [(" ", ())]
     let fixed = 4 + 2 + spans_width(facts_part) + 1
     let title_room = max(0, width - fixed)
     let title_part = [(" ", ())] + truncate_spans(title, title_room) + [(" ", ())]
     let fill = max(0, width - 2 - spans_width(title_part) - spans_width(facts_part) - 2)
-    [(TOP_LEFT + ACROSS, edge)] + title_part + [(str.repeat(ACROSS, fill), edge)] + facts_part + [(ACROSS + TOP_RIGHT, edge)]
+    [(lines.top_left + lines.across, edge)] + title_part + [(str.repeat(lines.across, fill), edge)] + facts_part + [(lines.across + lines.top_right, edge)]
 }
 
 /// The cells `spans` take.

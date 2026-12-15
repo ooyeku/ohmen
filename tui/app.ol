@@ -18,7 +18,8 @@ use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
 use fetch.markets { fetch_quotes }
 use tui.model { PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, panel_key, panel_of_key, feed_folders }
-use tui.view { draw_ohmen, layout_panels, reader_body_rows, LEAST_SIZE }
+use tui.view { draw_ohmen, reader_body_rows, LEAST_SIZE }
+use tui.plan { layout_panels, with_tops }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
@@ -89,7 +90,14 @@ fn subscriptions(boot, model) = {
 
 // Back, forward and the recent places move through history; every
 // other message is answered and the place it leaves on screen recorded.
-fn update(boot, model, message) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
+// Every turn ends with each list's first row kept, from the same plan
+// the view draws by.
+fn update(boot, model, message) = {
+    let (changed, effects) = answer(boot, model, message)
+    (with_tops(changed), effects)
+}
+
+fn answer(boot, model, message) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
     "forward" => step_history(boot, model, 1),
     "history.recent" => open_recent(model),

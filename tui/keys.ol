@@ -10,25 +10,29 @@
 
 use heddle { key }
 
+// The list keys work in the panels ohmen draws (the dashboard, a zoomed
+// panel, the recent places) while no input is open.
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && (model.mode == "dashboard" || model.mode == "zoom" || model.mode == "recent")
+
 /// The key table.
 share let OHMEN_KEYS = [
-    key(["j", "down"], "Next", "move:1", { when: "list" }),
-    key(["k", "up"], "Previous", "move:-1", { when: "list" }),
-    key(["g g", "home"], "First", "move:top", { when: "list" }),
-    key(["G", "end"], "Last", "move:bottom", { when: "list" }),
-    key(["ctrl+d", "pagedown"], "Page down", "page:1", { when: "list" }),
-    key(["ctrl+u", "pageup"], "Page up", "page:-1", { when: "list" }),
-    key(["enter"], "Read", "read", { when: "list" }),
-    key(["o"], "Open in the browser", "open", { when: "list" }),
-    key(["s"], "Save, or unsave", "save", { when: "list" }),
-    key(["x"], "Dismiss (a to-do: done)", "dismiss", { when: "list" }),
-    key(["t"], "Make a to-do of it", "make_todo", { when: "list" }),
-    key(["y"], "Copy the link", "copy", { when: "list" }),
-    key(["m"], "Mark read or unread", "mark", { when: "list" }),
-    key(["space"], "Done or not (to-dos)", "toggle", { when: "list" }),
-    key(["e"], "Edit the to-do", "todo.edit", { when: "list" }),
-    key(["["], "Previous tab, folder or range", "tab:-1", { when: "list" }),
-    key(["]"], "Next tab, folder or range", "tab:1", { when: "list" }),
+    key(["j", "down"], "Next", "move:1", { when: IN_A_LIST }),
+    key(["k", "up"], "Previous", "move:-1", { when: IN_A_LIST }),
+    key(["g g", "home"], "First", "move:top", { when: IN_A_LIST }),
+    key(["G", "end"], "Last", "move:bottom", { when: IN_A_LIST }),
+    key(["ctrl+d", "pagedown"], "Page down", "page:1", { when: IN_A_LIST }),
+    key(["ctrl+u", "pageup"], "Page up", "page:-1", { when: IN_A_LIST }),
+    key(["enter"], "Read", "read", { when: IN_A_LIST }),
+    key(["o"], "Open in the browser", "open", { when: IN_A_LIST }),
+    key(["s"], "Save, or unsave", "save", { when: IN_A_LIST }),
+    key(["x"], "Dismiss (a to-do: done)", "dismiss", { when: IN_A_LIST }),
+    key(["t"], "Make a to-do of it", "make_todo", { when: IN_A_LIST }),
+    key(["y"], "Copy the link", "copy", { when: IN_A_LIST }),
+    key(["m"], "Mark read or unread", "mark", { when: IN_A_LIST }),
+    key(["space"], "Done or not (to-dos)", "toggle", { when: IN_A_LIST }),
+    key(["e"], "Edit the to-do", "todo.edit", { when: IN_A_LIST }),
+    key(["["], "Previous tab, folder or range", "tab:-1", { when: IN_A_LIST }),
+    key(["]"], "Next tab, folder or range", "tab:1", { when: IN_A_LIST }),
 
     key(["j", "down"], "Next comment, or down a line", "reader.move:1", { when: "reader" }),
     key(["k", "up"], "Previous comment, or up a line", "reader.move:-1", { when: "reader" }),

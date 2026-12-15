@@ -8,7 +8,8 @@ use heddle { column, text, rich, pad_left, text_width }
 use core.providers.quotes { price_words, signed_words, signed_percent_words, braille_chart, QUOTE_RANGES }
 use core.chart { nice_ticks, tick_words, time_label }
 use core.times { clock_words }
-use tui.frame { framed, spans_with_right, FRAME_ROWS, FRAME_COLUMNS }
+use tui.frame { framed, framed_row_width, spans_with_right }
+use tui.plan { FRAME_ROWS }
 
 // Rows above the line (name, price, ranges, a gap) and below it (the
 // axis, its times, a gap, the day's range).
@@ -20,15 +21,17 @@ let TICK_ROWS_APART = 3
 
 /// The chart panel for `symbol`'s quote (or a note when there is none),
 /// `size` cells big. `focused` lights its frame.
-share fn draw_chart_panel(model, symbol, quote, size, focused: Bool) = {
+share fn draw_chart_panel(model, symbol, quote, size, focused: Bool, context = ()) = {
     let (width, height) = size
-    let inner_width = max(10, width - FRAME_COLUMNS + 2)
-    let title = [(if symbol == () => "Chart" else => symbol, { fg: if focused => "focus" else => "heading", bold: true })]
+    let inner_width = max(10, framed_row_width(width))
+    let options = { context: context, label: "Chart" }
+    let name = if symbol == () => "Chart" else => symbol
+    let title = if focused => [(" " + name + " ", { fg: "focus", reverse: true, bold: true })] else => [(name, { fg: "heading", bold: true })]
     let range_spans = flatten(map(enumerate(QUOTE_RANGES), ((index, range)) =>
         (if index == 0 => [] else => [(" ", ())]) + [(range, if range == model.quote_range => { fg: "fg", underline: true } else => "muted")]))
     if quote == () || len(quote.points) < 2 => {
         let note = if symbol == () => "Pick a symbol in Markets." else => "No chart for this range yet."
-        return framed("chart", title, range_spans, size, focused, false, column([text("chart:empty", note, { style: "muted", truncate: "end" })], { width: inner_width }))
+        return framed(context ?? "chart", title, range_spans, size, focused, column([text("chart:empty", note, { style: "muted", truncate: "end" })], { width: inner_width }), options)
     }
     let direction = if quote.change > 0.0 => "ok" else if quote.change < 0.0 => "danger" else => "muted"
     let as_of = "as of " + clock_words(quote.quote_time, model.offsets.local ?? 0)
@@ -41,7 +44,7 @@ share fn draw_chart_panel(model, symbol, quote, size, focused: Bool) = {
     let plot = plot_lines(model, quote, inner_width, chart_rows, direction)
     let ranges_line = `day ${price_words(quote.day_low)} – ${price_words(quote.day_high)}     52 weeks ${price_words(quote.year_low)} – ${price_words(quote.year_high)}`
     let footer = [text("chart:gap:2", ""), text("chart:range", ranges_line, { style: "muted", truncate: "end" })]
-    framed("chart", title, range_spans, size, focused, false, column(facts + plot + footer, { width: inner_width }))
+    framed(context ?? "chart", title, range_spans, size, focused, column(facts + plot + footer, { width: inner_width }), options)
 }
 
 // The line with its scale: each row a tick's label (where a tick falls)
