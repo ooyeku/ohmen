@@ -137,7 +137,7 @@ share fn wrap_words(text: String, width: Int, hard: Bool = false) -> [String] = 
     lines
 }
 
-fn block_lines(block, measure) = match block.kind {
+fn block_lines(block: Block, measure: Int) -> [DocumentLine] = match block.kind {
     "heading" => map(wrap_words(block.text, measure), (line) => { text: line, style: "heading" }),
     "item" => indented_lines(block.text, measure, LIST_ITEM_MARK, "  ", "fg"),
     "quote" => indented_lines(block.text, measure, QUOTE_MARK, QUOTE_MARK, "muted"),
@@ -145,24 +145,24 @@ fn block_lines(block, measure) = match block.kind {
     _ => map(wrap_words(block.text, measure), (line) => { text: line, style: "fg" }),
 }
 
-fn indented_lines(text, measure, first_mark, rest_mark, style) = {
+fn indented_lines(text: String, measure: Int, first_mark: String, rest_mark: String, style: String) -> [DocumentLine] = {
     let wrapped = wrap_words(text, measure - str.width(first_mark))
     map(enumerate(wrapped), ((index, line)) => { text: (if index == 0 => first_mark else => rest_mark) + line, style: style })
 }
 
-fn blocks_with_words(blocks, kind, words, quote_depth) = {
+fn blocks_with_words(blocks: [Block], kind: String, words: String, quote_depth: Int) -> [Block] = {
     let cleaned = if kind == "code" => str.trim_end(words) else => str.trim(words)
     if cleaned == "" => blocks
     else => blocks + [{ kind: if kind == "paragraph" && quote_depth > 0 => "quote" else => kind, text: cleaned }]
 }
 
-fn collapse_spaces(text) = unwrap(re.replace("\\s+", text, " "))
+fn collapse_spaces(text: String) -> String = unwrap(re.replace("\\s+", text, " "))
 
-fn without_link_numbers(text) = unwrap(re.replace(" \\[\\d+\\]", text, ""))
+fn without_link_numbers(text: String) -> String = unwrap(re.replace(" \\[\\d+\\]", text, ""))
 
-fn is_followable_link(target) = str.starts_with(target, "http://") || str.starts_with(target, "https://")
+fn is_followable_link(target: String) -> Bool = str.starts_with(target, "http://") || str.starts_with(target, "https://")
 
-fn cut_to_width(text, limit) = {
+fn cut_to_width(text: String, limit: Int) -> [String] = {
     let mut pieces = []
     let mut piece = ""
     for character in str.graphemes(text) {

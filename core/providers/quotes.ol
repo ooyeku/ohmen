@@ -36,6 +36,10 @@ share type Quote = {
 /// `value`).
 share type QuoteAlert = { symbol: String, kind: String, value: Float }
 
+/// A symbol Yahoo's search found: its symbol, its name, where it trades
+/// and what kind of thing it is (`Equity`, `ETF`, `Index`).
+share type SymbolMatch = { symbol: String, name: String, exchange: String, kind: String }
+
 /// The ranges a quote's detail view can show, as the provider names them.
 share let QUOTE_RANGES = ["1d", "5d", "1mo", "6mo", "1y", "5y"]
 
@@ -61,7 +65,7 @@ share fn yahoo_quote_url(symbol: String, range: String = "1d") -> String = {
 /// Yahoo's chart response read into a Quote, `now` in Unix seconds;
 /// `Err` with the provider's own words when it refused (an unknown
 /// symbol), or when the response is not a chart.
-share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") = {
+share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") -> Result<Quote, String> = {
     let document = json.parse(text)?
     let chart = document.chart
     if chart == () => return Err("not a chart response")
@@ -102,7 +106,7 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") = {
 
 /// Where the market is in its day at `now`, from the session's periods
 /// (`{ pre, regular, post }`, each `{ start, end }`).
-share fn market_state_at(periods, now: Int) -> String = {
+share fn market_state_at(periods: Any, now: Int) -> String = {
     if periods == () => return "closed"
     if is_within(periods.regular, now) => "open"
     else if is_within(periods.pre, now) => "pre"
@@ -112,7 +116,7 @@ share fn market_state_at(periods, now: Int) -> String = {
 
 /// Is a quote too old to stand as current? A quote fetched more than
 /// `stale_after` seconds ago is stale, whatever the market is doing.
-share fn is_stale(quote, now: Int, stale_after: Int) -> Bool = now - (quote.fetched_at ?? 0) > stale_after
+share fn is_stale(quote: Quote, now: Int, stale_after: Int) -> Bool = now - (quote.fetched_at ?? 0) > stale_after
 
 /// A price as a quote panel shows it: two decimals, thousands grouped,
 /// four decimals under one (a penny stock, a currency).
@@ -132,7 +136,7 @@ share fn signed_percent_words(percent: Float) -> String = signed_words(percent) 
 /// A sparkline of `points` in block elements, `width` cells: one bar a
 /// cell, eight heights. Blocks draw the same in every font; braille, in
 /// a font that shows a cell's unraised dots, does not.
-share fn block_sparkline(points, width: Int) -> String = {
+share fn block_sparkline(points: [Float], width: Int) -> String = {
     let cells = max(1, width)
     if len(points) < 2 => return str.repeat(" ", cells)
     let samples = map(0..cells, (cell) => points[cell * (len(points) - 1) / max(1, cells - 1)])
@@ -151,7 +155,7 @@ share fn block_sparkline(points, width: Int) -> String = {
 /// gives `(low, high)` (a chart with an axis passes its ticks' ends). A
 /// cell with no dot is a space: the empty braille pattern shows as faint
 /// dots in many fonts.
-share fn braille_chart(points, width: Int, rows: Int = 1, scale = ()) -> [String] = {
+share fn braille_chart(points: [Float], width: Int, rows: Int = 1, scale: (Float, Float) | () = ()) -> [String] = {
     let columns = max(1, width) * 2
     let dots_tall = max(1, rows) * DOTS_A_CELL
     if len(points) < 2 => return map(0..rows, (unused) => str.repeat(" ", max(1, width)))
@@ -185,7 +189,7 @@ share fn braille_chart(points, width: Int, rows: Int = 1, scale = ()) -> [String
 
 /// The alert a watch command names: `NVDA move 5%`, `AAPL above 300`,
 /// `TSLA below 180`; `Err` says what was wrong.
-share fn parse_alert(words: String) = {
+share fn parse_alert(words: String) -> Result<QuoteAlert, String> = {
     let parts = str.words(str.trim(words))
     if len(parts) != 3 => return Err("say it as: SYMBOL move 5% | above 300 | below 180")
     let symbol = str.to_upper(parts[0])
@@ -204,14 +208,14 @@ share fn alert_words(alert: QuoteAlert) -> String =
     else => `${alert.symbol} ${alert.kind} ${price_words(alert.value)}`
 
 /// Does `quote` set `alert` off?
-share fn is_alert_met(alert: QuoteAlert, quote) -> Bool = match alert.kind {
+share fn is_alert_met(alert: QuoteAlert, quote: Quote) -> Bool = match alert.kind {
     "move" => math.abs(quote.change_percent) >= alert.value,
     "above" => quote.price >= alert.value,
     "below" => quote.price <= alert.value,
     _ => false,
 }
 
-fn is_within(period, now) = period != () && now >= (period.start ?? 0) && now < (period.end ?? 0)
+fn is_within(period: Any, now: Int) -> Bool = period != () && now >= (period.start ?? 0) && now < (period.end ?? 0)
 
 /// Yahoo's symbol search for `query`: equities, funds, indexes and
 /// crypto, no news.
@@ -221,7 +225,7 @@ share fn yahoo_search_url(query: String) -> String =
 /// Yahoo's symbol search read into `[{ symbol, name, exchange, kind }]`,
 /// best match first; futures and options left out (they are not what a
 /// watchlist wants).
-share fn parse_yahoo_search(body: String) = {
+share fn parse_yahoo_search(body: String) -> Result<[SymbolMatch], String> = {
     let value = match json.parse(body) {
         Ok(parsed) => parsed,
         Err(_) => return Err("the search answer is not JSON"),

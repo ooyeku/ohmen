@@ -36,7 +36,7 @@ share fn logo_lines() -> [String] = map(0..len(SIGN_LINES), (row) => {
 /// The logo's rows as spans: the sign in the accent, the name in the
 /// heading colour, `revealed` columns of it shown (all of it with
 /// `revealed` past its width), the column being drawn bold.
-share fn logo_spans(revealed: Int) = map(0..len(SIGN_LINES), (row) => {
+share fn logo_spans(revealed: Int) -> [[(String, Map)]] = map(0..len(SIGN_LINES), (row) => {
     let name_row = row - (len(SIGN_LINES) - len(NAME_LINES))
     let sign = SIGN_LINES[row]
     let name = if name_row < 0 => "" else => NAME_GAP + NAME_LINES[name_row]

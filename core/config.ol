@@ -145,7 +145,7 @@ share fn default_config() -> Config = unwrap(config_from_text(DEFAULT_CONFIG_TEX
 
 /// The settings in `text`, defaults filled in; `Err` names the first
 /// setting that is wrong, or where the TOML does not parse.
-share fn config_from_text(text: String) = {
+share fn config_from_text(text: String) -> Result<Config, String> = {
     let table = match toml.parse(text) {
         Ok(parsed) => parsed,
         Err(why) => return Err(`config.toml does not parse: ${show(why)}`),
@@ -201,7 +201,7 @@ share fn config_from_text(text: String) = {
 /// Does the config ask for weather (a place set)?
 share fn wants_weather(config: Config) -> Bool = config.weather.latitude != 0.0 || config.weather.longitude != 0.0
 
-fn clocks_setting(value) = {
+fn clocks_setting(value: Any) -> Result<[Clock], String> = {
     if value == () => return Ok([{ label: "Local", zone: "local" }])
     if typeof(value) != "List" => return Err("clocks must be [[clocks]] tables with a label and a zone")
     let mut clocks = []
@@ -213,28 +213,28 @@ fn clocks_setting(value) = {
     Ok(clocks)
 }
 
-fn string_setting(value, name, fallback) =
+fn string_setting(value: Any, name: String, fallback: String) -> Result<String, String> =
     if value == () => Ok(fallback)
     else if typeof(value) == "String" => Ok(value)
     else => Err(`${name} must be text in quotes`)
 
-fn bool_setting(value, name, fallback) =
+fn bool_setting(value: Any, name: String, fallback: Bool) -> Result<Bool, String> =
     if value == () => Ok(fallback)
     else if typeof(value) == "Bool" => Ok(value)
     else => Err(`${name} must be true or false`)
 
-fn number_setting(value, name, fallback) =
+fn number_setting(value: Any, name: String, fallback: Float) -> Result<Float, String> =
     if value == () => Ok(fallback)
     else if typeof(value) == "Int" || typeof(value) == "Float" => Ok(to_float(value))
     else => Err(`${name} must be a number`)
 
-fn whole_setting(value, name, fallback, least, most) =
+fn whole_setting(value: Any, name: String, fallback: Int, least: Int, most: Int) -> Result<Int, String> =
     if value == () => Ok(fallback)
     else if typeof(value) != "Int" => Err(`${name} must be a whole number`)
     else if value < least || value > most => Err(`${name} must be from ${least} to ${most}`)
     else => Ok(value)
 
-fn string_list_setting(value, name, fallback) =
+fn string_list_setting(value: Any, name: String, fallback: [String]) -> Result<[String], String> =
     if value == () => Ok(fallback)
     else if typeof(value) == "List" && all(value, (entry) => typeof(entry) == "String") => Ok(value)
     else => Err(`${name} must be a list of text in quotes`)

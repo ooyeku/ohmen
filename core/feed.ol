@@ -18,7 +18,7 @@ let ITEM_ID_PREFIX = "feed:"
 
 /// `text`, the body of `feed_url`, read as whichever of RSS, Atom or JSON
 /// Feed it is. `Err` names why when it is none of them.
-share fn parse_feed(text: String, feed_url: String) = {
+share fn parse_feed(text: String, feed_url: String) -> Result<ParsedFeed, String> = {
     let trimmed = str.trim_start(text)
     if str.starts_with(trimmed, "{") => parse_json_feed(trimmed, feed_url)
     else if has_start_tag(trimmed, "feed") => Ok(parse_atom(trimmed, feed_url))
@@ -31,7 +31,7 @@ share fn parse_feed(text: String, feed_url: String) = {
 /// own id (its guid, or else its link), so two feeds never share one.
 share fn entry_id(feed_url: String, own_id: String) -> String = `${ITEM_ID_PREFIX}${feed_url}#${own_id}`
 
-fn parse_rss(text, feed_url) -> ParsedFeed = {
+fn parse_rss(text: String, feed_url: String) -> ParsedFeed = {
     let channel = head_before(text, "<item")
     let entries = take(elements_named(text, "item"), MOST_ENTRIES_A_FEED)
     {
@@ -41,7 +41,7 @@ fn parse_rss(text, feed_url) -> ParsedFeed = {
     }
 }
 
-fn rss_entry_item(inner, feed_url) -> Item = {
+fn rss_entry_item(inner: String, feed_url: String) -> Item = {
     let link = child_text(inner, "link")
     let guid = child_text(inner, "guid")
     let published = first_present([child_text(inner, "pubDate"), child_text(inner, "dc:date"), child_text(inner, "updated")])
@@ -57,7 +57,7 @@ fn rss_entry_item(inner, feed_url) -> Item = {
     })
 }
 
-fn parse_atom(text, feed_url) -> ParsedFeed = {
+fn parse_atom(text: String, feed_url: String) -> ParsedFeed = {
     let head = head_before(text, "<entry")
     let entries = take(elements_named(text, "entry"), MOST_ENTRIES_A_FEED)
     {
@@ -67,7 +67,7 @@ fn parse_atom(text, feed_url) -> ParsedFeed = {
     }
 }
 
-fn atom_entry_item(inner, feed_url) -> Item = {
+fn atom_entry_item(inner: String, feed_url: String) -> Item = {
     let link = atom_link(inner)
     let published = first_present([child_text(inner, "published"), child_text(inner, "updated")])
     let author = match first_element(inner, "author") {
@@ -87,7 +87,7 @@ fn atom_entry_item(inner, feed_url) -> Item = {
 
 // An Atom element's page: its `<link rel="alternate">`, or a link with no
 // rel, or failing those the first link.
-fn atom_link(text) = {
+fn atom_link(text: String) -> String = {
     let links = elements_named(text, "link")
     let alternate = find(links, (link) => attribute(link, "rel") == "alternate")
         ?? find(links, (link) => attribute(link, "rel") == "")
@@ -95,7 +95,7 @@ fn atom_link(text) = {
     if alternate == () => "" else => attribute(alternate, "href")
 }
 
-fn parse_json_feed(text, feed_url) = {
+fn parse_json_feed(text: String, feed_url: String) -> Result<ParsedFeed, String> = {
     let document = json.parse(text)?
     if typeof(document.items) != "List" => return Err("not a JSON Feed: no items")
     let entries = take(document.items, MOST_ENTRIES_A_FEED)
@@ -106,7 +106,7 @@ fn parse_json_feed(text, feed_url) = {
     })
 }
 
-fn json_entry_item(entry, feed_url) -> Item = {
+fn json_entry_item(entry: Any, feed_url: String) -> Item = {
     let url = show(entry.url ?? entry.external_url ?? "")
     let author_record = entry.author ?? first(entry.authors ?? [])
     let author = if author_record == () => "" else => show(author_record.name ?? "")
@@ -125,17 +125,17 @@ fn json_entry_item(entry, feed_url) -> Item = {
 // gone.
 // Does `text` open an element named `name`? Only the start tag is looked
 // for: a feed cut short has no end tag.
-fn has_start_tag(text, name) = unwrap(re.is_match(`<${name}[\\s>]`, text))
+fn has_start_tag(text: String, name: String) -> Bool = unwrap(re.is_match(`<${name}[\\s>]`, text))
 
-fn clean_title(title) = if str.index_of(title, "<") == () => collapse(title) else => html_to_plain_text(title)
+fn clean_title(title: String) -> String = if str.index_of(title, "<") == () => collapse(title) else => html_to_plain_text(title)
 
-fn collapse(text) = str.trim(unwrap(re.replace("\\s+", text, " ")))
+fn collapse(text: String) -> String = str.trim(unwrap(re.replace("\\s+", text, " ")))
 
-fn first_line(text) = first(str.lines(text)) ?? ""
+fn first_line(text: String) -> String = first(str.lines(text)) ?? ""
 
-fn first_present(values) = find(values, (value) => value != "") ?? ""
+fn first_present(values: [String]) -> String = find(values, (value) => value != "") ?? ""
 
-fn head_before(text, marker) = match str.index_of(text, marker) {
+fn head_before(text: String, marker: String) -> String = match str.index_of(text, marker) {
     () => text,
     at => str.substring(text, 0, at),
 }

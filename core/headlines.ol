@@ -10,6 +10,13 @@ use core.item { Item }
 /// it, and the sources that carry it.
 share type Story = { lead: Item, items: [Item], sources: [String] }
 
+/// A group's top stories, as headlines_by_group answers them.
+share type HeadlineGroup = { group: String, stories: [Story] }
+
+/// A story while entries are gathered into it: a Story with the telling
+/// words of its first entry, which later entries are compared with.
+type GatheringStory = { lead: Item, items: [Item], sources: [String], words: [String] }
+
 /// The groups headlines are shown in, in order.
 share let HEADLINE_GROUPS = ["World", "Tech", "Business", "Science"]
 
@@ -72,7 +79,7 @@ share fn is_same_story(first_words: [String], second_words: [String]) -> Bool =
 /// many sources carry each and then by how recent it is, `limit` of them.
 /// `words_of` answers an entry's telling words (a caller that keeps them
 /// passes its own).
-share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of = (item) => telling_words(item.title)) -> [Story] = {
+share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of: (Item) -> [String] = (item) => telling_words(item.title)) -> [Story] = {
     let recent = filter(items, (item) => item.state != "dismissed" && now - item.time <= HEADLINE_HOURS * SECONDS_AN_HOUR)
     let newest = col.sort_by(recent, (item) => 0 - item.time)
     let mut stories = []
@@ -102,7 +109,7 @@ share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, word
 /// order (a group with none left out). A story a group earlier in the
 /// order already shows is not shown again: the same news filed under
 /// World and Science appears once.
-share fn headlines_by_group(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of = (item) => telling_words(item.title)) = {
+share fn headlines_by_group(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of: (Item) -> [String] = (item) => telling_words(item.title)) -> [HeadlineGroup] = {
     let mut shown_words = []
     let mut groups = []
     for group in HEADLINE_GROUPS {
@@ -117,7 +124,7 @@ share fn headlines_by_group(items: [Item], now: Int, limit: Int = STORIES_A_GROU
 }
 
 // The first story (in the order they were found) that `words` tell, or ().
-fn first_story_told(stories, stories_by_word, words: [String]) = {
+fn first_story_told(stories: [GatheringStory], stories_by_word: Map<String, [Int]>, words: [String]) -> Int | () = {
     let shared_counts = fold(words, #{}, (counts, word) =>
         fold(stories_by_word[word] ?? [], counts, (tally, index) => map_set(tally, to_string(index), (tally[to_string(index)] ?? 0) + 1)))
     let told = map_keys(shared_counts)
@@ -157,4 +164,4 @@ share fn duplicate_ids(items: [Item]) -> [String] = {
     duplicates
 }
 
-fn singular(word) = if str.length(word) > 3 && str.ends_with(word, "s") && !str.ends_with(word, "ss") => str.substring(word, 0, str.length(word) - 1) else => word
+fn singular(word: String) -> String = if str.length(word) > 3 && str.ends_with(word, "s") && !str.ends_with(word, "ss") => str.substring(word, 0, str.length(word) - 1) else => word

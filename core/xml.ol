@@ -50,7 +50,7 @@ share fn decode_entities(text: String) -> String = {
 /// The pieces of `text`: a list of `(kind, text)`, kind `"text"` for the
 /// characters between markup and `"tag"`, `"cdata"` or `"comment"` for
 /// the markup itself, in document order.
-share fn markup_pieces(text: String) = {
+share fn markup_pieces(text: String) -> [(String, String)] = {
     let marks = unwrap(re.find_all(MARKUP_PATTERN, text))
     let between = unwrap(re.split(MARKUP_PATTERN, text))
     let mut pieces = []
@@ -76,7 +76,7 @@ share fn elements_named(text: String, name: String) -> [Element] = {
 }
 
 /// The first element named `name` in `text`, or `()`.
-share fn first_element(text: String, name: String) = first(elements_named(text, name))
+share fn first_element(text: String, name: String) -> Element | () = first(elements_named(text, name))
 
 /// The text of the first element named `name` in `text`, read as text
 /// (CDATA opened, entities decoded, trimmed); `""` when there is none.
@@ -126,18 +126,18 @@ share fn tag_name(tag: String) -> String = match re.captures("^</?\\s*([A-Za-z][
 /// Is `tag` an end tag (`</p>`)?
 share fn is_end_tag(tag: String) -> Bool = str.starts_with(tag, "</")
 
-fn element_from_match(name, whole, pattern) -> Element = {
+fn element_from_match(name: String, whole: String, pattern: String) -> Element = {
     let parts = unwrap(re.captures(pattern, whole))
     let start_tag_rest = parts[1] ?? ""
     { name: name, attributes: attributes_of_tag(start_tag_rest), inner: parts[3] ?? "" }
 }
 
-fn markup_kind(mark) =
+fn markup_kind(mark: String) -> String =
     if str.starts_with(mark, CDATA_OPEN) => "cdata"
     else if str.starts_with(mark, COMMENT_OPEN) => "comment"
     else => "tag"
 
-fn entity_character(reference) = {
+fn entity_character(reference: String) -> String | () = {
     let body = str.substring(reference, 1, str.length(reference) - 1)
     if str.starts_with(body, "#x") || str.starts_with(body, "#X") => {
         let digits = str.substring(body, 2, str.length(body))
@@ -147,7 +147,7 @@ fn entity_character(reference) = {
     } else => NAMED_ENTITIES[body]
 }
 
-fn character_of_code(code) =
+fn character_of_code(code: Int) -> String =
     if code <= 0 || code > 1114111 || (code >= 55296 && code <= 57343) => str.from_char_code(REPLACEMENT_CHARACTER)
     else => str.from_char_code(code)
 
@@ -155,8 +155,8 @@ fn character_of_code(code) =
 let REPLACEMENT_CHARACTER = 65533
 let HEX_DIGITS = "0123456789abcdef"
 
-fn parse_hex(digits) = fold(str.chars(str.to_lower(digits)), 0, (value, digit) => value * 16 + (str.index_of(HEX_DIGITS, digit) ?? 0))
+fn parse_hex(digits: String) -> Int = fold(str.chars(str.to_lower(digits)), 0, (value, digit) => value * 16 + (str.index_of(HEX_DIGITS, digit) ?? 0))
 
 // Element names are letters, digits, `:`, `_`, `-` and `.`; only the dot
 // means something to a pattern.
-fn regex_quote(name) = str.replace(name, ".", "\\.")
+fn regex_quote(name: String) -> String = str.replace(name, ".", "\\.")

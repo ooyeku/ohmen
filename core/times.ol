@@ -24,7 +24,7 @@ let RFC3339_PATTERN = "(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\
 
 /// The moment `text` names, in Unix seconds, read as RFC 822 or RFC 3339
 /// (a date alone is its midnight UTC); `()` when it names none.
-share fn parse_feed_time(text: String) = {
+share fn parse_feed_time(text: String) -> Int | () = {
     let trimmed = str.trim(text)
     if trimmed == "" => return ()
     match re.captures(RFC3339_PATTERN, trimmed) {
@@ -48,7 +48,7 @@ share fn parse_feed_time(text: String) = {
 
 /// The moment of a calendar date and time at `offset_seconds` from UTC,
 /// in Unix seconds; `()` for a day the calendar has not.
-share fn moment_of(year, month, day, hour, minute, second, offset_seconds = 0) = {
+share fn moment_of(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, offset_seconds: Int = 0) -> Int | () = {
     match dates.date(year, month, day) {
         Ok(date) => {
             let day_number = unwrap(dates.epoch_day(date))
@@ -71,9 +71,13 @@ share fn offset_of_zone(zone: String) -> Int = {
     } else => ZONE_OFFSETS[lowered] ?? 0
 }
 
+/// A moment's calendar fields at a place: month 1 to 12, weekday 0 for
+/// Sunday, and the day number (days since 1970-01-01).
+share type CalendarFields = { year: Int, month: Int, day: Int, hour: Int, minute: Int, weekday: Int, day_number: Int }
+
 /// The calendar fields of a moment at a place: `{ year, month, day,
 /// hour, minute, weekday }` (month 1–12, weekday 0 Sunday).
-share fn local_fields(moment: Int, offset_seconds: Int) = {
+share fn local_fields(moment: Int, offset_seconds: Int) -> CalendarFields = {
     let local = moment + offset_seconds
     let day_number = floor_div(local, SECONDS_A_DAY)
     let seconds_into_day = local - day_number * SECONDS_A_DAY
@@ -109,7 +113,7 @@ share fn local_day_number(moment: Int, offset_seconds: Int) -> Int =
 share fn day_number_to_date(day_number: Int) -> String = to_string(unwrap(dates.from_epoch_day(day_number)))
 
 /// The day number of an ISO date, or `()` when it is none.
-share fn date_to_day_number(date: String) = match dates.epoch_day(date) {
+share fn date_to_day_number(date: String) -> Int | () = match dates.epoch_day(date) {
     Ok(day_number) => day_number,
     Err(_) => (),
 }
@@ -129,12 +133,12 @@ share fn relative_day_words(day_number: Int, today: Int) -> String = {
 }
 
 /// Weekday names as they are written, Sunday first.
-share fn weekday_names() = WEEKDAY_NAMES
+share fn weekday_names() -> [String] = WEEKDAY_NAMES
 
-fn floor_div(value, divisor) = if value >= 0 => value / divisor else => -((divisor - 1 - value) / divisor)
+fn floor_div(value: Int, divisor: Int) -> Int = if value >= 0 => value / divisor else => -((divisor - 1 - value) / divisor)
 
-fn two_digits(number) = if number < 10 => `0${number}` else => to_string(number)
+fn two_digits(number: Int) -> String = if number < 10 => `0${number}` else => to_string(number)
 
-fn full_year(year) = if year < 100 => (if year < 70 => 2000 + year else => 1900 + year) else => year
+fn full_year(year: Int) -> Int = if year < 100 => (if year < 70 => 2000 + year else => 1900 + year) else => year
 
-fn to_number(text) = unwrap_or(str.parse_int(text ?? "0"), 0)
+fn to_number(text: String | ()) -> Int = unwrap_or(str.parse_int(text ?? "0"), 0)

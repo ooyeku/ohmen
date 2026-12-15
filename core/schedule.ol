@@ -44,7 +44,7 @@ share fn slot_after_failure(slot: Slot, name: String, now: Int) -> Slot = {
 }
 
 /// The names of the slots due at `now`, in the map's order.
-share fn due_names(slots, now: Int) -> [String] =
+share fn due_names(slots: Map<String, Slot>, now: Int) -> [String] =
     filter(map_keys(slots), (name) => slots[name].next_at <= now)
 
 /// The slot with a new pace, keeping its failures; due no later than
