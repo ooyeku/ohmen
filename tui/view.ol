@@ -76,7 +76,7 @@ fn draw_columns(model, width, height) = {
     let regrouped = regroup_columns(columns, count)
     let widths = column_widths(len(regrouped), width)
     let drawn = map(enumerate(regrouped), ((index, panels)) => stack_panels(model, panels, widths[index], height))
-    row(drawn, { gap: COLUMN_GAP, height: height })
+    row(drawn, { gap: COLUMN_GAP, width: "fill", height: height })
 }
 
 // Three columns folded into two: the third's panels go under the second.

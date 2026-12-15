@@ -14,7 +14,7 @@ use heddle { task, cmd, clipboard, quit, focus, after, every, watch_file, read_f
 use core.item { Item, merge_fetched_item, item_with_state }
 use core.hn { hn_id_of, discussion_url, visible_comments, thread_lines, next_top_level, previous_top_level }
 use core.html { document_lines, html_to_document, html_to_plain_text }
-use core.store { save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed, save_items }
+use core.store { load_summary, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed, save_items }
 use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
 use core.schedule { slot_after_success, slot_after_failure, due_names, new_slot, slot_with_pace }
 use core.providers.quotes { parse_alert, alert_words, is_alert_met, QUOTE_RANGES }
@@ -62,7 +62,7 @@ let HANDLED_TAGS = [
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
-    "discussion.fetched", "article.fetched", "search.fetched", "detail.fetched", "stored", "opened", "copied",
+    "discussion.fetched", "article.fetched", "summary.loaded", "search.fetched", "detail.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus",
 ]
 
@@ -121,6 +121,7 @@ fn update(boot, model, message) = match message.tag {
     "zones.fetched" => on_zones_fetched(model, message),
     "discussion.fetched" => on_discussion_fetched(model, message),
     "article.fetched" => on_article_fetched(model, message),
+    "summary.loaded" => on_summary_loaded(boot, model, message),
     "search.fetched" => on_search_fetched(model, message),
     "detail.fetched" => on_detail_fetched(model, message),
     "stored" => (if message.error == () => model else => with_notice_text(model, "could not save: " + show(message.error)), []),
@@ -514,6 +515,12 @@ fn open_reader(boot, model, item) = {
 fn load_reader(boot, model) = {
     let reader = model.reader
     let item = model.items[reader.item_id] ?? reader.item
+    // Items come from the store without their summaries; the reader asks
+    // for the one it shows.
+    if item.summary == "" && boot.store != () && reader.summary_asked != true => {
+        let asking = { ...model, reader: { ...reader, summary_asked: true, loading: true } }
+        return (asking, [task("summary.loaded", () => Ok({ id: item.id, summary: load_summary(boot.store, item.id) }), { key: "reader" })])
+    }
     if reader.kind == "discussion" => {
         let id = hn_id_of(item.id)
         let story_text = if item.summary == "" => () else => html_to_document(item.summary)
@@ -627,6 +634,15 @@ fn on_article_fetched(model, message) = {
             (with_reader_lines({ ...model, reader: { ...reader, document: if better => answer.document else => reader.document, loading: false, error: () } }), [])
         },
     }
+}
+
+fn on_summary_loaded(boot, model, message) = {
+    let reader = model.reader
+    let answer = match fetched_value(message, ["id", "summary"]) { Ok(value) => value, Err(why) => { id: (), summary: "" } }
+    if reader == () || answer.id != reader.item_id => return (model, [])
+    let item = model.items[answer.id]
+    let items = if item == () || answer.summary == "" => model.items else => map_set(model.items, answer.id, { ...item, summary: answer.summary })
+    load_reader(boot, { ...model, items: items })
 }
 
 // ── fetching ─────────────────────────────────────────────────────────

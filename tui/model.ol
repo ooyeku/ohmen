@@ -5,7 +5,7 @@
 //! only moves the selection costs a lookup. Pure: no I/O.
 
 use core.item { Item, is_unread, newest_first }
-use core.headlines { HEADLINE_GROUPS, top_stories, canonical_url }
+use core.headlines { HEADLINE_GROUPS, HEADLINE_HOURS, top_stories, canonical_url, telling_words }
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
@@ -77,6 +77,9 @@ share fn new_model(boot) = {
         notice: "",
         rows: #{},
         at: #{},
+        headline_words: #{},
+        headline_key: "",
+        unread: #{},
     }
     with_rows(model)
 }
@@ -98,10 +101,16 @@ share fn first_slots(config, lists, feeds, quotes, now: Int) = {
 
 /// `model` with every panel's rows worked out again, and each panel's
 /// selection kept on the thing it was on.
-share fn with_rows(model) = {
+let SECONDS_AN_HOUR = 3600
+
+// How often the headlines are ranked again with nothing new.
+let HEADLINE_CLOCK_SECONDS = 300
+
+share fn with_rows(unworded) = {
+    let model = with_headline_words(unworded)
     let rows = #{
         "hn": hn_rows(model),
-        "headlines": headline_rows(model),
+        "headlines": if model.headline_key == headline_key(model) => model.rows.headlines ?? [] else => headline_rows(model),
         "feeds": feed_rows(model),
         "markets": market_rows(model),
         "todos": todo_rows(model),
@@ -110,7 +119,18 @@ share fn with_rows(model) = {
     for panel in PANELS {
         at = map_set(at, panel, index_of_selection(rows[panel], model.selected[panel]))
     }
-    { ...model, rows: rows, at: at }
+    let unread = #{ "hn": count_unread(model, rows.hn), "feeds": count_unread(model, rows.feeds) }
+    { ...model, rows: rows, at: at, unread: unread, headline_key: headline_key(model) }
+}
+
+// What the headlines' rows depend on: the entries (how many, how many
+// dismissed), the filter, the settings and the clock to five minutes.
+// Ranking them is the dearest part of the rows, so they are worked out
+// again only when this changes.
+fn headline_key(model) = {
+    let headline_ids = map_keys(model.headline_words)
+    let dismissed = len(filter(headline_ids, (id) => (model.items[id] ?? { state: "" }).state == "dismissed"))
+    show((len(headline_ids), dismissed, model.filters.headlines ?? "", model.now / HEADLINE_CLOCK_SECONDS, model.config.headlines))
 }
 
 /// The row a panel's selection is on, or `()` when it has none.
@@ -151,8 +171,10 @@ share fn with_selected_index(model, panel: String, index: Int) = {
 }
 
 /// The unread items a panel shows.
-share fn unread_count(model, panel: String) -> Int =
-    len(filter(model.rows[panel] ?? [], (row) => row.kind == "item" && is_unread(model.items[row.id] ?? { state: "read" })))
+share fn unread_count(model, panel: String) -> Int = model.unread[panel] ?? 0
+
+fn count_unread(model, rows) -> Int =
+    len(filter(rows, (row) => row.kind == "item" && is_unread(model.items[row.id] ?? { state: "read" })))
 
 /// Today's day number where the reader is.
 share fn today_of(model) -> Int = local_day_number(model.now, model.offsets.local ?? 0)
@@ -194,12 +216,25 @@ fn feed_rows(model) = {
     else => map(fresh, item_row) + [{ kind: "divider", text: "Seen before" }] + map(earlier, item_row)
 }
 
+// The telling words of every headline, worked out once an entry: they
+// are most of what ranking the headlines costs.
+fn with_headline_words(model) = {
+    let known = model.headline_words
+    let oldest = model.now - HEADLINE_HOURS * SECONDS_AN_HOUR
+    let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && item.time >= oldest)
+    let missing = filter(headlines, (item) => !map_has_key(known, item.id))
+    if len(missing) == 0 && len(map_keys(known)) == len(headlines) => return model
+    let kept = if len(map_keys(known)) == len(headlines) - len(missing) => known else => #{}
+    let words = fold(if len(map_keys(kept)) == 0 => headlines else => missing, kept, (by_id, item) => map_set(by_id, item.id, telling_words(item.title)))
+    { ...model, headline_words: words }
+}
+
 fn headline_rows(model) = {
     if !model.config.headlines.enabled => return []
     let headlines = filter(map_values(model.items), (item) => item.kind == "headline" && matches_filter(model, "headlines", item))
     let mut rows = []
     for group in HEADLINE_GROUPS {
-        let stories = top_stories(filter(headlines, (item) => item.folder == group), model.now, model.config.headlines.stories_a_group)
+        let stories = top_stories(filter(headlines, (item) => item.folder == group), model.now, model.config.headlines.stories_a_group, (item) => model.headline_words[item.id] ?? telling_words(item.title))
         if len(stories) > 0 => {
             rows = rows + [{ kind: "group", text: group }]
             rows = rows + map(stories, (story) => {

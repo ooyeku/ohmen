@@ -44,6 +44,7 @@ share let HEADLINE_HOURS = 36
 let STOP_WORDS = ["a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "for", "with", "by", "from", "as", "is", "are",
     "was", "were", "be", "it", "its", "this", "that", "after", "over", "into", "about", "says", "say", "said", "new", "how",
     "why", "what", "who", "will", "has", "have", "can", "not", "but", "up", "out", "more", "than", "his", "her", "their"]
+let STOP_WORD_SET = fold(STOP_WORDS, #{}, (set, word) => map_set(set, word, true))
 // Two headlines tell the same story when they share this many of their
 // telling words, and that share is at least this part of the shorter.
 let LEAST_SHARED_WORDS = 3
@@ -57,30 +58,34 @@ share fn telling_words(title: String) -> [String] = {
     let lowered = str.to_lower(title)
     let letters = unwrap(re.replace("[^\\p{L}\\p{N}\\s]", lowered, " "))
     str.words(letters)
-        |> filter((word) => str.length(word) > 1 && !contains(STOP_WORDS, word))
+        |> filter((word) => str.length(word) > 1 && !map_has_key(STOP_WORD_SET, word))
         |> map(singular)
         |> col.unique
 }
 
 /// Do two headlines tell the same story?
-share fn is_same_story(first_words: [String], second_words: [String]) -> Bool = {
-    let shared = len(filter(first_words, (word) => contains(second_words, word)))
-    let shorter = min(len(first_words), len(second_words))
-    shared >= LEAST_SHARED_WORDS && to_float(shared) >= LEAST_SHARED_PART * to_float(shorter)
-}
+share fn is_same_story(first_words: [String], second_words: [String]) -> Bool =
+    shares_enough(len(filter(first_words, (word) => contains(second_words, word))), len(first_words), len(second_words))
 
 /// The top stories of one group's entries at `now`: entries older than
 /// HEADLINE_HOURS left out, the rest gathered into stories, ranked by how
 /// many sources carry each and then by how recent it is, `limit` of them.
-share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP) -> [Story] = {
+/// `words_of` answers an entry's telling words (a caller that keeps them
+/// passes its own).
+share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP, words_of = (item) => telling_words(item.title)) -> [Story] = {
     let recent = filter(items, (item) => item.state != "dismissed" && now - item.time <= HEADLINE_HOURS * SECONDS_AN_HOUR)
-    let newest = sort(map(recent, (item) => (0 - item.time, item.id, item))) |> map((entry) => entry[2])
+    let newest = col.sort_by(recent, (item) => 0 - item.time)
     let mut stories = []
+    // Which stories each telling word appears in, so an entry is compared
+    // only with the stories it shares a word with.
+    let mut stories_by_word = #{}
     for item in newest {
-        let words = telling_words(item.title)
-        let match_index = index_where(stories, (story) => is_same_story(story.words, words))
+        let words = words_of(item)
+        let match_index = first_story_told(stories, stories_by_word, words)
         if match_index == () => {
+            let index = len(stories)
             stories = stories + [{ lead: item, items: [item], sources: [item.source], words: words }]
+            stories_by_word = fold(words, stories_by_word, (by_word, word) => map_set(by_word, word, (by_word[word] ?? []) + [index]))
         } else => {
             let story = stories[match_index]
             let sources = if contains(story.sources, item.source) => story.sources else => story.sources + [item.source]
@@ -88,11 +93,23 @@ share fn top_stories(items: [Item], now: Int, limit: Int = STORIES_A_GROUP) -> [
         }
     }
     stories
-        |> map((story) => ((0 - len(story.sources), 0 - story.lead.time, story.lead.id), story))
-        |> sort
+        |> col.sort_by((story) => (0 - len(story.sources), 0 - story.lead.time))
         |> take(limit)
-        |> map((ranked) => { lead: ranked[1].lead, items: ranked[1].items, sources: ranked[1].sources })
+        |> map((story) => { lead: story.lead, items: story.items, sources: story.sources })
 }
+
+// The first story (in the order they were found) that `words` tell, or ().
+fn first_story_told(stories, stories_by_word, words: [String]) = {
+    let shared_counts = fold(words, #{}, (counts, word) =>
+        fold(stories_by_word[word] ?? [], counts, (tally, index) => map_set(tally, to_string(index), (tally[to_string(index)] ?? 0) + 1)))
+    let told = map_keys(shared_counts)
+        |> map((key) => to_int(key))
+        |> filter((index) => shares_enough(shared_counts[to_string(index)], len(stories[index].words), len(words)))
+    if len(told) == 0 => () else => fold(told, told[0], (lowest, index) => min(lowest, index))
+}
+
+fn shares_enough(shared: Int, first_length: Int, second_length: Int) -> Bool =
+    shared >= LEAST_SHARED_WORDS && to_float(shared) >= LEAST_SHARED_PART * to_float(min(first_length, second_length))
 
 /// A link with what does not change the page taken off (scheme, `www.`,
 /// tracking parameters, a fragment, a final slash), so the same article
@@ -123,10 +140,3 @@ share fn duplicate_ids(items: [Item]) -> [String] = {
 }
 
 fn singular(word) = if str.length(word) > 3 && str.ends_with(word, "s") && !str.ends_with(word, "ss") => str.substring(word, 0, str.length(word) - 1) else => word
-
-fn index_where(values, predicate) = {
-    for (index, value) in enumerate(values) {
-        if predicate(value) => return index
-    }
-    ()
-}

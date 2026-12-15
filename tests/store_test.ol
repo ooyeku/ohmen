@@ -1,7 +1,7 @@
 //! The store: items keep the reader's state over a fresh fetch, lists,
 //! feeds with their validators, quotes, to-dos, settings, pruning, and a
 //! file on disk under OHMEN_HOME.
-use core.store { open_store, load_items, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, data_folder }
+use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, data_folder }
 use core.item { new_item }
 
 let NOW = 1797355673
@@ -16,6 +16,14 @@ test "items round-trip, newest first" {
     assert_eq(unwrap(save_items(store, [story("a", { time: NOW - 10 }), story("b")])), 2)
     assert_eq(map(load_items(store), (item) => item.id), ["b", "a"])
     assert_eq(load_items(store)[0], story("b"))
+}
+
+test "items load without their summaries, and a summary loads alone" {
+    let store = memory_store()
+    unwrap(save_items(store, [story("a", { summary: "<p>The whole article</p>" })]))
+    assert_eq(load_items_without_summaries(store)[0].summary, "")
+    assert_eq(load_summary(store, "a"), "<p>The whole article</p>")
+    assert_eq(load_summary(store, "missing"), "")
 }
 
 test "a fresh fetch updates the source's fields and keeps the reader's" {

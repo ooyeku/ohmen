@@ -66,7 +66,8 @@ let MIGRATIONS = [
     ],
 ]
 
-let ITEM_COLUMNS = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author, summary"
+let ITEM_COLUMNS_WITHOUT_SUMMARY = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author"
+let ITEM_COLUMNS = ITEM_COLUMNS_WITHOUT_SUMMARY + ", summary"
 let FEED_COLUMNS = "url, title, folder, kind, etag, last_modified, fetched_at, failures, error, next_at"
 let TODO_COLUMNS = "id, title, due, priority, tags, created_at, done_at, link, url"
 
@@ -95,6 +96,21 @@ share fn load_items(connection, limit: Int = 5000) -> [Item] = {
     let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS} FROM items ORDER BY time DESC LIMIT ?`, [limit]), [])
     map(rows, item_from_row)
 }
+
+/// The items as `load_items` answers them, each `summary` left empty: the
+/// summaries are most of the store's bytes, and only the reader needs one
+/// (`load_summary`).
+share fn load_items_without_summaries(connection, limit: Int = 5000) -> [Item] = {
+    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS_WITHOUT_SUMMARY}, '' AS summary FROM items ORDER BY time DESC LIMIT ?`, [limit]), [])
+    map(rows, item_from_row)
+}
+
+/// One item's summary, or "" when the store has none.
+share fn load_summary(connection, id: String) -> String =
+    match db.query(connection, "SELECT summary FROM items WHERE id = ?", [id]) {
+        Ok(rows) => (first(rows) ?? { summary: "" }).summary ?? "",
+        Err(why) => "",
+    }
 
 /// Write fetched items: a new one as it is, a known one with the
 /// source's fields brought up to date and the reader's (state, when
