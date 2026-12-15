@@ -9,8 +9,26 @@
 /// The most places kept behind you.
 share let MOST_PLACES_BACK = 100
 
+/// A place: what the window shows. `view` says which fields it has.
+share type Place = {
+    view: String,
+    layout: String,
+    focus: String,
+    search_query: String | (),
+    symbol: String | (),
+    reader: Any,
+    selected: Map<String, Any>,
+    hn_tab: String,
+    feed_folder: String,
+    search: Any,
+    words: String,
+}
+
+/// The places behind, the one shown, and the ones ahead.
+share type History = { back: [Place], current: Place | (), forward: [Place] }
+
 /// No places yet.
-share fn new_history() = { back: [], current: (), forward: [] }
+share fn new_history() -> History = { back: [], current: (), forward: [] }
 
 /// What makes a place itself: the view and what it shows. The selection
 /// and the scroll are not part of it.

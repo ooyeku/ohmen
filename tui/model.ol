@@ -4,12 +4,153 @@
 //! when the data under them changes, not on every frame, so a key that
 //! only moves the selection costs a lookup. Pure: no I/O.
 
-use core.history { new_history }
+use core.history { History, new_history }
 use core.item { Item, is_unread, newest_first }
+use core.store { StoredFeed, Todo }
+use core.config { Config }
+use core.providers.quotes { Quote, QuoteAlert }
+use core.weather { Weather }
+use core.schedule { Slot }
 use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_words }
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
+
+/// What main.ol reads before the first frame: the settings, the clock,
+/// what the store holds, and the way to the network (`get`, a fixture's
+/// in the tests).
+share type Boot = {
+    config: Config,
+    config_problem: String | (),
+    config_path: String | (),
+    now: Int,
+    items: [Item],
+    lists: Map<String, StoryList>,
+    feeds: [StoredFeed],
+    quotes: Map<String, Quote>,
+    todos: [Todo],
+    meta: Map,
+    offsets: Map<String, Int>,
+    // the open store, or `()` with no store (the tests)
+    store: Any,
+    get: (String, Map) -> Result<Any, Any>,
+    animate: Bool | (),
+}
+
+/// A Hacker News list as the store keeps it: the story ids in rank order.
+share type StoryList = { ids: [Int], fetched_at: Int }
+
+/// A message to `update`: a key's action, a task's answer, a timer's
+/// tick, or one of Heddle's own (`resize`, `resumed`).
+share type Message = {
+    tag: String,
+    arg: Any,
+    result: Any,
+    error: Any,
+    key: Any,
+    source: Any,
+}
+
+/// One row of a panel. `kind` says which fields it has: `item`, `quote`
+/// and `todo` an `id`; `story` the ids and sources it gathers; `group`
+/// and `divider` their `text`.
+share type Row = {
+    kind: String,
+    id: Any,
+    text: String,
+    count: Int | (),
+    rank: Int,
+    is_new: Bool,
+    ids: [String],
+    sources: Int,
+}
+
+/// What the reader shows: an article's page or a story's comments.
+share type Reader = {
+    kind: String,
+    item_id: String,
+    item: Item,
+    lines: [Any],
+    top: Int,
+    current: Int,
+    folded: [Int],
+    comments: [Any],
+    document: Any,
+    loading: Bool,
+    error: Any,
+    return_mode: String,
+    story: Any,
+}
+
+/// The text behind an item, kept in memory and in the store.
+share type Reading = { item_id: String, kind: String, value: Any, fetched_at: Int, source: String }
+
+/// A step `u` takes back: what a list was before.
+share type UndoStep = { kind: String, before: Any, favourites_before: [String] }
+
+/// The dashboard's whole state.
+share type Model = {
+    config: Config,
+    now: Int,
+    offsets: Map<String, Int>,
+    size: (Int, Int),
+    items: Map<String, Item>,
+    hn_lists: Map<String, [Int]>,
+    hn_tab: String,
+    search: Any,
+    feeds: [StoredFeed],
+    feed_folder: String,
+    quotes: Map<String, Quote>,
+    watchlist: [String],
+    alerts: [QuoteAlert],
+    alerts_met: [String],
+    quote_range: String,
+    detail: Any,
+    todos: [Todo],
+    weather: Weather | (),
+    keywords: [String],
+    slots: Map<String, Slot>,
+    running: [String],
+    failures: Map<String, String>,
+    refreshed: Map<String, Int>,
+    looked: Map<String, Int>,
+    mode: String,
+    layout: String,
+    focus: String,
+    selected: Map<String, Any>,
+    filter: Any,
+    filters: Map<String, String>,
+    command: String | (),
+    command_purpose: Any,
+    reader: Reader | (),
+    undo: [UndoStep],
+    notice: String,
+    rows: Map<String, [Row]>,
+    at: Map<String, Int>,
+    tops: Map<String, Int>,
+    headline_words: Map<String, [String]>,
+    feed_links: Map<String, String>,
+    headline_key: String,
+    detail_symbol: String | (),
+    chart_symbol: String | (),
+    favourites: [String],
+    splash: Any,
+    history: History,
+    quote_problems: Map<String, String>,
+    symbol_choices: [Any],
+    symbol_at: Int,
+    symbol_query: String,
+    symbol_pending: Any,
+    discussions: Map<String, Any>,
+    discussion_order: [String],
+    recent: [Any],
+    recent_at: Int,
+    unread: Map<String, Any>,
+    readings: Map<String, Reading>,
+    reading_order: [String],
+    prefetch_tried: [String],
+    prefetching: Map<String, String>,
+}
 
 /// The panels, in the order 1–5 and Tab reach them.
 share let PANELS = ["hn", "headlines", "feeds", "markets", "todos"]
@@ -97,6 +238,11 @@ share fn new_model(boot) = {
         recent: [],
         recent_at: 0,
         unread: #{},
+        tops: #{},
+        readings: #{},
+        reading_order: [],
+        prefetch_tried: [],
+        prefetching: #{},
     }
     with_rows(model)
 }
