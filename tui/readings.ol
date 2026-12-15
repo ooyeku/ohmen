@@ -73,7 +73,7 @@ share fn new_reading(item_id: String, kind: String, value: Any, fetched_at: Int,
     { item_id: item_id, kind: kind, value: value, fetched_at: fetched_at, source: source }
 
 /// What the store holds for the reader, read off the UI turn: the item's
-/// summary and the reading kept for it, or `()`.
+/// summary and the reading kept for it (`()` when there is none).
 share fn stored_reading(store: Any, item: Item, kind: String) -> StoredReading = {
     if store == () => return { item_id: item.id, kind: kind, summary: item.summary, reading: () }
     let summary = if item.summary != "" => item.summary else => load_summary(store, item.id)
@@ -100,7 +100,9 @@ share fn fetch_reading(boot: Boot, item: Item, kind: String, now: Int, stored_fi
         }
     }
     let value = if kind == "discussion" => {
-        let answer = fetch_discussion(boot.get, hn_id_of(item.id))?
+        let story_id = hn_id_of(item.id)
+        if story_id == () => return Err("only a Hacker News story has comments")
+        let answer = fetch_discussion(boot.get, story_id)?
         { comments: answer.comments, story: answer.story }
     } else => {
         if item.url == "" => return Err("there is no page to read")

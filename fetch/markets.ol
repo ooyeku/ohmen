@@ -1,7 +1,7 @@
 //! fetch/markets: quotes, the weather and the clocks' zones over the
 //! network (or, for zones, the system's own clock).
 
-use core.providers.quotes { Quote, YAHOO_PROVIDER, yahoo_search_url, parse_yahoo_search }
+use core.providers.quotes { Quote, SymbolMatch, YAHOO_PROVIDER, yahoo_search_url, parse_yahoo_search }
 use core.store { save_quote }
 use core.weather { Weather, forecast_url, parse_forecast }
 use fetch.net { Response, body_of }
@@ -11,7 +11,7 @@ use fetch.net { Response, body_of }
 share type QuotesFetched = { quotes: [Quote], failures: [(String, String)], range: String }
 
 /// The symbols a search found: each `{ symbol, name, exchange, kind }`.
-share type SymbolSearch = { query: String, matches: [Map] }
+share type SymbolSearch = { query: String, matches: [SymbolMatch] }
 
 /// Fetch a quote for each symbol side by side over `range`, keep them in
 /// `store` (when given and the range is the day's) and answer `{ quotes,

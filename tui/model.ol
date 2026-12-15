@@ -6,7 +6,7 @@
 
 use core.history { History, new_history }
 use core.item { Item, is_unread, newest_first }
-use core.store { StoredFeed, Todo }
+use core.store { StoredFeed, StoredList, Todo }
 use core.config { Config }
 use core.providers.quotes { Quote, QuoteAlert }
 use core.weather { Weather }
@@ -27,7 +27,7 @@ share type Boot = {
     config_path: String | (),
     now: Int,
     items: [Item],
-    lists: Map<String, StoryList>,
+    lists: Map<String, StoredList>,
     feeds: [StoredFeed],
     quotes: Map<String, Quote>,
     todos: [Todo],
@@ -39,8 +39,6 @@ share type Boot = {
     animate: Bool | (),
 }
 
-/// A Hacker News list as the store keeps it: the story ids in rank order.
-share type StoryList = { ids: [Int], fetched_at: Int }
 
 /// A message to `update`: a key's action, a task's answer, a timer's
 /// tick, or one of Heddle's own (`resize`, `resumed`).
@@ -93,7 +91,7 @@ share type ReaderLine = { text: String, style: String, comment: Int, is_header: 
 share type Reading = { item_id: String, kind: String, value: Any, fetched_at: Int, source: String }
 
 /// A step `u` takes back: what a list was before.
-share type UndoStep = { kind: String, before: Any, favourites_before: [String] }
+share type UndoStep = { kind: String, before: Any, favourites_before: [String] | () }
 
 /// A Hacker News search shown in place of a tab: the words asked and
 /// the story ids found, in rank order.
@@ -269,7 +267,7 @@ share fn new_model(boot: Boot) -> Model = {
 
 /// The slots of the schedule: one per source, each due when what the
 /// store has is older than its pace.
-share fn first_slots(config: Config, lists: Map<String, StoryList>, feeds: [StoredFeed], quotes: Map<String, Quote>, now: Int) -> Map<String, Slot> = {
+share fn first_slots(config: Config, lists: Map<String, StoredList>, feeds: [StoredFeed], quotes: Map<String, Quote>, now: Int) -> Map<String, Slot> = {
     let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
     let quotes_fetched = fold(map_values(quotes), 0, (latest, quote) => max(latest, quote.fetched_at ?? 0))
     let feed_due = fold(feeds, now + config.feeds.refresh_minutes * SECONDS_A_MINUTE, (soonest, feed) => min(soonest, feed.next_at))
@@ -512,7 +510,7 @@ fn index_of_selection(rows: [Row], identity: String | ()) -> Int = {
 
 fn slot_due_after(every: Int, fetched_at: Int) -> Slot = { ...new_slot(every), next_at: if fetched_at == 0 => 0 else => fetched_at + every }
 
-fn initial_refresh_times(lists: Map<String, StoryList>, feeds: [StoredFeed]) -> Map<String, Int> = {
+fn initial_refresh_times(lists: Map<String, StoredList>, feeds: [StoredFeed]) -> Map<String, Int> = {
     let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
     let feeds_fetched = fold(feeds, 0, (latest, feed) => max(latest, feed.fetched_at))
     #{ "hn": hn_fetched, "feeds": feeds_fetched }

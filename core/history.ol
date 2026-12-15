@@ -21,7 +21,7 @@ share type Place = {
     hn_tab: String,
     feed_folder: String,
     search: Any,
-    words: String,
+    words: [String],
 }
 
 /// The places behind, the one shown, and the ones ahead.
