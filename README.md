@@ -39,7 +39,7 @@ There are four layouts, and `L` cycles through them:
 - `markets`: the watchlist and a chart of the selected symbol.
 - `focus`: to-dos and headlines.
 
-Each panel sits in a rounded frame with its title in the top edge and its counts at the right; the focused panel's frame is in the accent colour. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`). The status bar shows:
+Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`). The status bar shows:
 
 - how long ago things refreshed
 - which sources are failing
@@ -201,7 +201,10 @@ keywords = []
 
 [ui]
 animation = true        # the mark drawn as ohmen opens
+prefetch = true         # fetch the article or comments of what you rest on
 ```
+
+With `prefetch` on, a story or entry that stays selected for a moment has its article or comments fetched in the background, and so do the first few unread ones after a refresh, so the reader opens at once. What has been read is kept in the cache for 14 days.
 
 The cache is in `~/.local/share/ohmen/ohmen.db` (SQLite). `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the cache. `OHMEN_HOME` puts both in one folder.
 
@@ -215,7 +218,8 @@ fetch/      the fetchers, each given a get(url, headers) to call
 tui/        the Heddle program: model, view, keys, theme, app
 cli/        reading the cache before the first frame; brief, add, import, export
 tests/      core and fetchers against fixtures; the TUI driven headless
-tools/verify.sh
+tools/      verify.sh; turn_bench.ol, what a key costs;
+            live_screens.ol, the real screen from a terminal
 ```
 
-`tools/verify.sh` runs `olang check .` and `olang test`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it.
+`tools/verify.sh` runs `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
