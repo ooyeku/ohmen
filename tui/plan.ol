@@ -4,7 +4,7 @@
 //! Three columns from 160 wide, two from 100, one panel with a strip of
 //! the panels above it below that.
 
-use tui.model { PANELS }
+use tui.model { Model, PANELS }
 
 /// The widest the dashboard is drawn at three columns, and at two.
 share let THREE_COLUMNS_FROM = 160
@@ -18,6 +18,12 @@ share let CHROME_ROWS = 3
 share let COLUMN_GAP = 1
 // A stacked panel's frame and two rows of its list.
 share let LEAST_PANEL_ROWS = FRAME_ROWS + 2
+
+/// A panel's place in a column: which panel and its rows.
+share type PanelPlace = { panel: String, height: Int }
+
+/// A column of the dashboard: its width and its panels, top to bottom.
+share type ColumnPlan = { width: Int, panels: [PanelPlace] }
 
 // Each layout's panels: by column when there is room for columns.
 let LAYOUT_PANELS = #{
@@ -33,7 +39,7 @@ share fn layout_panels(layout: String) -> [String] =
 
 /// Rows the symbol box's suggestions take under the panels: all of them
 /// when the panels keep room for a frame and two rows, else the body.
-share fn suggestion_rows(model) -> Int = {
+share fn suggestion_rows(model: Model) -> Int = {
     if model.command_purpose != "symbol" => return 0
     let available = max(FRAME_ROWS + 1, model.size[1] - CHROME_ROWS)
     let wanted = max(1, len(model.symbol_choices ?? [])) + FRAME_ROWS
@@ -42,11 +48,11 @@ share fn suggestion_rows(model) -> Int = {
 }
 
 /// The rows under the top bar left for panels.
-share fn body_rows(model) -> Int = max(0, model.size[1] - CHROME_ROWS - suggestion_rows(model))
+share fn body_rows(model: Model) -> Int = max(0, model.size[1] - CHROME_ROWS - suggestion_rows(model))
 
 /// The dashboard's columns: each `{ width, panels: [{ panel, height }] }`.
 /// One column holding one panel when the window is narrow or zoomed.
-share fn plan_columns(model) = {
+share fn plan_columns(model: Model) -> [ColumnPlan] = {
     let (width, height) = (model.size[0], body_rows(model))
     if model.mode == "zoom" => return [{ width: width, panels: [{ panel: model.focus, height: height }] }]
     let columns = LAYOUT_PANELS[model.layout] ?? LAYOUT_PANELS.overview
@@ -62,15 +68,15 @@ share fn plan_columns(model) = {
 }
 
 /// Each shown panel's `(width, height)`.
-share fn panel_sizes(model) = fold(plan_columns(model), #{}, (sizes, planned) =>
+share fn panel_sizes(model: Model) -> Map<String, (Int, Int)> = fold(plan_columns(model), #{}, (sizes, planned) =>
     fold(planned.panels, sizes, (all, placed) => map_set(all, placed.panel, (planned.width, placed.height))))
 
 // Three columns folded into two: the third's panels go under the second.
-fn regroup_columns(columns, count) =
+fn regroup_columns(columns: [[String]], count: Int) -> [[String]] =
     if len(columns) <= count => columns
     else => take(columns, count - 1) + [flatten(skip(columns, count - 1))]
 
-fn column_widths(count, width) = {
+fn column_widths(count: Int, width: Int) -> [Int] = {
     let usable = width - COLUMN_GAP * (count - 1)
     match count {
         3 => {
@@ -88,7 +94,7 @@ fn column_widths(count, width) = {
 
 // Panels one above another in a column: markets as tall as its symbols,
 // the rest sharing what is left.
-fn stack_heights(model, every_panel, height) = {
+fn stack_heights(model: Model, every_panel: [String], height: Int) -> [PanelPlace] = {
     let panels = panels_that_fit(every_panel, model.focus, height)
     let others_least = (len(panels) - 1) * LEAST_PANEL_ROWS
     let markets_rows = clamp(len(model.watchlist) + FRAME_ROWS, LEAST_PANEL_ROWS, max(LEAST_PANEL_ROWS, min(height / 2, height - others_least)))
@@ -106,7 +112,7 @@ fn stack_heights(model, every_panel, height) = {
 // A column too short for all its panels keeps the focused one and as
 // many of the rest, in order, as have room for a frame and two rows;
 // the others are still a digit away.
-fn panels_that_fit(panels, focus, height) = {
+fn panels_that_fit(panels: [String], focus: String, height: Int) -> [String] = {
     let room = max(1, height / LEAST_PANEL_ROWS)
     if len(panels) <= room => return panels
     let others = take(filter(panels, (panel) => panel != focus), if contains(panels, focus) => room - 1 else => room)
@@ -121,7 +127,7 @@ share fn scrolled_top(top: Int, at: Int, rows: Int, count: Int) -> Int = {
 }
 
 /// `model` with every shown list's first row kept up to date.
-share fn with_tops(model) = {
+share fn with_tops(model: Model) -> Model = {
     let sizes = panel_sizes(model)
     let tops = fold(map_keys(sizes), model.tops ?? #{}, (all, panel) => {
         let list_rows = max(1, sizes[panel][1] - FRAME_ROWS)

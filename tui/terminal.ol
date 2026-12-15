@@ -14,7 +14,7 @@ use heddle { default_backend }
 /// The input events to pass on for `event`, given the rows the terminal
 /// had: a resize that changes the height, and the window taking the
 /// focus back, are followed by a repaint.
-share fn events_to_pass(rows_before, event) =
+share fn events_to_pass(rows_before: Int | (), event: Map) -> [Map] =
     if event.type == "resize" && rows_before != () && event.rows != rows_before => [event, REPAINT]
     else if event.type == "focus" && event.focused == true => [event, REPAINT]
     else => [event]
@@ -24,7 +24,7 @@ share let REPAINT = { type: "signal", name: "cont" }
 
 /// The terminal to run in: Heddle's, its input passed through
 /// `events_to_pass`.
-share fn ohmen_terminal(inner = default_backend()) = {
+share fn ohmen_terminal(inner: Map = default_backend()) -> Map = {
     if inner.name != "tty" => return inner
     { ...inner, listen: (inbox) => {
         let relay = chan.new()
@@ -34,7 +34,7 @@ share fn ohmen_terminal(inner = default_backend()) = {
     } }
 }
 
-fn forward_input(relay, inbox, first_rows) = {
+fn forward_input(relay: Any, inbox: Any, first_rows: Int) -> () = {
     let mut rows = first_rows
     let mut open = true
     while open {

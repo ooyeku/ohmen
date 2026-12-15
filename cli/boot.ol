@@ -5,12 +5,16 @@
 //! from the cache at once and the network only brings it up to date.
 
 use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, STORE_FILE_NAME }
-use core.config { DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
+use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
+use tui.model { Boot }
 
 let CONFIG_FILE_NAME = "config.toml"
 let FIRST_RUN_KEY = "followed_starting_feeds"
+
+/// The settings as read: `problem` is why the defaults stand in, or `""`.
+share type ConfigRead = { config: Config, problem: String }
 
 /// The folder the settings live in: `$OHMEN_HOME` when set (tests and a
 /// second profile), else `$XDG_CONFIG_HOME/ohmen`, else `~/.config/ohmen`.
@@ -28,7 +32,7 @@ share fn config_path() -> String = fs.join([config_folder(), CONFIG_FILE_NAME])
 /// The settings, the file written with its defaults when there is none;
 /// `{ config, problem }`, `problem` the reason the defaults stand in
 /// (the file does not parse, a value is wrong) or `""`.
-share fn read_config(path: String) = {
+share fn read_config(path: String) -> ConfigRead = {
     if !fs.exists(path) => {
         // A first run: the file is written with its defaults. Failing to
         // write it only means the defaults stand in, so the failure is let go.
@@ -47,7 +51,7 @@ share fn read_config(path: String) = {
 /// Open the store and read everything the first frame needs: answer the
 /// boot record `ohmen_program` takes, or `Err` when the store cannot be
 /// opened.
-share fn read_boot() = {
+share fn read_boot() -> Result<Boot, String> = {
     let now = time.now_ms() / 1000
     let settings = read_config(config_path())
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
@@ -80,7 +84,7 @@ share fn read_boot() = {
 // On a first run, follow the starting feeds and the headline sources, so
 // no panel is empty; never again after, so a feed the reader dropped
 // stays dropped.
-fn follow_starting_feeds(store) = {
+fn follow_starting_feeds(store: Any) -> Result<(), String> = {
     if load_meta(store, FIRST_RUN_KEY) == true => return Ok(())
     for feed in DEFAULT_FEEDS { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "feed" }))? }
     for feed in DEFAULT_HEADLINE_SOURCES { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "headline" }))? }
@@ -89,7 +93,7 @@ fn follow_starting_feeds(store) = {
 }
 
 // The machine's offset from UTC now, as its clock says it.
-fn local_offset_seconds() = match os.exec(["date", "+%z"]) {
+fn local_offset_seconds() -> Int = match os.exec(["date", "+%z"]) {
     Ok(run) if run.code == 0 => {
         let text = str.trim(run.stdout)
         let sign = if str.starts_with(text, "-") => -1 else => 1

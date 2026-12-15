@@ -4,18 +4,30 @@
 //! bad, is written to the store with when the feed may run again.
 
 use core.feed { parse_feed }
+use core.item { Item }
 use core.store { StoredFeed, save_feed, save_items }
 use core.schedule { slot_after_success, slot_after_failure }
-use core.html { html_to_document }
+use core.html { Document, html_to_document }
 use core.xml { elements_named }
-use fetch.net { body_of }
+use fetch.net { Response, body_of }
 
 let NOT_MODIFIED = 304
+
+/// One feed fetched: the feed brought up to date, the entries it
+/// brought, and `"new"`, `"unchanged"` or the error.
+share type FeedAnswer = { feed: StoredFeed, items: [Item], outcome: String }
+
+/// Every feed due, fetched: each feed brought up to date, the entries
+/// they brought, and each failure as `(url, why)`.
+share type FeedsRefreshed = { feeds: [StoredFeed], items: [Item], failures: [(String, String)] }
+
+/// An article's page, read as a Document.
+share type Article = { url: String, document: Document }
 
 /// Fetch one feed at `now`, its pace `every` seconds: answer `{ feed,
 /// items, outcome }`, `feed` with its validators, failures and next run
 /// brought up to date, `outcome` `"new"`, `"unchanged"` or the error.
-share fn fetch_feed(get, feed: StoredFeed, every: Int, now: Int) = {
+share fn fetch_feed(get: (String, Map) -> Result<Response, String>, feed: StoredFeed, every: Int, now: Int) -> FeedAnswer = {
     let mut headers = #{}
     if feed.etag != "" => { headers = map_set(headers, "if-none-match", feed.etag) }
     if feed.last_modified != "" => { headers = map_set(headers, "if-modified-since", feed.last_modified) }
@@ -59,7 +71,7 @@ share fn fetch_feed(get, feed: StoredFeed, every: Int, now: Int) = {
 /// Fetch every feed of `feeds` side by side and keep what came back in
 /// `store` (when given): answer `{ feeds, items, failures }`, `failures`
 /// a list of `(url, why)`.
-share fn refresh_feeds(store, get, feeds: [StoredFeed], every: Int, now: Int) = {
+share fn refresh_feeds(store: Any, get: (String, Map) -> Result<Response, String>, feeds: [StoredFeed], every: Int, now: Int) -> Result<FeedsRefreshed, String> = {
     let answers = par_map(feeds, (feed) => fetch_feed(get, feed, every, now))
     let items = flatten(map(answers, (answer) => answer.items))
     if store != () => {
@@ -75,19 +87,19 @@ share fn refresh_feeds(store, get, feeds: [StoredFeed], every: Int, now: Int) = 
 /// Fetch an article's page and read it as a Document: the page's
 /// `<article>` (the longest, when there are several), else its `<main>`,
 /// else all of it.
-share fn fetch_article(get, url: String) = {
+share fn fetch_article(get: (String, Map) -> Result<Response, String>, url: String) -> Result<Article, String> = {
     let page = body_of(get(url, #{})?)?
     Ok({ url: url, document: html_to_document(article_part(page)) })
 }
 
-fn article_part(page) = {
+fn article_part(page: String) -> String = {
     let articles = elements_named(page, "article")
     if len(articles) > 0 => return (col.max_by(articles, (article) => str.length(article.inner))).inner
     let main_parts = elements_named(page, "main")
     if len(main_parts) > 0 => main_parts[0].inner else => page
 }
 
-fn header_text(headers, name) = {
+fn header_text(headers: Any, name: String) -> String | () = {
     let value = (headers ?? #{})[name]
     if value == () => () else if typeof(value) == "List" => show(first(value) ?? "") else => show(value)
 }

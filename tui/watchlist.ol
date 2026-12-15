@@ -11,7 +11,7 @@ use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.store { save_meta }
 use core.config { config_text_with_list }
 use fetch.markets { fetch_symbol_search }
-use tui.model { with_rows, selected_row }
+use tui.model { Boot, Model, Message, with_rows, selected_row }
 use tui.common { with_undo, with_notice, store_effect, fetched_value }
 use tui.fetching { quotes_effect }
 
@@ -20,7 +20,7 @@ let MOST_SYMBOL_CHOICES = 8
 let SEARCH_PAUSE_MS = 250
 
 /// `:quote add AAPL` and `:quote remove AAPL`.
-share fn change_watchlist(boot, model, words) = {
+share fn change_watchlist(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = {
     let action = str.to_lower(first(words) ?? "")
     let symbols = map(skip(words, 1), str.to_upper)
     if len(symbols) == 0 => return with_notice(model, ":quote add AAPL  or  :quote remove AAPL")
@@ -32,14 +32,14 @@ share fn change_watchlist(boot, model, words) = {
 }
 
 /// The watchlist and favourites set, kept, and the notice `words` shown.
-share fn set_watchlist(boot, model, watchlist, words, favourites = ()) = {
+share fn set_watchlist(boot: Boot, model: Model, watchlist: [String], words: String, favourites: [String] | () = ()) -> (Model, [Map]) = {
     let kept_favourites = filter(favourites ?? model.favourites, (symbol) => contains(watchlist, symbol))
     let changed = with_rows({ ...model, watchlist: watchlist, favourites: kept_favourites })
     let (noticed, effects) = with_notice(changed, words)
     (noticed, effects + kept_effects(boot, watchlist, kept_favourites))
 }
 
-fn add_symbols(boot, model, symbols) = {
+fn add_symbols(boot: Boot, model: Model, symbols: [String]) -> (Model, [Map]) = {
     let fresh = filter(symbols, (symbol) => !contains(model.watchlist, symbol))
     if len(fresh) == 0 => return with_notice(model, `${str.join(symbols, ", ")} is already in the watchlist`)
     let remembered = with_undo(model, { kind: "watchlist", before: model.watchlist, favourites_before: model.favourites })
@@ -49,19 +49,19 @@ fn add_symbols(boot, model, symbols) = {
     (with_rows(selected), effects + [quotes_effect(boot, changed, fresh)])
 }
 
-fn remove_symbols(boot, model, symbols) = {
+fn remove_symbols(boot: Boot, model: Model, symbols: [String]) -> (Model, [Map]) = {
     let remembered = with_undo(model, { kind: "watchlist", before: model.watchlist, favourites_before: model.favourites })
     set_watchlist(boot, remembered, filter(model.watchlist, (symbol) => !contains(symbols, symbol)), `Removed ${str.join(symbols, ", ")}. u brings it back`)
 }
 
 /// d: remove the symbol under the cursor.
-share fn remove_selected_symbol(boot, model) = {
+share fn remove_selected_symbol(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () => (model, []) else => remove_symbols(boot, model, [row.id])
 }
 
 /// f: star the symbol under the cursor, or take its star away.
-share fn toggle_favourite(boot, model) = {
+share fn toggle_favourite(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () => return (model, [])
     let starred = contains(model.favourites, row.id)
@@ -70,7 +70,7 @@ share fn toggle_favourite(boot, model) = {
 }
 
 /// J and K: move a starred symbol down or up among the stars.
-share fn move_favourite(boot, model, step: Int) = {
+share fn move_favourite(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () || !contains(model.favourites, row.id) => return with_notice(model, "Star a symbol with f to move it")
     let at = first(filter(0..len(model.favourites), (index) => model.favourites[index] == row.id))
@@ -82,7 +82,7 @@ share fn move_favourite(boot, model, step: Int) = {
 }
 
 /// p: the chart the Markets layout opens on.
-share fn pin_chart(boot, model) = {
+share fn pin_chart(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () => return (model, [])
     let (noticed, effects) = with_notice({ ...model, chart_symbol: row.id }, `The Markets layout opens on ${row.id}`)
@@ -91,14 +91,14 @@ share fn pin_chart(boot, model) = {
 
 /// a: the symbol box. Suggestions from Yahoo's search come in as you
 /// type; up and down choose one, Enter adds it.
-share fn ask_for_symbol(model) = {
+share fn ask_for_symbol(model: Model) -> (Model, [Map]) = {
     let opened = { ...model, command: input_state(""), command_purpose: "symbol", symbol_choices: [], symbol_at: 0, symbol_query: "" }
     (opened, [focus("command")])
 }
 
 /// A keystroke in the symbol box: the text changes now, the search
 /// waits for a pause in typing.
-share fn edit_symbol_box(model, edit) = {
+share fn edit_symbol_box(model: Model, edit: Map | String) -> (Model, [Map]) = {
     let command = input_edit(model.command, edit)
     let typed = str.trim(input_value(command))
     let changed = { ...model, command: command }
@@ -107,19 +107,19 @@ share fn edit_symbol_box(model, edit) = {
 }
 
 /// The pause is over: search, if the box still says the same thing.
-share fn search_symbol_box(boot, model, typed: String) = {
+share fn search_symbol_box(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
     if model.command_purpose != "symbol" || str.trim(input_value(model.command)) != typed => return (model, [])
     (model, [task("symbols.found", () => fetch_symbol_search(boot.get, typed), { key: "symbols" })])
 }
 
 /// Up and down in the symbol box.
-share fn move_in_choices(model, step: Int) =
+share fn move_in_choices(model: Model, step: Int) -> Model =
     { ...model, symbol_at: clamp((model.symbol_at ?? 0) + step, 0, max(0, len(model.symbol_choices ?? []) - 1)) }
 
 /// Enter in the symbol box: the chosen suggestion is added. Typed before
 /// any suggestion came, the symbol is looked up first: added when Yahoo
 /// knows it, named as unknown when it does not.
-share fn add_from_symbol_box(boot, model) = {
+share fn add_from_symbol_box(boot: Boot, model: Model) -> (Model, [Map]) = {
     let typed = str.trim(input_value(model.command))
     let choices = if model.symbol_query == typed => model.symbol_choices ?? [] else => []
     let closed = close_symbol_box(model)
@@ -134,11 +134,11 @@ share fn add_from_symbol_box(boot, model) = {
 }
 
 /// Esc in the symbol box.
-share fn close_symbol_box(model) = { ...model, command: (), command_purpose: (), symbol_choices: [], symbol_query: "", symbol_at: 0 }
+share fn close_symbol_box(model: Model) -> Model = { ...model, command: (), command_purpose: (), symbol_choices: [], symbol_query: "", symbol_at: 0 }
 
 /// The search's matches: suggestions while the box is open, or the
 /// answer to a symbol typed and entered before they came.
-share fn on_symbols_found(boot, model, message) = match fetched_value(message, ["query", "matches"]) {
+share fn on_symbols_found(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match fetched_value(message, ["query", "matches"]) {
     Err(why) => if model.symbol_pending != () => with_notice({ ...model, symbol_pending: () }, "Could not reach Yahoo's symbol search: " + why) else => (model, []),
     Ok(answer) => {
         if model.command_purpose == "symbol" && str.trim(input_value(model.command)) == answer.query =>
@@ -154,12 +154,12 @@ share fn on_symbols_found(boot, model, message) = match fetched_value(message, [
 }
 
 // Keep both lists: in the store, and in config.toml when there is one.
-fn kept_effects(boot, watchlist, favourites) =
+fn kept_effects(boot: Boot, watchlist: [String], favourites: [String]) -> [Map] =
     store_effect(boot, (store) => save_meta(store, "watchlist", watchlist))
     + store_effect(boot, (store) => save_meta(store, "favourites", favourites))
     + (if boot.config_path == () => [] else => [task("config.saved", () => write_markets_settings(boot.config_path, watchlist, favourites))])
 
-fn write_markets_settings(path, watchlist, favourites) = {
+fn write_markets_settings(path: String, watchlist: [String], favourites: [String]) -> Result<(), String> = {
     let text = fs.read_file(path)?
     let changed = text |> config_text_with_list("markets", "watchlist", watchlist) |> config_text_with_list("markets", "favourites", favourites)
     if changed == text => Ok(()) else => fs.write_file(path, changed)
