@@ -1,0 +1,30 @@
+ Ω ohmen    Tue 15 Dec   17:27                                                     System
+
+┏━  System  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ up 4d 1h · load 1.62 1.48 1.31 · battery 64% ━┓
+┃ CPU          to 40%   Memory                Network               Disk                 ┃
+┃ 13%  8 cores          15.3 GB  of 24.0 G…   ↓ 72.2 KB/s  ↑ 25.…   read 58.6 KB/s  wr…  ┃
+┃                                                ⢰    ⡆   ⢸    ⡇        ⣿     ⡇    ⢸     ┃
+┃   ⢸             ⣿                     ⣀⣀⣀      ⢸    ⡇   ⢸    ⡇        ⣿     ⡇    ⢸     ┃
+┃   ⢸      ⣤      ⣿     ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢀⣀⣀⣸ ⣀⣀⣀⡇⣀⣀⣀⣸⢀⣀⣀⣀⡇⣀   ⣀⣀⣀⣀⣿⢀⣀⣀⣀⣀⡇⣀⣀⣀⣀⣸ ⣀⣀  ┃
+┃ ⣴⣶⣾⣤⣀⡀   ⣿   ⢀⣀⣤⣿⣶⣦   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉   ⠹⠈⠉⠹ ⠉⠹⠇⠉⠉⠇⠉⠉⠇⠈⠉⠿⠈⠉  ┃
+┃ ⣿⣿⣿⣿⣿⣿⣦⣤⣀⣿⣀⣤⣴⣿⣿⣿⣿⣿⣿   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿                                              ┃
+┃                                                                                        ┃
+┃  1 ━─────   9%   6 ━─────  24%               apps        ━━━──────  9.27 GB            ┃
+┃  2 ━─────  12%   7 ━━────  27%               wired       ━────────  3.29 GB            ┃
+┃  3 ━─────  15%   8 ━━────  30%               compressed  ━────────  2.77 GB            ┃
+┃  4 ━─────  18%                               cached      ━━━──────  6.70 GB            ┃
+┃  5 ━─────  21%                               swap        ━━━━─────  829 MB of 2.00 GB  ┃
+┃                                                                                        ┃
+┃      PID Name                             User      CPU% ▾   Memory State     Started  ┃
+┃ ›    412 Editor                           ada         12.7   891 MB sleeping  1d ago   ┃
+┃      900 WindowServer                     _windows…    8.8   293 MB sleeping  1d ago   ┃
+┃     1020 Browser                          ada          6.3  1.38 GB sleeping  1d ago   ┃
+┃     1200 language-server --stdio          ada          5.2   410 MB sleeping  1d ago   ┃
+┃     1031 Browser Helper (Renderer)        ada          4.5   801 MB sleeping  1d ago   ┃
+┃     1032 Browser Helper (GPU)             ada          2.8   303 MB sleeping  1d ago   ┃
+┃      415 Editor Helper                    ada          2.6   176 MB sleeping  1d ago   ┃
+┃      230 mds_stores                       root         1.8   215 MB sleeping  1d ago   ┃
+┃     1301 Terminal                         ada          1.5   156 MB sleeping  1d ago   ┃
+┃     1303 ohmen                            ada          1.4  93.8 MB sleeping  1d ago   ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  1 unread   j k move   ↵ detail   esc back   c sort c m p n   ? keys

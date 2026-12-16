@@ -1,0 +1,35 @@
+ Ω ohmen    Tue 15 Dec   17:27                                                                                   System
+
+┏━  System  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ up 4d 1h · load 1.62 1.48 1.31 · battery 64% ━┓
+┃ CPU                 to 40%   Memory                       Network     peak 1.25 MB/s   Disk        peak 2.54 MB/s    ┃
+┃ 13%  8 cores                 15.3 GB  of 24.0 GB · pre…   ↓ 72.2 KB/s  ↑ 25.5 KB/s     read 58.6 KB/s  write 146…    ┃
+┃                                                                ⣶     ⣶     ⣿     ⣿           ⡇      ⢸⡇      ⢸⡇       ┃
+┃    ⣿                  ⢸                            ⢀⣀⣀⣀        ⣿     ⣿     ⣿     ⣿           ⡇      ⢸⡇      ⢸⡇       ┃
+┃    ⣿        ⢠⡄        ⢸      ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢀⣀⣀⣀⣀⣿⢀⣀⣀⣀⣀⣿⢀⣀⣀⣀⣀⣿ ⣀⣀⣀⣀⣿ ⣀   ⣀⣀⣀⣀⣀⣀⡇⢀⣀⣀⣀⣀⣀⣸⡇⢀⣀⣀⣀⣀⣀⣸⡇⣀⣀⣀    ┃
+┃ ⣴⣶⣶⣿⣤⣤⣀⡀    ⢸⡇     ⣀⣠⣤⣼⣶⣶⣦   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉   ⠹⠇⠈⠉⠉⠿⠈⠉⠉⠹ ⠉⠉⠹⠇⠈⠉⠉⠿⠈⠉⠉⠹ ⠉⠉    ┃
+┃ ⣿⣿⣿⣿⣿⣿⣿⣿⣷⣦⣤⣀⣸⣇⣀⣠⣤⣶⣿⣿⣿⣿⣿⣿⣿⣿   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿                                                              ┃
+┃                                                                                                                      ┃
+┃  1 ━─────   9%   6 ━─────  24%                              apps        ━━━━━━━━━───────────────  9.27 GB            ┃
+┃  2 ━─────  12%   7 ━━─╭─ Editor · 412 ───────────────────────────────────────────────────────╮──  3.29 GB            ┃
+┃  3 ━─────  15%   8 ━━─│ Command   /Applications/Editor.app/Contents/MacOS/Editor --restore   │──  2.77 GB            ┃
+┃  4 ━─────  18%        │ Folder    /Users/ada/Projects/garden                                 │──  6.70 GB            ┃
+┃  5 ━─────  21%        │ Listening 127.0.0.1:5173                                             │──  829 MB of 2.00 GB  ┃
+┃                       │ User      ada                                                        │                       ┃
+┃      PID Name         │ Started   1d ago                                                     │          22 processes ┃
+┃ ›    412 Editor       │ Children  Editor Helper 415, language-server --stdio 1200            │                       ┃
+┃      900 WindowServer │                                                                      │                       ┃
+┃     1020 Browser      │                                                 [ Close ]  [ Stop… ] │                       ┃
+┃     1200 language-serv╰──────────────────────────────────────────────────────────────────────╯                       ┃
+┃     1031 Browser Helper (Renderer)              ada          4.5   801 MB sleeping  1d ago                           ┃
+┃     1032 Browser Helper (GPU)                   ada          2.8   303 MB sleeping  1d ago                           ┃
+┃      415 Editor Helper                          ada          2.6   176 MB sleeping  1d ago                           ┃
+┃      230 mds_stores                             root         1.8   215 MB sleeping  1d ago                           ┃
+┃     1301 Terminal                               ada          1.5   156 MB sleeping  1d ago                           ┃
+┃     1303 ohmen                                  ada          1.4  93.8 MB sleeping  1d ago                           ┃
+┃     1033 Browser Helper                         ada          1.1   117 MB sleeping  1d ago                           ┃
+┃     1410 Music                                  ada          1.1   205 MB sleeping  1d ago                           ┃
+┃      260 coreaudiod                             _coreaud…    0.8  29.3 MB sleeping  1d ago                           ┃
+┃      210 logd                                   root         0.7  41.0 MB sleeping  1d ago                           ┃
+┃      240 airportd                               root         0.5  17.6 MB sleeping  1d ago                           ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  1 unread                                                                       esc close   ? keys

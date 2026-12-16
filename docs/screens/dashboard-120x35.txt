@@ -1,34 +1,34 @@
- Ω ohmen    Tue 15 Dec   23:24                                                                 Overview  ›  Hacker News
+ Ω ohmen    Wed 16 Dec   00:20                                                                 Overview  ›  Hacker News
 
 ┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────╮
-┃ ›   1   Researcher releases iOS zero-day af…   874↑  412  13h ┃ │   World                                            │
-┃     2   Fibmalloc, the new fastest general-…    62    17  11h ┃ │     Brazil Indigenous chief and ‘Guardian of…   +3 │
-┃     3   The Anthropic and OpenAI SDKs blew …    76    20  13h ┃ │     Watch: Crowds cross border in major Ukra…   +1 │
-┃     4   Ask HN: How do I stop getting dumber   294   247  13h ┃ │     UN decries Haiti raids that killed nearl…   +1 │
-┃     5   Go Contributions in the LLM Era        135    21  14h ┃ │     Toxic gas stalls rescue of 50 miners tra…   +1 │
-┃     6   ZRuby: A Ruby Implementation in Zig     91    12  13h ┃ ╰────────────────────────────────────────────────────╯
-┃     7   Principles of Loop Engineering         429   280  17h ┃ ╭─ Feeds  All  Blogs 149  Languages 20 …  211 unread ─
-┃     8   Owl Attacks Persist Outside Boston,…    86    64   3d ┃ │     How GitHub Copilot Fusion can save ener…   13h │
-┃     9   Sprites 2                               43    19  12h ┃ │   • Local privilege escalation via Accounts…   14h │
-┃    10   This Weight Does Not Spark Joy          69     6  14h ┃ │   • [$] Cancellation support in BPF            14h │
-┃    11   SoundSource 6.3 and New macOS Permi…    22     7   3d ┃ │   • Security updates for Tuesday               15h │
-┃    12   Show HN: QR Torture Lab – 112 simul…    30     4   3d ┃ │   • Refactoring tables in Datasette with "e…    1d │
-┃    13   Perplexity: The Browser in the Agen…    65    35  14h ┃ ╰────────────────────────────────────────────────────╯
-┃    14   Windows testing 2 new sub system Nt…    17    10  12h ┃ ╭─ Markets ─────────────────────────────────── open ─╮
-┃    15   GPT-6.3 Astra is a beast at video c…   872   406   1d ┃ │   Watchlist  7                   Last     Chg%     │
-┃    16   Wisdom, believed to be the oldest w…   136    47   3d ┃ │     ^GSPC    S&P 500         6,924.16   -0.87% old │
-┃    17   Skydive                               1.6k  1.4k   1d ┃ │     ^IXIC    NASDAQ Com…    23,227.59   -0.35% old │
-┃    18   HarnessKG: Evolving Hypergraph Memo…    24     2  13h ┃ │     ^DJI     Dow Jones …    47,824.05   -1.39% old │
-┃    19   I found a bird in Gaussian primes, …     5     0   2d ┃ │     AAPL     Apple Inc.        328.30   -1.32% old │
-┃    20   Kyber – An OSS in-database reactivi…    22     4  12h ┃ │     MSFT     Microsoft …       421.62   -1.54% old │
-┃    21   ChatGPT: Chat, Work and Codex now s…    84    56  12h ┃ │     NVDA     NVIDIA Cor…       120.34   -2.65% old │
-┃    22   Polish Diacritics: How To?             110    66   1d ┃ ╰────────────────────────────────────────────────────╯
-┃    23   Ask HN: Are you using your co-worke…    18    14  11h ┃ ╭─ To-dos ───────────────────────────────────────────╮
-┃    24   Spanish court has ordered Proton to…   112    72  13h ┃ │   Upcoming                                       1 │
-┃    25   Beal's Conjecture has been solved b…    37    11  14h ┃ │   ○ renew passport                  #admin  25 Dec │
-┃    26   "Christmascene": A Christmas tree i…    59     6   3d ┃ │                                                    │
-┃    27   Amazon’s email campaign against NYC…   130    64  12h ┃ │                                                    │
-┃    28   A Programmable Firewall for Linux       34     4  14h ┃ │                                                    │
+┃ ›   1   Researcher releases iOS zero-day af…   874↑  412  14h ┃ │   World                                            │
+┃     2   Fibmalloc, the new fastest general-…    62    17  12h ┃ │     Brazil Indigenous chief and ‘Guardian of…   +3 │
+┃     3   The Anthropic and OpenAI SDKs blew …    76    20  14h ┃ │     Watch: Crowds cross border in major Ukra…   +1 │
+┃     4   Ask HN: How do I stop getting dumber   294   247  14h ┃ ╰────────────────────────────────────────────────────╯
+┃     5   Go Contributions in the LLM Era        135    21  15h ┃ ╭─ Feeds  All  Blogs 149  Languages 20 …  211 unread ─
+┃     6   ZRuby: A Ruby Implementation in Zig     91    12  14h ┃ │     How GitHub Copilot Fusion can save ener…   14h │
+┃     7   Principles of Loop Engineering         429   280  18h ┃ │   • Local privilege escalation via Accounts…   15h │
+┃     8   Owl Attacks Persist Outside Boston,…    86    64   3d ┃ │   • [$] Cancellation support in BPF            15h │
+┃     9   Sprites 2                               43    19  13h ┃ ╰────────────────────────────────────────────────────╯
+┃    10   This Weight Does Not Spark Joy          69     6  15h ┃ ╭─ Markets ─────────────────────────────────── open ─╮
+┃    11   SoundSource 6.3 and New macOS Permi…    22     7   3d ┃ │   Watchlist  7                   Last     Chg%     │
+┃    12   Show HN: QR Torture Lab – 112 simul…    30     4   3d ┃ │     ^GSPC    S&P 500         6,924.16   -0.87% old │
+┃    13   Perplexity: The Browser in the Agen…    65    35  15h ┃ │     ^IXIC    NASDAQ Com…    23,227.59   -0.35% old │
+┃    14   Windows testing 2 new sub system Nt…    17    10  13h ┃ │     ^DJI     Dow Jones …    47,824.05   -1.39% old │
+┃    15   GPT-6.3 Astra is a beast at video c…   872   406   1d ┃ │     AAPL     Apple Inc.        328.30   -1.32% old │
+┃    16   Wisdom, believed to be the oldest w…   136    47   3d ┃ │     MSFT     Microsoft …       421.62   -1.54% old │
+┃    17   Skydive                               1.6k  1.4k   1d ┃ │     NVDA     NVIDIA Cor…       120.34   -2.65% old │
+┃    18   HarnessKG: Evolving Hypergraph Memo…    24     2  14h ┃ ╰────────────────────────────────────────────────────╯
+┃    19   I found a bird in Gaussian primes, …     5     0   2d ┃ ╭─ System ───────────────────────────────────────────╮
+┃    20   Kyber – An OSS in-database reactivi…    22     4  13h ┃ │ CPU     ━───────────────────  5%  load 1.73        │
+┃    21   ChatGPT: Chat, Work and Codex now s…    84    56  13h ┃ │ Memory  ━━━━━━━━━━━━━━──────  16.5 GB of 24.0 GB   │
+┃    22   Polish Diacritics: How To?             110    66   1d ┃ │ Network ↓ 9.49 MB/s   ↑ 77.3 KB/s                  │
+┃    23   Ask HN: Are you using your co-worke…    18    14  12h ┃ │ Disk    1.98 MB/s   battery 80%, on power          │
+┃    24   Spanish court has ordered Proton to…   112    72  14h ┃ │ Busiest WindowServer 11%  ·  studio 6%             │
+┃    25   Beal's Conjecture has been solved b…    37    11  15h ┃ ╰────────────────────────────────────────────────────╯
+┃    26   "Christmascene": A Christmas tree i…    59     6   3d ┃ ╭─ To-dos ───────────────────────────────────────────╮
+┃    27   Amazon’s email campaign against NYC…   130    64  13h ┃ │   Upcoming                                       1 │
+┃    28   A Programmable Firewall for Linux       34     4  15h ┃ │   ○ renew passport                  #admin  25 Dec │
 ┃    29   How to get P-384 certificates from …   249    95   4d ┃ │                                                    │
 ┃    30   Technical Review at Oxide              485   164   1d ┃ │                                                    │
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────╯

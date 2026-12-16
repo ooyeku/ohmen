@@ -1,34 +1,34 @@
- Ω ohmen    Tue 15 Dec   23:24                                                                                                                             Overview  ›  Hacker News
+ Ω ohmen    Wed 16 Dec   00:18                                                                                                                             Overview  ›  Hacker News
 
 ┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────────╮ ╭─ Markets ────────────────────────────── open ─╮
-┃ ›   1   Researcher releases iOS zero-day after no…   874↑  412  13h ┃ │   World                                                │ │   Watchlist  7              Last     Chg%     │
-┃     2   Fibmalloc, the new fastest general-purpos…    62    17  11h ┃ │     Brazil Indigenous chief and ‘Guardian of the…   +3 │ │     ^GSPC    S&P 5…     6,924.16   -0.87% old │
+┃ ›   1   Researcher releases iOS zero-day after no…   874↑  412  14h ┃ │   World                                                │ │   Watchlist  7              Last     Chg%     │
+┃     2   Fibmalloc, the new fastest general-purpos…    62    17  12h ┃ │     Brazil Indigenous chief and ‘Guardian of the…   +3 │ │     ^GSPC    S&P 5…     6,924.16   -0.87% old │
 ┃     3   The Anthropic and OpenAI SDKs blew up my …    76    20  13h ┃ │     Watch: Crowds cross border in major Ukraine-…   +1 │ │     ^IXIC    NASDA…    23,227.59   -0.35% old │
-┃     4   Ask HN: How do I stop getting dumber         294   247  13h ┃ │     UN decries Haiti raids that killed nearly 30…   +1 │ │     ^DJI     Dow J…    47,824.05   -1.39% old │
-┃     5   Go Contributions in the LLM Era              135    21  14h ┃ │     Toxic gas stalls rescue of 50 miners trapped…   +1 │ │     AAPL     Apple…       328.30   -1.32% old │
-┃     6   ZRuby: A Ruby Implementation in Zig           91    12  13h ┃ │     Planes collide at JFK Airport, injuring three   +1 │ │     MSFT     Micro…       421.62   -1.54% old │
-┃     7   Principles of Loop Engineering               429   280  17h ┃ │   Tech                                                 │ │     NVDA     NVIDI…       120.34   -2.65% old │
+┃     4   Ask HN: How do I stop getting dumber         294   247  14h ┃ │     UN decries Haiti raids that killed nearly 30…   +1 │ │     ^DJI     Dow J…    47,824.05   -1.39% old │
+┃     5   Go Contributions in the LLM Era              135    21  15h ┃ │     Toxic gas stalls rescue of 50 miners trapped…   +1 │ │     AAPL     Apple…       328.30   -1.32% old │
+┃     6   ZRuby: A Ruby Implementation in Zig           91    12  14h ┃ │     Planes collide at JFK Airport, injuring three   +1 │ │     MSFT     Micro…       421.62   -1.54% old │
+┃     7   Principles of Loop Engineering               429   280  18h ┃ │   Tech                                                 │ │     NVDA     NVIDI…       120.34   -2.65% old │
 ┃     8   Owl Attacks Persist Outside Boston, Despi…    86    64   3d ┃ │     Spotify expands audiobook offerings with 30-…   +1 │ ╰───────────────────────────────────────────────╯
-┃     9   Sprites 2                                     43    19  12h ┃ │     Tesla gets green light to sell its assisted …   +1 │ ╭─ To-dos ──────────────────────────────────────╮
-┃    10   This Weight Does Not Spark Joy                69     6  14h ┃ │     Wikipedia publisher’s hardware costs tripled…      │ │   Upcoming                                  1 │
-┃    11   SoundSource 6.3 and New macOS Permissions     22     7   3d ┃ │     Muse AI now has a Windows app                      │ │   ○ renew passport                     25 Dec │
-┃    12   Show HN: QR Torture Lab – 112 simulated Q…    30     4   3d ┃ │     As Stripe shows no signs of an IPO, Sequoia …      │ │                                               │
-┃    13   Perplexity: The Browser in the Agent API      65    35  14h ┃ │   Business                                             │ │                                               │
-┃    14   Windows testing 2 new sub system NtBasic …    17    10  12h ┃ │     Billionaire Warren Buffett leaves millions f…   +1 │ │                                               │
-┃    15   GPT-6.3 Astra is a beast at video creatio…   872   406   1d ┃ │     10-year Treasury yield slides as traders onc…      │ │                                               │
-┃    16   Wisdom, believed to be the oldest wild bi…   136    47   3d ┃ │     Oracle pops 10% as analysts applaud earnings…      │ │                                               │
-┃    17   Skydive                                     1.6k  1.4k   1d ┃ │     Trump's cyber chief pick invested in Anthrop…      │ │                                               │
-┃    18   HarnessKG: Evolving Hypergraph Memory for…    24     2  13h ┃ │     New York Fed President Williams points to mo…      │ │                                               │
+┃     9   Sprites 2                                     43    19  13h ┃ │     Tesla gets green light to sell its assisted …   +1 │ ╭─ System ──────────────────────────────────────╮
+┃    10   This Weight Does Not Spark Joy                69     6  15h ┃ │     Wikipedia publisher’s hardware costs tripled…      │ │ CPU     ━──────────────  5%  load 1.73        │
+┃    11   SoundSource 6.3 and New macOS Permissions     22     7   3d ┃ │     Muse AI now has a Windows app                      │ │ Memory  ━━━━━━━━━━─────  16.5 GB of 24.0 GB   │
+┃    12   Show HN: QR Torture Lab – 112 simulated Q…    30     4   3d ┃ │     As Stripe shows no signs of an IPO, Sequoia …      │ │ Network ↓ 11.6 KB/s   ↑ 2.34 KB/s             │
+┃    13   Perplexity: The Browser in the Agent API      65    35  15h ┃ │   Business                                             │ │ Disk    219 KB/s   battery 80%, on power      │
+┃    14   Windows testing 2 new sub system NtBasic …    17    10  13h ┃ │     Billionaire Warren Buffett leaves millions f…   +1 │ │ Busiest Claude Helper (Renderer) 31%  ·  Win… │
+┃    15   GPT-6.3 Astra is a beast at video creatio…   872   406   1d ┃ │     10-year Treasury yield slides as traders onc…      │ ╰───────────────────────────────────────────────╯
+┃    16   Wisdom, believed to be the oldest wild bi…   136    47   3d ┃ │     Oracle pops 10% as analysts applaud earnings…      │ ╭─ To-dos ──────────────────────────────────────╮
+┃    17   Skydive                                     1.6k  1.4k   1d ┃ │     Trump's cyber chief pick invested in Anthrop…      │ │   Upcoming                                  1 │
+┃    18   HarnessKG: Evolving Hypergraph Memory for…    24     2  14h ┃ │     New York Fed President Williams points to mo…      │ │   ○ renew passport                     25 Dec │
 ┃    19   I found a bird in Gaussian primes, 16,658…     5     0   2d ┃ │   Science                                              │ │                                               │
-┃    20   Kyber – An OSS in-database reactivity eng…    22     4  12h ┃ ╰────────────────────────────────────────────────────────╯ │                                               │
-┃    21   ChatGPT: Chat, Work and Codex now share u…    84    56  12h ┃ ╭─ Feeds  All  Blogs 149  Languages 20  Eng…  211 unread ─ │                                               │
-┃    22   Polish Diacritics: How To?                   110    66   1d ┃ │     How GitHub Copilot Fusion can save energy o…   13h │ │                                               │
-┃    23   Ask HN: Are you using your co-workers vib…    18    14  11h ┃ │   • Local privilege escalation via AccountsServ…   14h │ │                                               │
-┃    24   Spanish court has ordered Proton to compl…   112    72  13h ┃ │   • [$] Cancellation support in BPF                14h │ │                                               │
-┃    25   Beal's Conjecture has been solved by Open…    37    11  14h ┃ │   • Security updates for Tuesday                   15h │ │                                               │
+┃    20   Kyber – An OSS in-database reactivity eng…    22     4  13h ┃ ╰────────────────────────────────────────────────────────╯ │                                               │
+┃    21   ChatGPT: Chat, Work and Codex now share u…    84    56  13h ┃ ╭─ Feeds  All  Blogs 149  Languages 20  Eng…  211 unread ─ │                                               │
+┃    22   Polish Diacritics: How To?                   110    66   1d ┃ │     How GitHub Copilot Fusion can save energy o…   14h │ │                                               │
+┃    23   Ask HN: Are you using your co-workers vib…    18    14  12h ┃ │   • Local privilege escalation via AccountsServ…   15h │ │                                               │
+┃    24   Spanish court has ordered Proton to compl…   112    72  14h ┃ │   • [$] Cancellation support in BPF                15h │ │                                               │
+┃    25   Beal's Conjecture has been solved by Open…    37    11  15h ┃ │   • Security updates for Tuesday                   15h │ │                                               │
 ┃    26   "Christmascene": A Christmas tree illumin…    59     6   3d ┃ │   • Refactoring tables in Datasette with "extra…    1d │ │                                               │
-┃    27   Amazon’s email campaign against NYC’s Int…   130    64  12h ┃ │   • Quoting Sarah Drasner                           1d │ │                                               │
-┃    28   A Programmable Firewall for Linux             34     4  14h ┃ │   • sqlite-utils 4.4                                1d │ │                                               │
+┃    27   Amazon’s email campaign against NYC’s Int…   130    64  13h ┃ │   • Quoting Sarah Drasner                           1d │ │                                               │
+┃    28   A Programmable Firewall for Linux             34     4  15h ┃ │   • sqlite-utils 4.4                                1d │ │                                               │
 ┃    29   How to get P-384 certificates from Let's …   249    95   4d ┃ │   • Building for the next era: Updates to Cloud…    1d │ │                                               │
 ┃    30   Technical Review at Oxide                    485   164   1d ┃ │   • [$] openSUSE governance referendum 2026         1d │ │                                               │
 ┃                                                                     ┃ │   • Five stable kernels for Monday                  1d │ │                                               │
