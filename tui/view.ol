@@ -12,12 +12,14 @@ use core.weather { weather_words }
 use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
-use core.providers.quotes { Quote }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
 use tui.frame { framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
+use tui.market_page { draw_market_page }
+use tui.hints { hints_for, hint_spans }
+use tui.tour { draw_tour }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
 
 /// The smallest terminal ohmen draws in.
@@ -81,7 +83,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
     let suggestions = if suggestion_height == 0 => [] else => [symbol_suggestions(model, width, suggestion_height)]
     let body_height = body_rows(model)
     let body = match model.mode {
-        "detail" => draw_chart_panel(model, model.detail_symbol, chart_quote(model, model.detail_symbol), (width, body_height), true, "detail"),
+        "detail" => draw_market_page(model, model.detail_symbol ?? "", (width, body_height)),
         "recent" => draw_recent(model, width, body_height),
         _ => draw_columns(model, width, body_height),
     }
@@ -90,7 +92,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ])
+    ] + draw_tour(model))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -105,7 +107,7 @@ fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
             spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], row_width)
         })
     let body = if len(choices) == 0 => column(lines, { width: "fill" }) else => focused_list("suggestions:rows", len(lines), (index) => lines[index], model.symbol_at ?? 0)
-    framed("suggestions", focused_title("Add a symbol"), [("↑↓ choose   enter adds   esc closes", "muted")], (width, rows), true, body)
+    framed("suggestions", focused_title("Add a symbol"), [], (width, rows), true, body)
 }
 
 fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
@@ -130,7 +132,7 @@ fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] =
     panel, width, height, model.focus == panel, model.rows[panel], model.at[panel], (model.tops ?? #{})[panel],
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, if panel == "chart" => [model.detail, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
@@ -138,7 +140,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     if panel == "chart" => {
         let row_entry = selected_row(model, "markets")
         let symbol = if row_entry == () => model.chart_symbol else => row_entry.id
-        return draw_chart_panel(model, symbol, chart_quote(model, symbol), (width, height), false, ())
+        return draw_chart_panel(model, symbol, (width, height), false)
     }
     let rows = model.rows[panel] ?? []
     let list_rows = max(1, height - FRAME_ROWS)
@@ -148,9 +150,9 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
         else if focused => focused_list(panel + ":rows", len(rows), (index) => row_content(model, panel, rows[index], row_width), at)
         else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width))))
-    let title = (if focused => focused_title(PANEL_TITLES[panel]) else => [(PANEL_TITLES[panel], { fg: "heading", bold: true })]) + panel_tabs(model, panel)
-    let options = { context: panel, label: PANEL_TITLES[panel] }
-    framed(panel_key(panel), title, panel_facts(model, panel), (width, height), focused, shown, options)
+    let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel), (entry) => entry[0])
+    let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click" }
+    framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
 }
 
 // The columns a list's marker takes: "› " on the selected row.
@@ -193,37 +195,36 @@ fn quiet_style(style: Any) -> Any =
 // The focused panel's title: the accent turned over.
 fn focused_title(words: String) -> [(String, Any)] = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
 
-// The quote a chart shows: the detail fetched for the chosen range, or
-// the day's quote.
-fn chart_quote(model: Model, symbol: String | ()) -> Quote | () =
-    if symbol == () => ()
-    else if model.detail != () && model.detail.symbol == symbol => model.detail.quote
-    else => model.quotes[symbol]
+/// A panel's own title, before its tabs: the focused one's lit.
+share fn panel_title(model: Model, panel: String, focused: Bool) -> [(String, Any)] =
+    if focused => focused_title(PANEL_TITLES[panel]) else => [(PANEL_TITLES[panel], { fg: "heading", bold: true })]
 
-fn panel_tabs(model: Model, panel: String) -> [(String, Any)] = match panel {
-    "hn" => if model.search != () => [("  search ", "muted"), (model.search.query, "fg")]
+/// A panel's tabs in its top edge, each span with the tab it picks (a
+/// Hacker News list, a feed folder) or `()`: a click on one picks it.
+share fn panel_tab_entries(model: Model, panel: String) -> [((String, Any), String | ())] = match panel {
+    "hn" => if model.search != () => [(("  search ", "muted"), ()), ((model.search.query, "fg"), ())]
         else => flatten(map(filter(HN_TABS, (tab) => contains(model.config.hn.tabs, tab[0])), (tab) =>
-            [("  ", ()), (tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted")])),
+            [(("  ", ()), ()), ((tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted"), tab[0])])),
     "feeds" => {
         let folders = [""] + feed_folders(model)
         if len(folders) == 1 => []
         else => flatten(map(folders, (folder) => {
             let style = if folder == model.feed_folder => { fg: "fg", underline: true } else => "muted"
             let unread = if folder == "" => 0 else => (model.unread.folders ?? #{})[folder] ?? 0
-            let count = if unread == 0 => [] else => [(" " + short_count(unread), "accent")]
-            [("  ", ()), (if folder == "" => "All" else => folder, style)] + count
+            let count = if unread == 0 => [] else => [((" " + short_count(unread), "accent"), folder)]
+            [(("  ", ()), ()), ((if folder == "" => "All" else => folder, style), folder)] + count
         }))
     },
     _ => [],
 }
 
-fn panel_facts(model: Model, panel: String) -> [(String, Any)] = {
+fn panel_facts(model: Model, panel: String, width: Int) -> [(String, Any)] = {
     let filter_text = model.filters[panel] ?? ""
     let filtered = if filter_text == "" => [] else => [("/" + filter_text + "  ", "accent")]
     let facts = match panel {
         "hn" => unread_words(unread_count(model, panel)),
         "feeds" => unread_words(unread_count(model, panel)),
-        "markets" => market_words(model),
+        "markets" => market_words(model, width),
         "todos" => late_words(model),
         _ => [],
     }
@@ -238,14 +239,30 @@ fn late_words(model: Model) -> [(String, Any)] = {
     if late > 0 => [(to_string(late) + " late", "warn")] else => []
 }
 
-fn market_words(model: Model) -> [(String, Any)] = {
-    let first_quote = first(filter(map(model.watchlist, (symbol) => model.quotes[symbol]), (quote) => quote != ()))
-    if first_quote == () => [] else => [(match first_quote.market_state {
-        "open" => "open",
-        "pre" => "pre-market",
-        "post" => "after hours",
-        _ => "closed",
-    }, "muted")]
+// The sort when it is not the order the symbols were added in, and the
+// markets' state: once when every exchange agrees ("open"), else each
+// exchange's in `width` cells, as many as fit.
+fn market_words(model: Model, width: Int) -> [(String, Any)] = {
+    let quotes = filter(map(model.watchlist, (symbol) => model.quotes[symbol]), (quote) => quote != ())
+    let sorted = match model.market_sort { "change" => [("by move  ", "accent")], "name" => [("by name  ", "accent")], _ => [] }
+    let states = col.unique(map(quotes, (quote) => quote.market_state))
+    if len(states) <= 1 => return sorted + map(states, (state) => (market_state_words(state), "muted"))
+    let exchanges = col.unique(map(quotes, (quote) => quote.exchange))
+    let named = map(exchanges, (exchange) => exchange + " " + market_state_words(first(filter(quotes, (quote) => quote.exchange == exchange)).market_state))
+    let room = width - spans_width(sorted)
+    let fitting = fold(named, [], (kept, words) => if text_width(str.join(kept + [words], " · ")) <= room => kept + [words] else => kept)
+    sorted + (if len(fitting) == 0 => [] else => [(str.join(fitting, " · "), "muted")])
+}
+
+// Cells a panel's title keeps from its facts: the corners, the edge's
+// strokes and the gaps around both.
+let FACTS_MARGIN = 10
+
+fn market_state_words(state: String) -> String = match state {
+    "open" => "open",
+    "pre" => "pre-market",
+    "post" => "after hours",
+    _ => "closed",
 }
 
 // The places visited, newest first, to go back to with Enter.
@@ -295,12 +312,27 @@ fn top_bar(model: Model, width: Int) -> Map = {
     rich(spans_with_right(left, crumbs + [(" ", ())], width), { key: "top", truncate: "end" })
 }
 
-// The last line: an input while one is open, else the status.
+// The last line: what is going on at the left, the keys that work where
+// you are at the right. While an input is open it takes the line, its
+// keys at the right of it. The status gives way first: the keys keep at
+// least three fifths of the line.
 fn bottom_line(model: Model, width: Int) -> Map = {
-    if model.command != () => return row([text("command:prompt", command_prompt(model), { style: "accent", width: text_width(command_prompt(model)) }), input("command", model.command, { on_edit: "command.edit", label: "Command" })], { height: 1, pad: [0, 1] })
-    if model.filter != () => return row([text("filter:prompt", "/", { style: "accent", width: 2 }), input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })], { height: 1, pad: [0, 1] })
-    rich(spans_with_right(status_spans(model), [(hint_words(model), "muted")], width), { key: "status", truncate: "end" })
+    let hints = hints_for(model)
+    if model.command != () || model.filter != () => {
+        let keys = hint_spans(hints, width / 2)
+        let prompt = if model.command != () => command_prompt(model) else => "/ "
+        let field = if model.command != () => input("command", model.command, { on_edit: "command.edit", label: "Command" })
+            else => input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })
+        return row([text("input:prompt", prompt, { style: "accent", width: text_width(prompt) }), field, rich(keys, { key: "input:keys", width: spans_width(keys) })], { height: 1, pad: [0, 1], gap: 2 })
+    }
+    let status = status_spans(model)
+    let key_room = max(width * 3 / 5, width - spans_width(status) - STATUS_GAP)
+    let keys = hint_spans(hints, key_room - 1)
+    let status_room = max(0, width - spans_width(keys) - STATUS_GAP)
+    rich(spans_with_right(truncate_spans(status, status_room), keys + [(" ", ())], width), { key: "status", truncate: "end" })
 }
+
+let STATUS_GAP = 3
 
 fn command_prompt(model: Model) -> String = match model.command_purpose {
     "symbol" => "Add symbol ",
@@ -322,22 +354,6 @@ fn status_spans(model: Model) -> [(String, Any)] = {
     let watched = model.unread.watched ?? 0
     let watched_spans = if watched == 0 => [] else => [("  ·  ", "border"), (`${watched} watched`, "muted")]
     refreshing + failing_words + unread_spans + watched_spans
-}
-
-fn hint_words(model: Model) -> String = match model.mode {
-    "zoom" => "esc back   ? keys ",
-    "detail" => "[ ] range   esc back ",
-    "recent" => "enter open   esc back ",
-    "reader" => "esc back   o open   ? keys ",
-    _ => add_hint(model.focus) + "? keys   : command   g r recent   q quit ",
-}
-
-// What a adds in the focused panel, for the status bar.
-fn add_hint(panel: String) -> String = match panel {
-    "markets" => "a add symbol   ",
-    "todos" => "a add to-do   ",
-    "feeds" => "a add feed   ",
-    _ => "",
 }
 
 // The reader: the page in a frame of its own at a reading measure,
@@ -367,7 +383,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
         box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]),
         bottom_line(model, width),
-    ])
+    ] + draw_tour(model))
 }
 
 // How far down a page that runs past the frame the reader is, as

@@ -37,14 +37,15 @@ There are four layouts, and `L` cycles through them:
 - `overview`: everything.
 - `reading`: Hacker News and feeds.
 - `markets`: the watchlist and a chart of the selected symbol.
+
+A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there.
 - `focus`: to-dos and headlines.
 
-Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`). The status bar shows:
+Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`).
 
-- how long ago things refreshed
-- which sources are failing
-- unread counts
-- the keys that matter in the current place
+The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists them all. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
+
+The first time ohmen opens with a store it shows a short tour of four cards: the panels, going in and back, a symbol's page, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
 
 The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
 
@@ -66,7 +67,7 @@ In a panel:
 | `m` | mark read or unread |
 | `space` | a to-do done or not |
 | `e` | edit the to-do |
-| `[` `]` | the panel's tabs: HN tab, feed folder, chart range |
+| `[` `]` | the panel's tabs: HN tab, feed folder |
 
 Everywhere:
 
@@ -83,10 +84,11 @@ Everywhere:
 | `L` | the next layout |
 | `?` | every key |
 | `ctrl+p` | the palette |
-| `Esc` `h` `Backspace` `alt+Left` | go back |
+| `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
 | `l` `alt+Right` | go forward |
 | the mouse's back and forward buttons | go back, forward |
 | `g r` | recent places, to jump back to one |
+| `g t` | the tour again |
 | `q` | quit |
 
 Back and forward work like a browser's. Every place you open is kept: the dashboard in each layout, a zoomed panel, a story's comments or its article, a symbol's chart, search results. Going back puts the place on screen as you left it, with the same row selected and the reader scrolled to the same comment.
@@ -98,9 +100,26 @@ In Markets:
 | `a` `+` | add a symbol: type a company or a ticker, pick from Yahoo's suggestions with the arrows, Enter adds it |
 | `d` `-` | remove the symbol (`u` brings it back) |
 | `f` | star the symbol: stars sit at the top of the panel |
-| `J` `K` | move a starred symbol down or up |
-| `Enter` | the symbol's chart, the whole window; `[` `]` change its range |
+| `J` `K` | move a symbol down or up in your order |
+| `s` | sort: by the day's move, by name, or your order |
+| `Enter` | the symbol's page |
 | `p` | open the Markets layout on this symbol's chart |
+
+The list has starred symbols under Favourites and the rest under Watchlist. Each row has the ticker, the name, the last price, the change and the change in percent, and, as the window widens, the day's range as a bar with the price on it, the day's line, and the volume. The panel's title says whether the markets are open, each exchange once when they differ.
+
+A symbol's page has the price and the day's move, the range tabs, a large chart and, beside it or under it, the open, the previous close, the day's and the year's range, the volume and the headlines and stories that name the symbol or its company. The chart is green or red by the move over the range, and on 1D a dotted line marks the previous close. On the page:
+
+| key | does |
+|---|---|
+| `←` `→` `h` `l` `[` `]` | the previous or next range: 1D 5D 1M 6M YTD 1Y 5Y MAX |
+| `1` to `8` | a range by its place |
+| `↑` `↓` `j` `k` | the previous or next symbol in the list |
+| `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
+| the mouse wheel over the chart | move the cursor |
+| `f` | star the symbol |
+| `d` | remove it |
+| `o` | open it on Yahoo Finance |
+| `Esc` | back to the list |
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 

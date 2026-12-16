@@ -150,14 +150,6 @@ share fn on_quotes_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     }
 }
 
-share fn on_detail_fetched(model: Model, message: Message) -> (Model, [Map]) = match fetched_value(message, ["quotes"]) {
-    Ok(answer) if len(answer.quotes) > 0 => {
-        let quote = answer.quotes[0]
-        if quote.range != model.quote_range => (model, []) else => ({ ...model, detail: { symbol: quote.symbol, quote: quote } }, [])
-    },
-    _ => with_notice(model, "Could not fetch that range"),
-}
-
 share fn on_weather_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "weather")
     match fetched_value(message, ["temperature"]) {

@@ -6,26 +6,58 @@
 //! reach the panels, h or Backspace goes back and l forward, g r lists
 //! the recent places, ? shows these keys, q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
-//! its comments, 1–9 open a numbered link).
+//! its comments, 1–9 open a numbered link). A symbol's page has its own
+//! too: ← and → the range (1–8 straight to one), ↑ and ↓ the next
+//! symbol, , and . the chart's cursor.
+//!
+//! A binding the bottom line offers carries a `hint`: the word it shows
+//! and its rank (1 first; the line drops the highest rank first as it
+//! narrows). tui/hints.ol picks, for what is on screen, the hinted keys
+//! that really fire there, so the line cannot name a key that does not.
 
 use heddle { key }
 
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && (model.mode == "dashboard" || model.mode == "zoom" || model.mode == "recent")
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && (model.mode == "dashboard" || model.mode == "zoom" || model.mode == "recent")
+
+// Back with Esc only when there is somewhere to go back to, so Esc on
+// the dashboard does nothing (and never quits).
+let CAN_GO_BACK = (model) => model.mode != "dashboard" || len(model.filters[model.focus] ?? "") > 0 || len(model.history.back) > 0
+
+/// What the bottom line says for a key: `verb` the word, `rank` its
+/// place as the line narrows (1 is kept longest).
+share type KeyHint = { verb: String, rank: Int }
+
+// `binding` offered on the bottom line as `verb`, at `rank`.
+fn hinted(binding: Map, verb: String, rank: Int) -> Map = { ...binding, hint: { verb: verb, rank: rank } }
+
+/// The hints for Heddle's own keys, by the binding's id: the help, the
+/// panels Tab walks, and the help's and the palette's own keys.
+share let BUILT_IN_HINTS = #{
+    "heddle.help": { verb: "keys", rank: 0 },
+    "heddle.focus:1": { verb: "panel", rank: 4 },
+    "heddle.close": { verb: "close", rank: 1 },
+    "heddle.palette_move:1": { verb: "choose", rank: 2 },
+    "heddle.palette_move:-1": { verb: "choose", rank: 2 },
+    "heddle.palette_run": { verb: "run", rank: 1 },
+}
+
+/// The ranges keys 1 to 8 pick on a symbol's page.
+let RANGE_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8"]
 
 /// The key table.
 share let OHMEN_KEYS = [
-    key(["j", "down"], "Next", "move:1", { when: IN_A_LIST }),
-    key(["k", "up"], "Previous", "move:-1", { when: IN_A_LIST }),
+    hinted(key(["j", "down"], "Next", "move:1", { when: IN_A_LIST }), "move", 1),
+    hinted(key(["k", "up"], "Previous", "move:-1", { when: IN_A_LIST }), "move", 1),
     key(["g g", "home"], "First", "move:top", { when: IN_A_LIST }),
     key(["G", "end"], "Last", "move:bottom", { when: IN_A_LIST }),
     key(["ctrl+d", "pagedown"], "Page down", "page:1", { when: IN_A_LIST }),
     key(["ctrl+u", "pageup"], "Page up", "page:-1", { when: IN_A_LIST }),
-    key(["enter"], "Read", "read", { when: IN_A_LIST }),
-    key(["o"], "Open in the browser", "open", { when: IN_A_LIST }),
-    key(["s"], "Save, or unsave", "save", { when: IN_A_LIST }),
-    key(["x"], "Dismiss (a to-do: done)", "dismiss", { when: IN_A_LIST }),
+    hinted(key(["enter"], "Read", "read", { when: IN_A_LIST }), "read", 2),
+    hinted(key(["o"], "Open in the browser", "open", { when: IN_A_LIST }), "browser", 5),
+    hinted(key(["s"], "Save, or unsave", "save", { when: IN_A_LIST }), "save", 6),
+    hinted(key(["x"], "Dismiss (a to-do: done)", "dismiss", { when: IN_A_LIST }), "dismiss", 7),
     key(["t"], "Make a to-do of it", "make_todo", { when: IN_A_LIST }),
     key(["y"], "Copy the link", "copy", { when: IN_A_LIST }),
     key(["m"], "Mark read or unread", "mark", { when: IN_A_LIST }),
@@ -34,17 +66,17 @@ share let OHMEN_KEYS = [
     key(["["], "Previous tab, folder or range", "tab:-1", { when: IN_A_LIST }),
     key(["]"], "Next tab, folder or range", "tab:1", { when: IN_A_LIST }),
 
-    key(["j", "down"], "Next comment, or down a line", "reader.move:1", { when: "reader" }),
-    key(["k", "up"], "Previous comment, or up a line", "reader.move:-1", { when: "reader" }),
-    key(["space", "pagedown", "ctrl+d"], "Page down", "reader.page:1", { when: "reader" }),
+    hinted(key(["j", "down"], "Next comment, or down a line", "reader.move:1", { when: "reader" }), "move", 1),
+    hinted(key(["k", "up"], "Previous comment, or up a line", "reader.move:-1", { when: "reader" }), "move", 1),
+    hinted(key(["space", "pagedown", "ctrl+d"], "Page down", "reader.page:1", { when: "reader" }), "page", 3),
     key(["b", "pageup", "ctrl+u"], "Page up", "reader.page:-1", { when: "reader" }),
     key(["g g", "home"], "Top", "reader.edge:top", { when: "reader" }),
     key(["G", "end"], "Bottom", "reader.edge:bottom", { when: "reader" }),
-    key(["n"], "Next thread", "reader.thread:1", { when: "reader" }),
+    hinted(key(["n"], "Next thread", "reader.thread:1", { when: "reader" }), "thread", 6),
     key(["p"], "Previous thread", "reader.thread:-1", { when: "reader" }),
     key(["enter"], "Fold or unfold the comment", "reader.fold", { when: "reader" }),
-    key(["c"], "Comments or the article", "reader.switch", { when: "reader" }),
-    key(["o"], "Open in the browser", "open", { when: "reader" }),
+    hinted(key(["c"], "Comments or the article", "reader.switch", { when: "reader" }), "comments/article", 4),
+    hinted(key(["o"], "Open in the browser", "open", { when: "reader" }), "browser", 5),
     key(["y"], "Copy the link", "copy", { when: "reader" }),
     key(["s"], "Save, or unsave", "save", { when: "reader" }),
     key(["t"], "Make a to-do of it", "make_todo", { when: "reader" }),
@@ -60,40 +92,58 @@ share let OHMEN_KEYS = [
     key(["["], "Back", "back", { when: "reader" }),
     key(["]"], "Forward", "forward", { when: "reader" }),
 
-    key(["["], "Shorter range", "tab:-1", { when: "detail" }),
-    key(["]"], "Longer range", "tab:1", { when: "detail" }),
-    key(["o"], "Open the quote page", "open", { when: "detail" }),
+    hinted(key(["left", "h", "["], "Shorter range", "range.step:-1", { when: "detail" }), "range", 1),
+    hinted(key(["right", "l", "]"], "Longer range", "range.step:1", { when: "detail" }), "range", 1),
+    hinted(key(["up", "k"], "Previous symbol", "symbol.step:-1", { when: "detail" }), "symbol", 2),
+    hinted(key(["down", "j"], "Next symbol", "symbol.step:1", { when: "detail" }), "symbol", 2),
+    hinted(key([",", "shift+left"], "Move the chart's cursor back", "chart.cursor:-1", { when: "detail" }), "cursor", 4),
+    hinted(key([".", "shift+right"], "Move the chart's cursor on", "chart.cursor:1", { when: "detail" }), "cursor", 4),
+    hinted(key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "detail" }), "star", 5),
+    hinted(key(["o"], "Open its page on Yahoo Finance", "open", { when: "detail" }), "Yahoo", 6),
+    key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "detail" }),
     key(["y"], "Copy the quote page's link", "copy", { when: "detail" }),
+] + map(enumerate(RANGE_DIGITS), ((index, digit)) => key([digit], "Range " + digit, "range.set:" + to_string(index), { when: "detail" })) + [
 
-    key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "markets" }),
+    hinted(key(["enter"], "The symbol's page: chart, ranges and figures", "read", { when: "markets" }), "page", 2),
+    hinted(key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "markets" }), "star", 3),
+    hinted(key(["a", "+"], "Add a symbol (suggestions as you type)", "market.add", { when: "markets" }), "add", 4),
+    hinted(key(["s"], "Sort: as added, by the day's move, by name", "market.sort", { when: "markets" }), "sort", 6),
     key(["J"], "Move the star down", "market.move:1", { when: "markets" }),
     key(["K"], "Move the star up", "market.move:-1", { when: "markets" }),
-    key(["a", "+"], "Add a symbol (suggestions as you type)", "market.add", { when: "markets" }),
     key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "markets" }),
     key(["p"], "Open the Markets layout on this chart", "market.pin", { when: "markets" }),
 
-    key(["down"], "Next suggestion", "choice.move:1", { when: "input" }),
-    key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }),
-    key(["a"], "Add a to-do", "todo.add", { when: "todos" }),
-    key(["a"], "Follow a feed (its URL)", "feed.add", { when: "feeds" }),
+    hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
+    hinted(key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }), "choose", 2),
+    hinted(key(["a"], "Add a to-do", "todo.add", { when: "todos" }), "add", 3),
+    hinted(key(["space"], "Done or not", "toggle", { when: "todos" }), "done", 4),
+    hinted(key(["e"], "Edit the to-do", "todo.edit", { when: "todos" }), "edit", 5),
+    hinted(key(["a"], "Follow a feed (its URL)", "feed.add", { when: "feeds" }), "follow", 6),
+    hinted(key(["]"], "Next feed folder", "tab:1", { when: "feeds" }), "folder", 5),
+    hinted(key(["]"], "Next Hacker News tab", "tab:1", { when: "hn" }), "tab", 6),
 
-    key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }),
-    key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }),
+    hinted(key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }), "done", 1),
+    hinted(key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }), "cancel", 1),
+
+    hinted(key(["right", "l", "n"], "The tour's next card", "tour.next", { when: "tour" }), "next", 1),
+    hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
+    hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
     key(["1"], "Hacker News", "focus_panel:hn"),
     key(["2"], "Headlines", "focus_panel:headlines"),
     key(["3"], "Feeds", "focus_panel:feeds"),
     key(["4"], "Markets", "focus_panel:markets"),
     key(["5"], "To-dos", "focus_panel:todos"),
-    key(["/"], "Filter this panel", "filter.start"),
+    hinted(key(["/"], "Filter this panel", "filter.start"), "filter", 8),
     key([":"], "Command line", "command.open"),
     key(["r"], "Refresh everything", "refresh"),
     key(["u"], "Undo", "undo"),
-    key(["z"], "Zoom the panel, or back", "zoom"),
+    hinted(key(["z"], "Zoom the panel, or back", "zoom"), "zoom", 9),
     key(["L"], "Next layout", "layout.next"),
-    key(["esc"], "Go back", "back", { when: (model) => model.mode != "dashboard" || len(model.filters[model.focus] ?? "") > 0 || len(model.history.back) > 0 }),
+    hinted(key(["esc"], "Go back", "back", { when: CAN_GO_BACK }), "back", 3),
     key(["backspace", "h", "alt+left", "back"], "Go back", "back"),
     key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
+    key(["g t"], "Take the tour again", "tour.open"),
     key(["q"], "Quit", "quit"),
 ]

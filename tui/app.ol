@@ -14,21 +14,24 @@ use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, 
 use core.store { Todo, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
 use core.item { Item }
 use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
-use core.providers.quotes { parse_alert, alert_words, QUOTE_RANGES }
+use core.providers.quotes { parse_alert, alert_words }
 use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
-use fetch.markets { fetch_quotes }
-use tui.model { Boot, Model, Message, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, panel_key, panel_of_key, feed_folders }
-use tui.view { draw_ohmen, reader_body_rows, LEAST_SIZE }
+use tui.model { Boot, Model, Message, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders }
+use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
+use tui.frame { TITLE_COLUMN }
+use heddle { text_width }
 use tui.plan { layout_panels, with_tops }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
-use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_detail_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
+use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
+use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading }
+use tui.tour { open_tour, next_card, previous_card, close_tour }
 
 /// The opening mark: frames and the time between them (11 × 40 ms).
 share let SPLASH_FRAMES = 11
@@ -58,7 +61,8 @@ share fn ohmen_program(boot: Boot) -> Map = {
 let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
-    "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "feed.add", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -68,12 +72,18 @@ let HANDLED_TAGS = [
 
 // The fetches start at once; the mark plays over them when `boot`
 // asks for it, and the panels take focus when it ends.
+// A first run with a store opens the tour once the mark is over.
 fn start(boot: Boot) -> (Model, [Map]) = {
-    let model = new_model(boot)
+    let first_run = boot.store != () && (boot.meta ?? #{}).tour_seen != true
+    let model = { ...new_model(boot), tour: if first_run => 0 else => () }
     let (scheduled, effects) = due_effects(boot, model)
-    if boot.animate != true => return (scheduled, effects + [focus(panel_key(model.focus))])
+    if boot.animate != true => return (scheduled, effects + [focus(first_focus(model))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
+
+// What takes the focus when the dashboard first shows: the tour's card
+// while it is open, else the focused panel.
+fn first_focus(model: Model) -> String = if model.tour != () => "tour:next" else => panel_key(model.focus)
 
 // A frame of the opening mark, or its end. Nothing is scheduled after
 // the last frame: once it is over it costs nothing.
@@ -84,7 +94,7 @@ fn step_splash(model: Model) -> (Model, [Map]) = {
     else => ({ ...model, splash: { frame: frame } }, [after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
 
-fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focus(panel_key(model.focus))])
+fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focus(first_focus(model))])
 
 fn subscriptions(boot: Boot, model: Model) -> [Map] = {
     let ticking = [every(TICK_MS, "tick")]
@@ -98,7 +108,8 @@ fn subscriptions(boot: Boot, model: Model) -> [Map] = {
 // fetched ahead once it rests; a refresh that brought stories, for the
 // first unread ones'.
 fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
-    let (changed, effects) = answer(boot, model, message)
+    let (answered, effects) = answer(boot, model, message)
+    let changed = with_charts_loading(answered, effects)
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(changed), effects + resting + refreshed)
@@ -107,6 +118,7 @@ fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
 fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
     "heddle.motion" => (model, []),
+    "heddle.overlay" => ({ ...model, overlay: message.arg }, []),
     "forward" => step_history(boot, model, 1),
     "history.recent" => open_recent(model),
     _ => {
@@ -149,8 +161,18 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "market.favourite" => toggle_favourite(boot, model),
     "market.move" => move_favourite(boot, model, message.arg),
     "market.add" => ask_for_symbol(model),
-    "market.remove" => remove_selected_symbol(boot, model),
+    "market.remove" => after_removal(remove_selected_symbol(boot, model)),
     "market.pin" => pin_chart(boot, model),
+    "market.sort" => cycle_sort(boot, model),
+    "range.step" => step_range(boot, model, message.arg),
+    "range.set" => set_range(boot, model, message),
+    "symbol.step" => step_symbol(boot, model, message.arg),
+    "chart.cursor" => move_cursor(model, message),
+    "panel.click" => click_panel(boot, model, message),
+    "tour.next" => next_card(boot, model),
+    "tour.previous" => previous_card(model),
+    "tour.close" => close_tour(boot, model),
+    "tour.open" => open_tour(model),
     "symbols.found" => on_symbols_found(boot, model, message),
     "symbols.query" => search_symbol_box(boot, model, message.arg),
     "choice.move" => (move_in_choices(model, message.arg), []),
@@ -198,7 +220,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "prefetch.rest" => prefetch_selected(boot, model),
     "prefetch.idle" => prefetch_idle(boot, model),
     "search.fetched" => on_search_fetched(model, message),
-    "detail.fetched" => on_detail_fetched(model, message),
+    "detail.fetched" => on_chart_fetched(model, message),
     "stored" => (if message.error == () => model else => with_notice_text(model, "could not save: " + show(message.error)), []),
     "opened" => (if message.error == () => model else => with_notice_text(model, "could not open the link: " + show(message.error)), []),
     "copied" => with_notice(model, if message.error == () => "Copied the link" else => "Could not copy: " + show(message.error)),
@@ -219,7 +241,7 @@ fn read_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus
         else if todo.link != "" && model.items[todo.link] != () => open_reader(boot, model, model.items[todo.link])
         else => edit_selected_todo(model)
     },
-    "markets" => open_detail(boot, model),
+    "markets" => open_market_page(boot, model),
     _ => {
         let item = selected_item(model, model.focus)
         if item == () => (model, []) else => open_reader(boot, model, item)
@@ -374,13 +396,7 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
         let folders = [""] + feed_folders(model)
         (with_rows({ ...model, feed_folder: next_in(folders, model.feed_folder, step) }), [])
     },
-    "markets" => {
-        let range = next_in(QUOTE_RANGES, model.quote_range, step)
-        let symbol = if model.mode == "detail" => model.detail_symbol else => (selected_row(model, "markets") ?? {}).id
-        let changed = { ...model, quote_range: range, detail: () }
-        if symbol == () || range == "1d" => (changed, [])
-        else => (changed, [task("detail.fetched", () => fetch_quotes((), boot.get, [symbol], model.now, range), { key: "detail" })])
-    },
+    "markets" => step_range(boot, model, step),
     _ => (model, []),
 }
 
@@ -409,9 +425,11 @@ fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
 }
 
 // Back clears a kept filter first, then steps back through history;
-// with no history it leaves whatever is open for the dashboard.
+// with no history it leaves whatever is open for the dashboard. A
+// symbol's page goes back to the list, wherever it was opened from.
 fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.mode == "dashboard" && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
+    if model.mode == "detail" => return leave_market_page(model)
     if has_back(model) => return step_history(boot, model, -1)
     match model.mode {
         "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
@@ -420,14 +438,54 @@ fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     }
 }
 
-// The chosen symbol's chart, the whole window, its range fetched when
-// the range is longer than a day.
-fn open_detail(boot: Boot, model: Model) -> (Model, [Map]) = {
+// A symbol removed from its page: the page moves to the symbol now
+// selected, or back to the list when none is left.
+fn after_removal(removed: (Model, [Map])) -> (Model, [Map]) = {
+    let (model, effects) = removed
+    if model.mode != "detail" => return removed
     let row = selected_row(model, "markets")
-    if row == () => return (model, [])
-    let opened = { ...model, mode: "detail", detail_symbol: row.id, detail: if (model.detail ?? {}).symbol == row.id => model.detail else => () }
-    if model.quote_range == "1d" || opened.detail != () => (opened, [focus("detail")])
-    else => (opened, [focus("detail"), task("detail.fetched", () => fetch_quotes((), boot.get, [row.id], model.now, model.quote_range), { key: "detail" })])
+    if row == () => {
+        let (left, leave_effects) = leave_market_page(model)
+        return (left, effects + leave_effects)
+    }
+    ({ ...model, detail_symbol: row.id, chart_cursor: () }, effects)
+}
+
+// A click in a panel: on its top edge, the tab under it; on a row, that
+// row selected, or opened when it was selected already.
+fn click_panel(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
+    let panel = panel_of_key(message.key)
+    if panel == () || message.at == () => return (model, [])
+    let (x, y) = message.at
+    let focused = { ...model, focus: panel }
+    if y == 0 => return click_tab(boot, focused, panel, x - TITLE_COLUMN)
+    let index = ((model.tops ?? #{})[panel] ?? 0) + y - 1
+    let rows = model.rows[panel] ?? []
+    if index < 0 || index >= len(rows) => return (focused, [])
+    if index == model.at[panel] && model.focus == panel => return read_selected(boot, focused)
+    (with_selected_index(focused, panel, index), [])
+}
+
+fn click_tab(boot: Boot, model: Model, panel: String, column: Int) -> (Model, [Map]) = {
+    let title_width = sum(map(panel_title(model, panel, true), (span) => text_width(span[0])))
+    let mut start = title_width
+    for (span, tab) in panel_tab_entries(model, panel) {
+        let width = text_width(span[0])
+        if tab != () && column >= start && column < start + width => return pick_tab(boot, model, panel, tab)
+        start = start + width
+    }
+    (model, [])
+}
+
+fn pick_tab(boot: Boot, model: Model, panel: String, tab: String) -> (Model, [Map]) = match panel {
+    "hn" => {
+        let switched = with_rows({ ...model, hn_tab: tab, search: () })
+        let fetched_at = model.refreshed["hn:" + tab] ?? 0
+        if fetched_at + model.config.hn.refresh_minutes * SECONDS_A_MINUTE > model.now || contains(model.running, "hn") => (switched, [])
+        else => ({ ...switched, running: switched.running + ["hn"] }, [hn_effect(boot, switched, tab)])
+    },
+    "feeds" => (with_rows({ ...model, feed_folder: tab }), []),
+    _ => (model, []),
 }
 
 fn start_filter(model: Model) -> (Model, [Map]) = {
@@ -476,9 +534,10 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "layout" => if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus"),
         "refresh" => refresh_everything(boot, model),
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
+        "tour" => open_tour(model),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, feed, layout, refresh, open, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, feed, layout, refresh, open, tour, quit`),
     }
 }
 

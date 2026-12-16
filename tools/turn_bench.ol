@@ -88,6 +88,10 @@ let ACTIONS = [
     ("feeds page down and up", ["ctrl+d", "ctrl+u"], 10),
     ("open and back", ["enter", "h"], 6),
     ("zoom", ["z"], 10),
+    ("markets j and k", ["4", "j", "j", "k", "k"], 10),
+    ("open a symbol's page", ["enter", "esc"], 6),
+    ("symbol page cursor", ["enter", ".", ",", ".", ",", ".", ",", ".", ",", "esc"], 3),
+    ("symbol page j and k", ["enter", "j", "k", "j", "k", "esc"], 3),
 ]
 
 let started_state = drive(ohmen_program({ ...bench_boot(), animate: false }), #{ "size": SIZE, "default_effect": "pending" })

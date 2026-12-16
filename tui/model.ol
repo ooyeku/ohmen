@@ -8,7 +8,7 @@ use core.history { History, new_history }
 use core.item { Item, is_unread, newest_first }
 use core.store { StoredFeed, StoredList, Todo }
 use core.config { Config }
-use core.providers.quotes { Quote, QuoteAlert }
+use core.providers.quotes { Quote, QuoteAlert, with_quote_defaults }
 use core.weather { Weather }
 use core.schedule { Slot }
 use core.hn { Comment }
@@ -49,6 +49,8 @@ share type Message = {
     error: Any,
     key: Any,
     source: Any,
+    // where a click landed in the node, from its top left
+    at: (Int, Int) | (),
 }
 
 /// One row of a panel. `kind` says which fields it has: `item`, `quote`
@@ -97,8 +99,10 @@ share type UndoStep = { kind: String, before: Any, favourites_before: [String] |
 /// the story ids found, in rank order.
 share type Search = { query: String, ids: [Int] }
 
-/// The chart's quote fetched for a range longer than a day.
-share type Detail = { symbol: String, quote: Quote }
+/// How the Markets list is ordered within its groups: `"custom"` (the
+/// order the symbols were added and the stars were moved into),
+/// `"change"` (the day's biggest move up first) or `"name"`.
+share let MARKET_SORTS = ["custom", "change", "name"]
 
 /// The opening mark while it plays: the frame it is on.
 share type Splash = { frame: Int }
@@ -120,7 +124,18 @@ share type Model = {
     alerts: [QuoteAlert],
     alerts_met: [String],
     quote_range: String,
-    detail: Detail | (),
+    // each symbol's quote over a range longer than a day, by `chart_key`
+    charts: Map<String, Quote>,
+    // the chart keys being fetched, and those that failed with why
+    chart_loading: [String],
+    chart_errors: Map<String, String>,
+    // the point the chart's cursor is on, or `()` with no cursor
+    chart_cursor: Int | (),
+    market_sort: String,
+    // Heddle's overlay while it is open: `"help"` or `"palette"`
+    overlay: String | (),
+    // the card of the tour on screen, or `()`
+    tour: Int | (),
     todos: [Todo],
     weather: Weather | (),
     keywords: [String],
@@ -210,12 +225,18 @@ share fn new_model(boot: Boot) -> Model = {
         search: (),
         feeds: boot.feeds ?? [],
         feed_folder: "",
-        quotes: boot.quotes ?? #{},
+        quotes: fold(map_keys(boot.quotes ?? #{}), #{}, (kept, symbol) => map_set(kept, symbol, with_quote_defaults(boot.quotes[symbol]))),
         watchlist: meta.watchlist ?? config.markets.watchlist,
         alerts: meta.alerts ?? [],
         alerts_met: [],
         quote_range: "1d",
-        detail: (),
+        charts: #{},
+        chart_loading: [],
+        chart_errors: #{},
+        chart_cursor: (),
+        market_sort: meta.market_sort ?? "custom",
+        overlay: (),
+        tour: (),
         todos: boot.todos ?? [],
         weather: meta.weather,
         keywords: col.unique(config.watch.keywords + (meta.keywords ?? [])),
@@ -461,11 +482,30 @@ fn headline_rows(model: Model) -> [Row] = {
         })))
 }
 
-// The starred symbols first, in their order, then the rest.
+/// The key a chart of `symbol` over `range` is kept under.
+share fn chart_key(symbol: String, range: String) -> String = symbol + " " + range
+
+/// The quote `symbol`'s chart shows over `range`: the day's quote for a
+/// day, else the one fetched for the range, or `()`.
+share fn chart_quote(model: Model, symbol: String | (), range: String) -> Quote | () =
+    if symbol == () => ()
+    else if range == "1d" => model.quotes[symbol]
+    else => model.charts[chart_key(symbol, range)]
+
+// The starred symbols under "Favourites", the rest under "Watchlist",
+// each group in the order the sort says; a group with no symbols is left
+// out.
 fn market_rows(model: Model) -> [Row] = {
     let favourites = filter(model.favourites ?? [], (symbol) => contains(model.watchlist, symbol))
     let others = filter(model.watchlist, (symbol) => !contains(favourites, symbol))
-    map(favourites + others, (symbol) => { kind: "quote", id: symbol })
+    let group = (title, symbols) => if len(symbols) == 0 => [] else => [{ kind: "group", text: title, count: len(symbols) }] + map(sorted_symbols(model, symbols), (symbol) => { kind: "quote", id: symbol })
+    group("Favourites", favourites) + group("Watchlist", others)
+}
+
+fn sorted_symbols(model: Model, symbols: [String]) -> [String] = match model.market_sort {
+    "change" => col.sort_by(symbols, (symbol) => 0.0 - ((model.quotes[symbol] ?? { change_percent: 0.0 }).change_percent ?? 0.0)),
+    "name" => col.sort_by(symbols, (symbol) => str.to_lower((model.quotes[symbol] ?? { name: symbol }).name ?? symbol)),
+    _ => symbols,
 }
 
 fn todo_rows(model: Model) -> [Row] = {

@@ -2,7 +2,8 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, click, wheel, find, focused }
+use tui.hints { hints_for }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
 use heddle.lib.theme { style_bg }
@@ -73,6 +74,32 @@ let STUBS = #{
 }
 
 fn started(size = (120, 40)) = drive(PROGRAM, #{ "size": size, "effects": STUBS }) |> settle()
+
+// The program with every message it hears kept in the model, so a test
+// can see what a key sent.
+let HEARD_PROGRAM = {
+    ...PROGRAM,
+    update: (model, message) => {
+        let (changed, effects) = PROGRAM.update(model, message)
+        ({ ...changed, heard: (model.heard ?? []) + [message.tag] }, effects)
+    },
+}
+
+fn started_hearing(size = (120, 40)) = drive(HEARD_PROGRAM, #{ "size": size, "effects": STUBS }) |> settle()
+
+// The tags `chord` made the program hear.
+fn heard_after(screen, chord) = {
+    let before = len(screen.model().heard ?? [])
+    let after = screen |> press(chord)
+    (after, drop(after.model().heard ?? [], before))
+}
+
+// The tag a hint's binding sends, from the key table, or the built-in
+// key's id.
+fn tag_of_message(message) = if typeof(message) == "String" => str.split(message, ":")[0] else => message.tag
+
+// A symbol's page, opened from the Markets list on its first symbol.
+fn market_page(screen) = screen |> press("4") |> press("enter") |> settle()
 
 test "the program passes Heddle's boot check" {
     assert_eq(boot_check(PROGRAM), [])
@@ -172,7 +199,7 @@ test "a in Markets adds a symbol, never a to-do; it shows at once and its quote 
     assert_eq(typed.model().command_purpose, "symbol")
     let suggested = typed |> advance(300) |> settle()
     assert(str.contains(suggested.text(), "Apple Hospitality"))
-    assert(str.contains(markets.text(), "a add symbol"))
+    assert(str.contains(markets.text(), "a add"))
     let added = suggested |> press("down") |> press("enter")
     assert_eq(added.model().todos, [])
     // The quote is asked for at once, not at the next tick.
@@ -212,7 +239,7 @@ test ":add names what it adds; a in Hacker News adds nothing" {
 
 test "f stars a symbol to the top, J and K order the stars, d removes and u brings it back" {
     let markets = started() |> press("4")
-    let rows = (screen) => map(screen.model().rows.markets, (row) => row.id)
+    let rows = (screen) => map(filter(screen.model().rows.markets, (row) => row.kind == "quote"), (row) => row.id)
     let last_symbol = last(rows(markets))
     let starred = markets |> press("G") |> press("f")
     assert_eq(first(rows(starred)), last_symbol)
@@ -367,4 +394,155 @@ test "the terminal shows the frame after every action, through resizes" {
         runtime = written_to(term, runtime, map(events, (event) => { src: "input", event: event }))
         assert_eq([action, rows_unlike_frame(runtime, term)], [action, []])
     }
+}
+
+test "every hint on the bottom line names a key that works where it shows" {
+    use tui.keys { OHMEN_KEYS }
+    let screen = started_hearing((180, 45))
+    let places = [
+        ("hacker news", screen),
+        ("headlines", screen |> press("2")),
+        ("feeds", screen |> press("3")),
+        ("markets", screen |> press("4")),
+        ("to-dos", screen |> press("5")),
+        ("zoom", screen |> press("z")),
+        ("reader", screen |> press("enter") |> settle()),
+        ("symbol page", market_page(screen)),
+        ("add a symbol", screen |> press("4") |> press("a")),
+        ("command", screen |> press(":")),
+        ("help", screen |> press("?")),
+        ("tour", screen |> press("g t")),
+        ("recent places", screen |> press("g r")),
+    ]
+    for (place, at) in places {
+        let hints = hints_for(at.model())
+        assert(len(hints) >= 2, place + " has hints")
+        if at.model().command == () && at.model().overlay != "help" => assert_eq(last(hints).verb, "keys")
+        for hint in hints {
+            let chord = hint.chords[0]
+            let (after, heard) = heard_after(at, chord)
+            let program_tags = map(filter(OHMEN_KEYS, (binding) => binding.hint != () && binding.hint.verb == hint.verb), (binding) => tag_of_message(binding.msg))
+            let worked = any(heard, (tag) => contains(program_tags, tag))
+                || (hint.verb == "keys" && after.model().overlay == "help")
+                || (hint.verb == "close" && (after.model().overlay == () || after.model().tour == ()))
+                || (hint.verb == "panel" && focused(after) != focused(at))
+                || (hint.verb == "choose" || hint.verb == "run")
+            assert(worked, `${place}: ${chord} ${hint.verb} heard ${show(heard)}`)
+        }
+    }
+}
+
+test "the keys line keeps ? keys and drops the least used first as it narrows" {
+    use tui.hints { hint_spans }
+    let hints = hints_for(started().model())
+    let wide = str.join(map(hint_spans(hints, 200), (span) => span[0]), "")
+    let narrow = str.join(map(hint_spans(hints, 24), (span) => span[0]), "")
+    assert(str.ends_with(str.trim(wide), "keys"))
+    assert(str.ends_with(str.trim(narrow), "keys"))
+    assert(len(narrow) < len(wide))
+    assert(str.contains(narrow, "move"))
+}
+
+test "on a symbol's page arrows and digits pick the range, a tab click too" {
+    let page = market_page(started((180, 45)))
+    assert_eq(page.model().mode, "detail")
+    assert_eq(page.model().quote_range, "1d")
+    let five_days = page |> press("right") |> settle()
+    assert_eq(five_days.model().quote_range, "5d")
+    assert(any(performed(five_days), (effect) => show(effect.tag) == "detail.fetched"))
+    assert_eq((five_days |> press("h")).model().quote_range, "1d")
+    assert_eq((page |> press("left")).model().quote_range, "1d")
+    let year = page |> press("6") |> settle()
+    assert_eq(year.model().quote_range, "1y")
+    assert(str.contains(year.text(), "over 1Y"))
+    assert_eq((page |> press("8")).model().quote_range, "max")
+    let (x, y) = find(page, "YTD")
+    assert_eq((page |> click((x, y)) |> settle()).model().quote_range, "ytd")
+}
+
+test "on a symbol's page j and k step through the list; Esc goes back to it" {
+    let page = market_page(started())
+    let first_symbol = page.model().detail_symbol
+    let next = page |> press("j")
+    assert(next.model().detail_symbol != first_symbol)
+    assert_eq(next.model().selected.markets, next.model().detail_symbol)
+    assert_eq((next |> press("k")).model().detail_symbol, first_symbol)
+    let back = next |> press("esc")
+    assert_eq(back.model().mode, "dashboard")
+    assert_eq(back.model().focus, "markets")
+    assert_eq(back.model().selected.markets, next.model().detail_symbol)
+}
+
+test "the chart's cursor moves with , and . and the wheel, and lands where clicked" {
+    let page = market_page(started((180, 45)))
+    assert_eq(page.model().chart_cursor, ())
+    let placed = page |> press(".")
+    assert(placed.model().chart_cursor != ())
+    let earlier = placed |> press(",") |> press("shift+left")
+    assert_eq(earlier.model().chart_cursor, placed.model().chart_cursor - 2)
+    assert(str.contains(earlier.text(), "from the range's start") || str.contains(earlier.text(), "from the last close"))
+    let wheeled = earlier |> wheel("detail:chart", "up")
+    assert(wheeled.model().chart_cursor != earlier.model().chart_cursor, "the wheel moves the cursor")
+    let (x, y) = find(page, "┤")
+    let clicked = page |> click((x + 4, y))
+    assert(clicked.model().chart_cursor != (), "a click places the cursor")
+    assert(clicked.model().chart_cursor < 3, `a click near the left edge lands near the start: ${clicked.model().chart_cursor}`)
+}
+
+test "s sorts the list by move, by name, then back to your order, and remembers" {
+    let markets = started() |> press("4")
+    let symbols = (screen) => map(filter(screen.model().rows.markets, (row) => row.kind == "quote"), (row) => row.id)
+    let by_move = markets |> press("s")
+    assert_eq(by_move.model().market_sort, "change")
+    assert(str.contains(by_move.text(), "by move"))
+    let by_name = by_move |> press("s")
+    assert_eq(symbols(by_name), col.sort_by(symbols(by_name), (symbol) => str.to_lower(by_name.model().quotes[symbol].name)))
+    assert_eq((by_name |> press("s")).model().market_sort, "custom")
+}
+
+test "the tour steps with arrows, closes with Esc, and g t brings it back" {
+    let tour = started() |> press("g t")
+    assert_eq(tour.model().tour, 0)
+    assert(str.contains(tour.text(), "The panels"))
+    let second = tour |> press("right")
+    assert_eq(second.model().tour, 1)
+    assert_eq((second |> press("left")).model().tour, 0)
+    let done = tour |> press("enter") |> press("enter") |> press("enter") |> press("enter")
+    assert_eq(done.model().tour, ())
+    let closed = second |> press("esc")
+    assert_eq(closed.model().tour, ())
+    assert_eq(closed.model().mode, "dashboard")
+    assert_eq((started() |> press(":") |> type("tour") |> press("enter")).model().tour, 0)
+}
+
+test "a first run opens the tour once; closing it remembers" {
+    use core.store { open_store }
+    let store = unwrap(open_store(":memory:"))
+    let first_run = drive(ohmen_program({ ...TEST_BOOT, store: store }), #{ "size": (120, 40), "effects": #{ ...STUBS, "stored": run_task } }) |> settle()
+    assert_eq(first_run.model().tour, 0)
+    let closed = first_run |> press("esc")
+    assert_eq(closed.model().tour, ())
+    use core.store { load_meta }
+    assert_eq(load_meta(store, "tour_seen"), true)
+    let seen = drive(ohmen_program({ ...TEST_BOOT, store: store, meta: #{ "tour_seen": load_meta(store, "tour_seen") } }), #{ "size": (120, 40), "effects": #{ ...STUBS, "stored": run_task } }) |> settle()
+    assert_eq(seen.model().tour, ())
+}
+
+test "Esc never quits: on the dashboard it does nothing" {
+    let screen = started()
+    let pressed = screen |> press("esc") |> press("esc")
+    assert_eq(pressed.model().mode, "dashboard")
+    assert(!any(performed(pressed), (effect) => effect.fx == "quit"))
+}
+
+test "a click on a panel's row selects it, a second opens it; a click on a tab picks it" {
+    let screen = started((180, 45))
+    let (x, y) = find(screen, "Second story")
+    let selected = screen |> click((x, y))
+    assert_eq(selected.model().focus, "hn")
+    assert_eq(selected.model().selected.hn, selected.model().rows.hn[1].id)
+    let opened = selected |> click((x, y)) |> settle()
+    assert_eq(opened.model().mode, "reader")
+    let (tab_x, tab_y) = find(screen, "Best")
+    assert_eq((screen |> click((tab_x, tab_y)) |> settle()).model().hn_tab, "best")
 }

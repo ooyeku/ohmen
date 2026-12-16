@@ -6,20 +6,20 @@
 use heddle { text_width, truncate, pad_right, pad_left }
 use core.item { Item, age_words, short_count }
 use core.hn { is_rising }
-use core.providers.quotes { price_words, signed_percent_words, block_sparkline, is_stale, is_alert_met }
+use core.providers.quotes { price_words, signed_words, signed_percent_words, volume_words, block_sparkline, is_stale, is_alert_met }
 use core.times { relative_day_words, date_to_day_number }
 use core.todo { is_overdue }
 use tui.model { Model, Row, today_of, is_watched }
 use tui.frame { Span, spans_with_right, pad_center_with }
 
 let SOURCE_WIDTH = 16
-let SPARKLINE_WIDTH = 14
 let FAVOURITE_MARK = "★"
 
 /// A row of `panel` as spans.
 share fn row_content(model: Model, panel: String, entry: Row, width: Int) -> [Span] = match entry.kind {
     "divider" => [(pad_center_with(` ${entry.text} `, width, "─"), "border")],
-    "group" => spans_with_right([(entry.text, { fg: "heading", bold: true })], [(if entry.count == () => "" else => to_string(entry.count), "muted")], width),
+    "group" => if panel == "markets" => market_heading(entry, width)
+        else => spans_with_right([(entry.text, { fg: "heading", bold: true })], [(if entry.count == () => "" else => to_string(entry.count), "muted")], width),
     "item" => if panel == "hn" => hn_row(model, entry, width) else => feed_row(model, entry, width),
     "story" => story_row(model, entry, width),
     "quote" => quote_row(model, entry.id, width),
@@ -73,24 +73,69 @@ fn title_style(model: Model, item: Item) -> Any =
     else if item.state == "unread" => "fg"
     else => "muted"
 
+// The Markets list's columns, right of the symbol and its name: each
+// with its heading, its width, and the row width it shows from. The
+// narrower the panel, the fewer; the day's move in percent always shows.
+let MARKET_COLUMNS = [
+    { name: "last", heading: "Last", width: 11, shown_from: 34 },
+    { name: "change", heading: "Chg", width: 9, shown_from: 62 },
+    { name: "percent", heading: "Chg%", width: 9, shown_from: 0 },
+    { name: "day", heading: "Day range", width: 13, shown_from: 74 },
+    { name: "trend", heading: "Today", width: 11, shown_from: 52 },
+    { name: "volume", heading: "Volume", width: 8, shown_from: 96 },
+]
+let STATE_WIDTH = 4
+let SYMBOL_WIDTH = 9
+let LEAST_NAME_WIDTH = 6
+let NAME_GAP = 2
+
+fn market_columns(width: Int) -> [Map] = filter(MARKET_COLUMNS, (spec) => width >= spec.shown_from)
+
+// A group's heading in Markets: its name and count, and over the columns
+// their headings, so the figures under them need no labels.
+fn market_heading(entry: Row, width: Int) -> [Span] = {
+    let headings = map(market_columns(width), (spec) => (pad_left(spec.heading, spec.width), "muted"))
+    spans_with_right([(entry.text, { fg: "heading", bold: true }), ("  " + to_string(entry.count ?? 0), "muted")], headings + [(str.repeat(" ", STATE_WIDTH), ())], width)
+}
+
+/// A bar across `width` cells from `low` to `high` with a mark where
+/// `value` is: the day's range, the year's.
+share fn range_bar(low: Float, high: Float, value: Float, width: Int, style: Any) -> [Span] = {
+    let cells = max(3, width)
+    let place = if high <= low => cells / 2 else => clamp(to_int(math.round((value - low) / (high - low) * to_float(cells - 1))), 0, cells - 1)
+    [(str.repeat("─", place), "muted"), ("●", style), (str.repeat("─", cells - place - 1), "muted")]
+}
+
 fn quote_row(model: Model, symbol: String, width: Int) -> [Span] = {
     let quote = model.quotes[symbol]
     let favourite = contains(model.favourites ?? [], symbol)
     let star = if favourite => (FAVOURITE_MARK + " ", "accent") else => ("  ", ())
-    let name = (pad_right(truncate(symbol, 9), 10), { fg: "fg", bold: true })
+    let ticker = (pad_right(truncate(symbol, SYMBOL_WIDTH - 1), SYMBOL_WIDTH), { fg: "fg", bold: true })
+    let columns = market_columns(width)
+    let columns_width = fold(columns, STATE_WIDTH, (total, spec) => total + spec.width)
+    let name_width = width - 2 - SYMBOL_WIDTH - columns_width - NAME_GAP
     if quote == () => {
         let problem = (model.quote_problems ?? #{})[symbol]
         let state = if problem != () => ("no quote: " + problem, "warn") else => ("loading…", "muted")
-        return spans_with_right([star, name], [state], width)
+        return spans_with_right([star, ticker], [state], width)
     }
+    let name = if name_width < LEAST_NAME_WIDTH => [] else => [(pad_right(truncate(quote.name, name_width), name_width), "muted")]
     let stale = is_stale(quote, model.now, model.config.markets.stale_seconds)
     let direction = if stale => "muted" else if quote.change > 0.0 => "ok" else if quote.change < 0.0 => "danger" else => "muted"
     let alerted = any(model.alerts, (alert) => alert.symbol == symbol && is_alert_met(alert, quote))
-    let price = (pad_left(price_words(quote.price), 11), if stale => "muted" else => "fg")
-    let change = (pad_left(signed_percent_words(quote.change_percent), 9), direction)
-    let sparkline = if width >= 52 => [("  ", ()), (block_sparkline(quote.points, SPARKLINE_WIDTH), direction)] else => []
-    let state = if stale => [(" stale", "muted")] else if alerted => [("  !", "warn")] else => [("   ", ())]
-    spans_with_right([star, name], [price, change] + sparkline + state, width)
+    let cells = flatten(map(columns, (spec) => market_cell(quote, spec, direction, stale)))
+    let state = if stale => [(pad_left("old", STATE_WIDTH), "muted")] else if alerted => [(pad_left("!", STATE_WIDTH), "warn")] else => [(str.repeat(" ", STATE_WIDTH), ())]
+    spans_with_right([star, ticker] + name, cells + state, width)
+}
+
+fn market_cell(quote: Any, spec: Map, direction: String, stale: Bool) -> [Span] = match spec.name {
+    "last" => [(pad_left(price_words(quote.price), spec.width), if stale => "muted" else => "fg")],
+    "change" => [(pad_left(signed_words(quote.change), spec.width), direction)],
+    "percent" => [(pad_left(signed_percent_words(quote.change_percent), spec.width), direction)],
+    "day" => [("  ", ())] + range_bar(quote.day_low, quote.day_high, quote.price, spec.width - 2, direction),
+    "trend" => [("  ", ()), (block_sparkline(quote.points, spec.width - 2), direction)],
+    "volume" => [(pad_left(if (quote.volume ?? 0) == 0 => "" else => volume_words(quote.volume), spec.width), "muted")],
+    _ => [],
 }
 
 fn todo_row(model: Model, id: String, width: Int) -> [Span] = {

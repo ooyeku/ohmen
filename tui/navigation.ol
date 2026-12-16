@@ -54,8 +54,10 @@ share fn move_in_recent(model: Model, step: Int) -> Model = {
 
 /// Go to the place chosen in the recent list.
 share fn go_to_recent(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let place = (model.recent ?? [])[model.recent_at ?? 0]
-    if place == () => return (model, [])
+    let places = model.recent ?? []
+    let at = model.recent_at ?? 0
+    if at >= len(places) => return (model, [])
+    let place = places[at]
     let (restored, effects) = restore_place(boot, model, place)
     ({ ...restored, history: jump_to(model.history, place_of(restored)) }, effects)
 }

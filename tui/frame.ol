@@ -19,7 +19,8 @@ let PADDING = [0, 0, 0, 1]
 /// edge, `facts` (spans) at the right of it, and `body` inside. The
 /// focused panel's frame is heavy and in the accent; the others' round
 /// and quiet. `options`: `context` (a key context, which makes the panel
-/// focusable) and `label`.
+/// focusable), `label`, and `on_click` (a message a click sends, with
+/// where it landed in `at`).
 share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), focused: Bool, body: Map, options: Map = {}) -> Map = {
     let (width, height) = size
     box({
@@ -27,9 +28,13 @@ share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), foc
         border: if focused => "heavy" else => "round",
         border_style: if focused => { fg: "focus", bold: true } else => "border",
         title: title, title_end: if len(facts) == 0 => () else => facts, pad: PADDING,
-        context: options.context, focusable: options.context != (), label: options.label,
+        context: options.context, focusable: options.context != (), label: options.label, on_click: options.on_click,
     }, [body])
 }
+
+/// The column of the top edge a frame's title starts at: after the
+/// corner, a stroke of the edge and a space.
+share let TITLE_COLUMN = 3
 
 /// The width a framed panel's rows lay their text out in: all but the
 /// edges and a column of space each side.

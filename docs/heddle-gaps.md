@@ -2,6 +2,14 @@
 
 Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47baa19 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
 
+## Heddle: open
+
+**How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
+
+## Yahoo
+
+**The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
 ## Heddle: fixed in 47baa19
 
 **A theme couldn't choose the background or the colour depth.** A theme's `bg` is painted now, and a program can set `background` and `depth`. ohmen has `theme = "ink"` and `"paper"`, which pin a face on its own page.
