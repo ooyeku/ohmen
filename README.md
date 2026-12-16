@@ -37,15 +37,15 @@ There are four layouts, and `L` cycles through them:
 - `overview`: everything.
 - `reading`: Hacker News and feeds.
 - `markets`: the watchlist and a chart of the selected symbol.
+- `focus`: to-dos and headlines.
 
 A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there.
-- `focus`: to-dos and headlines.
 
 Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`).
 
 The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists them all. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
 
-The first time ohmen opens with a store it shows a short tour of four cards: the panels, going in and back, a symbol's page, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
+The first time ohmen opens with a store it shows a short tour of five cards: the panels, going in and back, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
 
 The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
 
@@ -73,7 +73,7 @@ Everywhere:
 
 | key | does |
 |---|---|
-| `1` to `5` | Hacker News, Headlines, Feeds, Markets, To-dos |
+| `1` to `6` | Hacker News, Headlines, Feeds, Markets, To-dos, System |
 | `Tab` `Shift+Tab` | the next or previous panel |
 | `/` | filter the panel |
 | `:` | the command line |
@@ -88,6 +88,7 @@ Everywhere:
 | `l` `alt+Right` | go forward |
 | the mouse's back and forward buttons | go back, forward |
 | `g r` | recent places, to jump back to one |
+| `g s` | the System view |
 | `g t` | the tour again |
 | `q` | quit |
 
@@ -122,6 +123,26 @@ A symbol's page has the price and the day's move, the range tabs, a large chart 
 | `Esc` | back to the list |
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
+
+## System
+
+The System panel on the overview has five lines: the CPU and memory as bars, the network's download and upload, the disks and the battery, and the busiest process. `6` focuses it, and `Enter` or `z` opens the System view (`z` again comes back).
+
+The System view has four tiles across the top, CPU, Memory, Network and Disk, each with its number now and a graph of the last minute that fills from the right. The network's graph has downloads above the middle and uploads below, on one scale, and the disks' has reads above and writes below. The frame's top edge has the uptime, the load and the battery. Under the tiles are the CPU split into user, system and idle (on Linux a bar for each core instead) with the busiest processes, and the memory split into apps, wired, compressed, cached and swap. The rest is the process table: pid, name, user, CPU (with a bar on a wide window), memory, state and when it started, and on Linux its threads. As the window gets shorter the graphs shrink first, then the CPU and memory detail goes, then the graphs, so the table always has rows. A number turns amber or red only past a limit: the CPU past 75% and 90%, memory past 85% and 95%, a process past 50% and 90% of a core.
+
+| key | does |
+|---|---|
+| `j` `k` `g g` `G` `ctrl+d` `ctrl+u` | move through the processes |
+| `c` `m` `p` `n` | sort by CPU, memory, pid or name (a click on a heading does the same) |
+| `/` | filter by name, user or pid |
+| `t` | the processes as a tree under their parents |
+| `Enter` | a process's command line, folder, listening ports and children |
+| `x` `Delete` | stop the process: it asks first and sends TERM; `x` again on one that is still running offers KILL |
+| `Esc` | close the dialog, clear the filter, then back |
+
+The machine is read every second while the view or its panel is on screen, with the process list every third second in the view and every fifth for the panel. While neither shows, a lighter reading every five seconds, without the processes, keeps the graphs' minute, so they are full when the view opens. On macOS that means `iostat`, `vm_stat`, `sysctl`, `netstat -ibn`, `ioreg` and `ps`; on Linux the files under `/proc`. The sort you pick is kept.
+
+A few things macOS doesn't tell a program run without root: the CPU per core (the view shows user, system and idle instead), the temperature, and a process's threads.
 
 In the reader:
 

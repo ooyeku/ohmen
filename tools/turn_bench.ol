@@ -1,5 +1,6 @@
 //! turn_bench: what a key costs at 180x45 on a cache the size of a real
-//! one (30 stories, 600 feed entries in 24 feeds, 7 quotes), from the key
+//! one (30 stories, 600 feed entries in 24 feeds, 7 quotes, 840
+//! processes in the System view), from the key
 //! to the bytes of the frame. It prints each action's median and 99th
 //! percentile and fails when one is more than twice its baseline in
 //! tools/turn_bench_baseline.json. No terminal, no network, no store.
@@ -13,6 +14,8 @@ use core.config { default_config }
 use core.item { new_item }
 use core.store { new_stored_feed }
 use tui.app { ohmen_program }
+use tui.system_actions { with_shown }
+use core.system { parse_ps, parse_vm_stat, parse_netstat_interfaces }
 
 let NOW = 1797355673
 let SIZE = (180, 45)
@@ -23,6 +26,7 @@ let ALLOWED_RATIO = 2.0
 let STORY_COUNT = 30
 let FEED_COUNT = 24
 let ENTRIES_A_FEED = 25
+let PROCESS_COUNT = 840
 let SYMBOLS = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
 // Titles with the punctuation real ones have, so text is measured as it
 // is in use.
@@ -94,10 +98,46 @@ let ACTIONS = [
     ("symbol page j and k", ["enter", "j", "k", "j", "k", "esc"], 3),
 ]
 
+// In the System view, with the machine sampled.
+let SYSTEM_ACTIONS = [
+    ("system j and k", ["j", "j", "j", "k", "k", "k"], 10),
+    ("system sort", ["m", "c"], 10),
+]
+
+// The fixture's processes over and over, each with its own pid, as many
+// as a busy Mac runs.
+fn machine_sample() = {
+    let fixture = (name) => unwrap(fs.read_file("tests/fixtures/system/" + name))
+    let some = parse_ps(fixture("macos_ps.txt"), false, 0)
+    let processes = map(0..PROCESS_COUNT, (index) => { ...some[index % len(some)], pid: 1000 + index, cpu: to_float(index % 97) / 10.0 })
+    {
+        at: to_float(NOW), cpu: 0.2, cpu_user: 0.15, cpu_system: 0.05, cores: [], ticks: (), load: (2.1, 2.4, 2.6),
+        memory: parse_vm_stat(fixture("macos_vm_stat.txt"), 24 * 1073741824), interfaces: parse_netstat_interfaces(fixture("macos_netstat.txt")),
+        disks: [], processes: processes, core_count: 18, booted_at: NOW - 360000, iostat: (),
+    }
+}
+
+// The runtime with the machine sampled, as it is a second after the
+// System view opens.
+fn with_machine_sampled(runtime) = {
+    let model = runtime.model
+    let sampled = with_shown({ ...model, system: { ...model.system, sample: machine_sample(), cpu: 0.2 } })
+    #{ ...runtime, "model": sampled, "dirty": true }
+}
+
 let started_state = drive(ohmen_program({ ...bench_boot(), animate: false }), #{ "size": SIZE, "default_effect": "pending" })
 let mut runtime = started_state.state.rt
 let mut results = []
 for (name, chords, rounds) in ACTIONS {
+    let (after, result) = measured(runtime, name, chords, rounds)
+    runtime = after
+    results = results + [result]
+    println(`${str.pad_end(name, 26, " ")} median ${str.fixed(result.median, 1)} ms   p99 ${str.fixed(result.p99, 1)} ms`)
+}
+
+let (in_system, unused) = measured(runtime, "open the System view", ["g", "s"], 1)
+runtime = with_machine_sampled(in_system)
+for (name, chords, rounds) in SYSTEM_ACTIONS {
     let (after, result) = measured(runtime, name, chords, rounds)
     runtime = after
     results = results + [result]

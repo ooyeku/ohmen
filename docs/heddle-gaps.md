@@ -6,6 +6,12 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47baa19 (on the
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
+**A message that leaves the model as it was still draws a frame.** The engine marks the screen dirty on every message. The System view hears two a second on macOS (iostat's line and the sample), so it lays out the whole screen twice a second, about 11 ms each at 180 by 45. Skipping the frame when `update` returns the same model would halve that.
+
+## macOS
+
+**Some numbers need root.** Without it a program can't read the CPU per core (host_processor_info has no command-line tool), the temperature, or a process's thread count (ps has no `nlwp` on macOS). The System view shows user, system and idle instead of the cores. The disks' reads and writes come apart from ioreg's counters, which iostat doesn't give.
+
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.

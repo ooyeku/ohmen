@@ -9,6 +9,7 @@ use core.item { Item, is_unread, newest_first }
 use core.store { StoredFeed, StoredList, Todo }
 use core.config { Config }
 use core.providers.quotes { Quote, QuoteAlert, with_quote_defaults }
+use tui.system_state { SystemState, new_system_state }
 use core.weather { Weather }
 use core.schedule { Slot }
 use core.hn { Comment }
@@ -37,6 +38,8 @@ share type Boot = {
     store: Any,
     get: (String, Map) -> Result<Any, Any>,
     animate: Bool | (),
+    // which machine's tools to read: macOS's, or Linux's (`()`: this one's)
+    macos: Bool | (),
 }
 
 
@@ -132,6 +135,8 @@ share type Model = {
     // the point the chart's cursor is on, or `()` with no cursor
     chart_cursor: Int | (),
     market_sort: String,
+    // the System view's samples, history, table and dialogs
+    system: SystemState,
     // Heddle's overlay while it is open: `"help"` or `"palette"`
     overlay: String | (),
     // the card of the tour on screen, or `()`
@@ -186,10 +191,10 @@ share type Model = {
 }
 
 /// The panels, in the order 1–5 and Tab reach them.
-share let PANELS = ["hn", "headlines", "feeds", "markets", "todos"]
+share let PANELS = ["hn", "headlines", "feeds", "markets", "todos", "system"]
 
 /// Each panel's title.
-share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos" }
+share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System" }
 
 /// The view key of a panel's list: what takes the focus.
 share fn panel_key(panel: String) -> String = "panel:" + panel
@@ -235,6 +240,7 @@ share fn new_model(boot: Boot) -> Model = {
         chart_errors: #{},
         chart_cursor: (),
         market_sort: meta.market_sort ?? "custom",
+        system: new_system_state(meta.process_sort ?? "cpu"),
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],
@@ -316,6 +322,8 @@ share fn with_rows(unworded: Model) -> Model = {
         "feeds": feed_rows(model),
         "markets": market_rows(model),
         "todos": todo_rows(model),
+        // The System panel is a summary, not a list; its view has its own table.
+        "system": [],
     }
     let mut at = #{}
     for panel in PANELS {

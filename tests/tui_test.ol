@@ -49,6 +49,8 @@ let TEST_BOOT = {
     offsets: #{ "local": 0 },
     store: (),
     get: fixture_get,
+    // The Linux clock (a tick a second) unless a test asks for macOS's.
+    macos: false,
 }
 
 let PROGRAM = ohmen_program(TEST_BOOT)
@@ -57,7 +59,25 @@ let PROGRAM = ohmen_program(TEST_BOOT)
 // the zones answer UTC (no `date` is started).
 fn run_task(effect) = effect["fn"]()
 
+// The machine as the fixtures have it: a Mac's memory, network and
+// processes, and the Linux tick counts for its cores.
+use core.system { parse_vm_stat, with_swap_and_pressure, parse_netstat_interfaces, parse_ps, parse_proc_stat, parse_pmset, parse_df }
+fn system_fixture(name) = fixture("system/" + name)
+let SYSTEM_SAMPLE = {
+    at: to_float(NOW), cpu: (), cpu_user: (), cpu_system: (), cores: [], ticks: parse_proc_stat(system_fixture("linux_proc_stat_after.txt")),
+    load: (1.5, 1.2, 1.0),
+    memory: with_swap_and_pressure(parse_vm_stat(system_fixture("macos_vm_stat.txt"), 24 * 1073741824), "total = 2048.00M  used = 828.62M  free = 1219.38M", 73),
+    interfaces: parse_netstat_interfaces(system_fixture("macos_netstat.txt")),
+    disks: [], processes: parse_ps(system_fixture("macos_ps.txt"), false, 0), core_count: 8, booted_at: NOW - 90000, iostat: (),
+}
+let SYSTEM_SLOW = { battery: parse_pmset(system_fixture("macos_pmset.txt")), volumes: parse_df(system_fixture("macos_df.txt")) }
+
 let STUBS = #{
+    "system.iostat": "pending",
+    "system.sampled": Ok(SYSTEM_SAMPLE),
+    "system.slow": Ok(SYSTEM_SLOW),
+    "system.detail.fetched": Ok({ pid: 412, command: "/Applications/Editor.app/Contents/MacOS/Editor --restore", folder: "/Users/ada", ports: ["127.0.0.1:5173"] }),
+    "system.signalled": Ok(""),
     "now": Ok(NOW),
     "zones.fetched": Ok(#{}),
     "hn.fetched": run_task,
@@ -352,7 +372,7 @@ test "a wrong setting is named on the status bar" {
 
 test "the screens hold at every size" {
     let screen = started()
-    let problems = sweep_report(PROGRAM, [screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle()])
+    let problems = sweep_report(PROGRAM, [screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle(), screen |> press("g s") |> settle(), screen |> press("g s") |> settle() |> press("enter") |> settle()])
     assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
 }
 
@@ -413,6 +433,10 @@ test "every hint on the bottom line names a key that works where it shows" {
         ("help", screen |> press("?")),
         ("tour", screen |> press("g t")),
         ("recent places", screen |> press("g r")),
+        ("system panel", screen |> press("6")),
+        ("system view", screen |> press("g s") |> settle()),
+        ("process detail", screen |> press("g s") |> settle() |> press("enter") |> settle()),
+        ("stop a process", screen |> press("g s") |> settle() |> press("x")),
     ]
     for (place, at) in places {
         let hints = hints_for(at.model())
@@ -507,7 +531,7 @@ test "the tour steps with arrows, closes with Esc, and g t brings it back" {
     let second = tour |> press("right")
     assert_eq(second.model().tour, 1)
     assert_eq((second |> press("left")).model().tour, 0)
-    let done = tour |> press("enter") |> press("enter") |> press("enter") |> press("enter")
+    let done = tour |> press("enter") |> press("enter") |> press("enter") |> press("enter") |> press("enter")
     assert_eq(done.model().tour, ())
     let closed = second |> press("esc")
     assert_eq(closed.model().tour, ())
@@ -545,4 +569,112 @@ test "a click on a panel's row selects it, a second opens it; a click on a tab p
     assert_eq(opened.model().mode, "reader")
     let (tab_x, tab_y) = find(screen, "Best")
     assert_eq((screen |> click((tab_x, tab_y)) |> settle()).model().hn_tab, "best")
+}
+
+test "the System panel sums up the machine; Enter opens the System view" {
+    let screen = started((180, 45)) |> advance(1000)
+    assert(str.contains(screen.text(), "System"))
+    assert(str.contains(screen.text(), "Busiest"))
+    assert(str.contains(screen.text(), "of 24.0 GB"))
+    let view = screen |> press("6") |> press("enter") |> settle()
+    assert_eq(view.model().mode, "system")
+    assert(str.contains(view.text(), "PID"))
+    assert(str.contains(view.text(), "WindowServer"))
+    assert(str.contains(view.text(), "battery 64%"))
+    assert_eq((view |> press("esc")).model().mode, "dashboard")
+}
+
+test "the process table sorts by c m p n and by a heading click, filters, and nests" {
+    let view = started((180, 45)) |> press("g s") |> settle()
+    let first_pid = (screen) => {
+        use tui.system_actions { shown_processes }
+        shown_processes(screen.model())[0].process.pid
+    }
+    assert_eq(first_pid(view), 900)
+    assert_eq(first_pid(view |> press("m")), 412)
+    assert_eq(first_pid(view |> press("p")), 1)
+    assert_eq(first_pid(view |> press("n")), 412)
+    let (x, y) = find(view, "PID")
+    assert_eq((view |> click((x, y))).model().system.sort, "pid")
+    let filtered = view |> press("/") |> type("helper") |> press("enter")
+    assert_eq(first_pid(filtered), 415)
+    assert(str.contains(filtered.text(), "/helper"))
+    assert_eq((filtered |> press("esc")).model().filters.system, "")
+    let tree = view |> press("p") |> press("t")
+    assert(str.contains(tree.text(), "└ Editor"))
+}
+
+test "j and k and the wheel move the selection; Enter or a second click shows the detail" {
+    let view = started((180, 45)) |> press("g s") |> settle()
+    let moved = view |> press("j")
+    assert_eq(moved.model().system.selected, 412)
+    assert_eq((moved |> press("k")).model().system.selected, 900)
+    assert_eq((view |> wheel("system:page", "down")).model().system.selected, 1)
+    let detail = moved |> press("enter") |> settle()
+    assert_eq(detail.model().system.detail_pid, 412)
+    assert(str.contains(detail.text(), "127.0.0.1:5173"))
+    assert(str.contains(detail.text(), "Editor Helper 415"))
+    let closed = detail |> press("esc")
+    assert_eq(closed.model().system.detail_pid, ())
+    assert_eq(closed.model().mode, "system")
+    let (x, y) = find(view, "412 Editor")
+    let clicked = view |> click((x, y))
+    assert_eq(clicked.model().system.selected, 412)
+    assert_eq((clicked |> click((x, y)) |> settle()).model().system.detail_pid, 412)
+}
+
+test "x asks before stopping a process: TERM first, then KILL is offered" {
+    let view = started((180, 45)) |> press("g s") |> settle() |> press("j")
+    let asked = view |> press("x")
+    assert_eq(asked.model().system.stopping.signal, "TERM")
+    assert(str.contains(asked.text(), "Ask Editor (412) to stop?"), "the question shows")
+    assert_eq((asked |> press("esc")).model().system.stopping, ())
+    assert(!any(performed(asked |> press("esc")), (effect) => show(effect.tag) == "system.signalled"))
+    let sent = asked |> press("shift+tab") |> press("enter") |> settle()
+    assert(any(performed(sent), (effect) => show(effect.tag) == "system.signalled"), "the signal is sent: " + show(sent.model().notice))
+    assert(str.contains(sent.model().notice, "Asked Editor (412) to stop"), sent.model().notice)
+    let again = sent |> press("x")
+    assert_eq(again.model().system.stopping.signal, "KILL")
+    assert(str.contains(again.text(), "Force quit"), "force is offered")
+}
+
+test "the machine is sampled each second while System shows, every five seconds while not" {
+    let overview = started((180, 45))
+    let sampled = (screen) => len(filter(performed(screen), (effect) => show(effect.tag) == "system.sampled"))
+    assert(sampled(overview |> advance(3000)) >= 2)
+    let reading = overview |> press("L") |> settle()
+    let before = sampled(reading)
+    assert_eq(sampled(reading |> advance(4000)), before)
+    assert_eq(sampled(reading |> advance(5500)), before + 1)
+    // the graphs kept their minute
+    assert(len((reading |> advance(5500)).model().system.history.memory) > 0)
+}
+
+test "on macOS iostat's line each second brings the CPU and asks for the rest" {
+    use heddle.test { stream_line, stream_running }
+    let mac = drive(ohmen_program({ ...TEST_BOOT, macos: true }), #{ "size": (180, 45), "effects": STUBS }) |> settle() |> press("g s") |> settle()
+    assert(stream_running(mac, "system.iostat"))
+    let header = mac |> stream_line("system.iostat", "      cpu    load average")
+    let sampled = (screen) => len(filter(performed(screen), (effect) => show(effect.tag) == "system.sampled"))
+    let before = sampled(header)
+    let reading = header |> stream_line("system.iostat", "  20  5 75  2.73 3.10 2.68") |> settle()
+    assert_eq(sampled(reading), before + 1)
+    assert_eq(reading.model().system.cpu, 0.25)
+    assert(str.contains(reading.text(), "25%"))
+    assert(!stream_running(reading |> press("esc") |> press("L") |> settle(), "system.iostat"))
+}
+
+test "z on the System panel opens the full page at every size: tiles, detail and the table" {
+    for (size, has_detail) in [((180, 45), true), ((120, 35), true), ((90, 30), true), ((60, 24), false)] {
+        let page = started(size) |> advance(1000) |> press("6") |> press("z") |> settle() |> advance(1000)
+        assert_eq(page.model().mode, "system")
+        let words = page.text()
+        assert(str.contains(words, "PID"), show(size) + ": the table's heading")
+        use tui.system_actions { shown_processes }
+        assert(str.contains(words, shown_processes(page.model())[0].process.name), show(size) + ": a process row")
+        assert(str.contains(words, "Memory") && str.contains(words, "Network") && str.contains(words, "Disk"), show(size) + ": the tiles")
+        assert_eq(str.contains(words, "compressed"), has_detail)
+        assert(!str.contains(words, "enter for more"))
+        assert_eq((page |> press("z")).model().mode, "dashboard")
+    }
 }

@@ -28,6 +28,11 @@ share let TOUR_CARDS = [
         "← and → change the range (1 to 8 pick one, or click a tab).",
         "↑ and ↓ step to the next symbol; , and . move a cursor on the chart.",
     ] },
+    { title: "System", lines: [
+        "6 is the machine: CPU, memory, network, disk, battery.",
+        "Enter, z or g s open the System view: graphs, then the processes.",
+        "Enter shows one's command, folder and ports; x asks it to stop.",
+    ] },
     { title: "The keys line", lines: [
         "The bottom line shows the keys that work where you are.",
         "? lists every key, : runs a command.",

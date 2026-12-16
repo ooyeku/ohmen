@@ -46,10 +46,16 @@ share fn step_history(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = {
 /// The list of recent places, to pick one with Enter.
 share fn open_recent(model: Model) -> (Model, [Map]) = ({ ...model, mode: "recent", recent: recent_places(model.history), recent_at: 0, command: (), filter: () }, [focus("recent")])
 
-/// Move the recent list's selection by `step`.
-share fn move_in_recent(model: Model, step: Int) -> Model = {
+/// Move the recent list's selection by `step`: a count of rows, or
+/// "top" or "bottom".
+share fn move_in_recent(model: Model, step: Int | String) -> Model = {
     let most = max(0, len(model.recent ?? []) - 1)
-    { ...model, recent_at: clamp((model.recent_at ?? 0) + step, 0, most) }
+    let moved = match step {
+        "top" => 0,
+        "bottom" => most,
+        _ => (model.recent_at ?? 0) + step,
+    }
+    { ...model, recent_at: clamp(moved, 0, most) }
 }
 
 /// Go to the place chosen in the recent list.
@@ -78,6 +84,7 @@ share fn restore_place(boot: Boot, model: Model, place: Place) -> (Model, [Map])
         },
         "detail" => ({ ...base, mode: "detail", detail_symbol: place.symbol, reader: () }, [focus("detail")]),
         "recent" => open_recent({ ...base, reader: () }),
+        "system" => ({ ...base, mode: "system", focus: "system", reader: () }, [focus("system:page")]),
         view => ({ ...base, mode: view, reader: () }, [focus(panel_key(place.focus))]),
     }
 }

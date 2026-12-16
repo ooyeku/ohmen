@@ -20,6 +20,7 @@ use tui.chart_panel { draw_chart_panel }
 use tui.market_page { draw_market_page }
 use tui.hints { hints_for, hint_spans }
 use tui.tour { draw_tour }
+use tui.system_page { draw_system_page, system_panel_lines }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
 
 /// The smallest terminal ohmen draws in.
@@ -69,6 +70,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     },
     "zoom" => [PANEL_TITLES[model.focus] ?? "", "Zoomed"],
     "detail" => ["Markets", model.detail_symbol ?? ""],
+    "system" => ["System"],
     "recent" => ["Recent"],
     _ => {
         let layout = LAYOUT_TITLES[model.layout] ?? "Overview"
@@ -84,6 +86,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
     let body_height = body_rows(model)
     let body = match model.mode {
         "detail" => draw_market_page(model, model.detail_symbol ?? "", (width, body_height)),
+        "system" => column(draw_system_page(model, (width, body_height)), { key: "system:place" }),
         "recent" => draw_recent(model, width, body_height),
         _ => draw_columns(model, width, body_height),
     }
@@ -132,7 +135,7 @@ fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] =
     panel, width, height, model.focus == panel, model.rows[panel], model.at[panel], (model.tops ?? #{})[panel],
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, model.market_sort, if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
@@ -141,6 +144,11 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
         let row_entry = selected_row(model, "markets")
         let symbol = if row_entry == () => model.chart_symbol else => row_entry.id
         return draw_chart_panel(model, symbol, (width, height), false)
+    }
+    if panel == "system" => {
+        let title = panel_title(model, panel, focused)
+        let body = column(system_panel_lines(model, framed_row_width(width)), { key: "system:panel" })
+        return framed(panel_key(panel), title, [], (width, height), focused, body, { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click" })
     }
     let rows = model.rows[panel] ?? []
     let list_rows = max(1, height - FRAME_ROWS)

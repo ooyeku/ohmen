@@ -28,7 +28,7 @@ share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), foc
         border: if focused => "heavy" else => "round",
         border_style: if focused => { fg: "focus", bold: true } else => "border",
         title: title, title_end: if len(facts) == 0 => () else => facts, pad: PADDING,
-        context: options.context, focusable: options.context != (), label: options.label, on_click: options.on_click,
+        context: options.context, focusable: options.context != (), label: options.label, on_click: options.on_click, on_wheel: options.on_wheel,
     }, [body])
 }
 

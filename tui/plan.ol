@@ -19,6 +19,9 @@ share let COLUMN_GAP = 1
 // A stacked panel's frame and two rows of its list.
 share let LEAST_PANEL_ROWS = FRAME_ROWS + 2
 
+/// The lines the System panel's summary takes.
+share let SYSTEM_PANEL_LINES = 5
+
 /// A panel's place in a column: which panel and its rows.
 share type PanelPlace = { panel: String, height: Int }
 
@@ -27,7 +30,7 @@ share type ColumnPlan = { width: Int, panels: [PanelPlace] }
 
 // Each layout's panels: by column when there is room for columns.
 let LAYOUT_PANELS = #{
-    "overview": [["hn"], ["headlines", "feeds"], ["markets", "todos"]],
+    "overview": [["hn"], ["headlines", "feeds"], ["markets", "system", "todos"]],
     "reading": [["hn"], ["feeds"]],
     "markets": [["markets"], ["chart"]],
     "focus": [["todos"], ["headlines"]],
@@ -93,12 +96,20 @@ fn column_widths(count: Int, width: Int) -> [Int] = {
 }
 
 // Panels one above another in a column: markets as tall as its symbols,
-// the rest sharing what is left.
+// the System panel as tall as its summary, the rest sharing what is left.
 fn stack_heights(model: Model, every_panel: [String], height: Int) -> [PanelPlace] = {
     let panels = panels_that_fit(every_panel, model.focus, height)
     let others_least = (len(panels) - 1) * LEAST_PANEL_ROWS
     let markets_rows = clamp(len(model.watchlist) + FRAME_ROWS, LEAST_PANEL_ROWS, max(LEAST_PANEL_ROWS, min(height / 2, height - others_least)))
-    let fixed = map(panels, (panel) => if panel == "markets" && len(panels) > 1 => markets_rows else => 0)
+    // The System panel keeps its summary's height only when the others
+    // keep a frame and two rows each beside it.
+    let system_rows = SYSTEM_PANEL_LINES + FRAME_ROWS
+    let system_fits = height - markets_rows - system_rows >= (len(panels) - 2) * LEAST_PANEL_ROWS
+    let fixed = map(panels, (panel) => if len(panels) == 1 => 0 else => match panel {
+        "markets" => markets_rows,
+        "system" => if system_fits => system_rows else => 0,
+        _ => 0,
+    })
     let flexible = len(filter(fixed, (rows) => rows == 0))
     let share_each = if flexible == 0 => 0 else => (height - sum(fixed)) / flexible
     let mut heights = map(fixed, (rows) => if rows > 0 => rows else => share_each)

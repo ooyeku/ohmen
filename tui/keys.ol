@@ -19,7 +19,9 @@ use heddle { key }
 
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && (model.mode == "dashboard" || model.mode == "zoom" || model.mode == "recent")
+// The System panel is a summary, so they don't work there.
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == ()
+    && (model.mode == "recent" || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
 // the dashboard does nothing (and never quits).
@@ -113,6 +115,23 @@ share let OHMEN_KEYS = [
     key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "markets" }),
     key(["p"], "Open the Markets layout on this chart", "market.pin", { when: "markets" }),
 
+    hinted(key(["enter"], "The System view: tiles, cores and the processes", "system.open", { when: "system" }), "open", 2),
+
+    hinted(key(["j", "down"], "Next process", "system.move:1", { when: "system:page" }), "move", 1),
+    hinted(key(["k", "up"], "Previous process", "system.move:-1", { when: "system:page" }), "move", 1),
+    key(["g g", "home"], "First process", "system.move:top", { when: "system:page" }),
+    key(["G", "end"], "Last process", "system.move:bottom", { when: "system:page" }),
+    key(["ctrl+d", "pagedown"], "Page down", "system.page:1", { when: "system:page" }),
+    key(["ctrl+u", "pageup"], "Page up", "system.page:-1", { when: "system:page" }),
+    hinted(key(["enter"], "The process's detail: command, folder, ports, children", "system.detail", { when: "system:page" }), "detail", 2),
+    hinted(key(["c"], "Sort by CPU", "system.sort:c", { when: "system:page" }), "sort c m p n", 4),
+    key(["m"], "Sort by memory", "system.sort:m", { when: "system:page" }),
+    key(["p"], "Sort by pid", "system.sort:p", { when: "system:page" }),
+    key(["n"], "Sort by name", "system.sort:n", { when: "system:page" }),
+    hinted(key(["t"], "The processes as a tree, or a list", "system.tree", { when: "system:page" }), "tree", 5),
+    hinted(key(["x", "delete"], "Stop the process (asks first; again to force it)", "system.stop", { when: "system:page" }), "stop", 6),
+    hinted(key(["esc", "q"], "Close", "system.dialog.close", { when: "dialog" }), "close", 1),
+
     hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
     hinted(key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }), "choose", 2),
     hinted(key(["a"], "Add a to-do", "todo.add", { when: "todos" }), "add", 3),
@@ -134,6 +153,7 @@ share let OHMEN_KEYS = [
     key(["3"], "Feeds", "focus_panel:feeds"),
     key(["4"], "Markets", "focus_panel:markets"),
     key(["5"], "To-dos", "focus_panel:todos"),
+    key(["6"], "System", "focus_panel:system"),
     hinted(key(["/"], "Filter this panel", "filter.start"), "filter", 8),
     key([":"], "Command line", "command.open"),
     key(["r"], "Refresh everything", "refresh"),
@@ -145,5 +165,6 @@ share let OHMEN_KEYS = [
     key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
     key(["g t"], "Take the tour again", "tour.open"),
+    key(["g s"], "The System view", "system.open"),
     key(["q"], "Quit", "quit"),
 ]

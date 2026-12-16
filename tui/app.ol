@@ -21,7 +21,7 @@ use tui.model { Boot, Model, Message, PANELS, new_model, with_rows, selected_row
 use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
 use tui.frame { TITLE_COLUMN }
 use heddle { text_width }
-use tui.plan { layout_panels, with_tops }
+use tui.plan { layout_panels, with_tops, body_rows }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
@@ -32,6 +32,11 @@ use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, tog
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading }
 use tui.tour { open_tour, next_card, previous_card, close_tour }
+use tui.system_actions { with_filter_applied, on_system_tick, on_system_sampled, on_iostat_line, on_system_slow, move_process_selection, shown_processes, selected_index, with_selected_at, sort_processes, toggle_tree, open_process_detail, on_process_detail, ask_to_stop, send_stop, on_signalled, close_system_dialog }
+use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads }
+use tui.plan { panel_sizes }
+use fetch.machine { IOSTAT_ARGV, is_macos }
+use heddle { stream }
 
 /// The opening mark: frames and the time between them (11 × 40 ms).
 share let SPLASH_FRAMES = 11
@@ -62,7 +67,9 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
+    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -97,9 +104,25 @@ fn step_splash(model: Model) -> (Model, [Map]) = {
 fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focus(first_focus(model))])
 
 fn subscriptions(boot: Boot, model: Model) -> [Map] = {
-    let ticking = [every(TICK_MS, "tick")]
+    let ticking = [every(TICK_MS, "tick")] + system_subscriptions(boot, model)
     if boot.config_path == () => ticking else => ticking + [watch_file(boot.config_path, "config.changed")]
 }
+
+// The machine is sampled every second while the System view or its
+// panel shows. On macOS iostat's line each second is the clock: it brings
+// the CPU and asks for the rest, so a second costs two turns, not three.
+// While neither shows, a light sample every five seconds keeps the
+// graphs' minute, so they are full when the view opens.
+fn system_subscriptions(boot: Boot, model: Model) -> [Map] = {
+    if !system_showing(model) => return [every(SYSTEM_HIDDEN_SAMPLE_MS, "system.tick")]
+    if boot.macos ?? is_macos() => [stream("system.iostat", IOSTAT_ARGV)] else => [every(SYSTEM_SAMPLE_MS, "system.tick")]
+}
+
+let SYSTEM_SAMPLE_MS = 1000
+let SYSTEM_HIDDEN_SAMPLE_MS = 5000
+
+fn system_showing(model: Model) -> Bool =
+    model.splash == () && (model.mode == "system" || ((model.mode == "dashboard" || model.mode == "zoom") && panel_sizes(model).system != ()))
 
 // Back, forward and the recent places move through history; every
 // other message is answered and the place it leaves on screen recorded.
@@ -112,7 +135,7 @@ fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let changed = with_charts_loading(answered, effects)
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
-    (with_tops(changed), effects + resting + refreshed)
+    (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + resting + refreshed)
 }
 
 fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
@@ -173,6 +196,28 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "tour.previous" => previous_card(model),
     "tour.close" => close_tour(boot, model),
     "tour.open" => open_tour(model),
+    "system.open" => open_system_view(boot, model),
+    "system.tick" => on_system_tick(boot, model, system_showing(model)),
+    "system.sampled" => on_system_sampled(model, message),
+    "system.slow" => on_system_slow(model, message),
+    "system.iostat" => {
+        let (read, effects) = on_iostat_line(model, show_line(message.arg))
+        let (ticked, sampling) = on_system_tick(boot, read, true)
+        (ticked, effects + sampling)
+    },
+    "system.iostat.done" => (model, []),
+    "system.move" => move_process_selection(model, message.arg, table_rows(system_page_size(model))),
+    "system.page" => move_process_selection(model, message.arg * table_rows(system_page_size(model)), table_rows(system_page_size(model))),
+    "system.sort" => save_process_sort(boot, sort_processes(model, message.arg)),
+    "system.tree" => toggle_tree(model),
+    "system.detail" => open_process_detail(model),
+    "system.detail.fetched" => on_process_detail(model, message),
+    "system.stop" => ask_to_stop(model),
+    "system.stop.confirm" => send_stop(model),
+    "system.signalled" => on_signalled(model, message),
+    "system.dialog.close" => close_system_dialog(model),
+    "system.click" => click_system(model, message),
+    "system.wheel" => move_process_selection(model, message.arg, table_rows(system_page_size(model))),
     "symbols.found" => on_symbols_found(boot, model, message),
     "symbols.query" => search_symbol_box(boot, model, message.arg),
     "choice.move" => (move_in_choices(model, message.arg), []),
@@ -198,7 +243,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "todo.edit" => edit_selected_todo(model),
     "refresh" => refresh_everything(boot, model),
     "undo" => undo_last(boot, model),
-    "zoom" => ({ ...model, mode: if model.mode == "zoom" => "dashboard" else => "zoom" }, [focus(panel_key(model.focus))]),
+    // The System panel zooms to the System view, and z there comes back.
+    "zoom" => if model.mode == "system" => go_back(boot, model)
+        else if model.focus == "system" && model.mode != "zoom" => open_system_view(boot, model)
+        else => ({ ...model, mode: if model.mode == "zoom" => "dashboard" else => "zoom" }, [focus(panel_key(model.focus))]),
     "layout.next" => switch_layout(model, next_in(["overview", "reading", "markets", "focus"], model.layout)),
     "quit" => quit_after_saving(boot, model),
     "quit.saved" => (model, [quit()]),
@@ -242,6 +290,7 @@ fn read_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus
         else => edit_selected_todo(model)
     },
     "markets" => open_market_page(boot, model),
+    "system" => open_system_view(boot, model),
     _ => {
         let item = selected_item(model, model.focus)
         if item == () => (model, []) else => open_reader(boot, model, item)
@@ -430,6 +479,7 @@ fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
 fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.mode == "dashboard" && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
     if model.mode == "detail" => return leave_market_page(model)
+    if model.mode == "system" && len(model.filters.system ?? "") > 0 => return clear_filter(model)
     if has_back(model) => return step_history(boot, model, -1)
     match model.mode {
         "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
@@ -488,6 +538,46 @@ fn pick_tab(boot: Boot, model: Model, panel: String, tab: String) -> (Model, [Ma
     _ => (model, []),
 }
 
+// The System view, the whole window: sampled at once, then every second.
+fn open_system_view(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let (opened, effects) = on_system_tick(boot, { ...model, mode: "system", focus: "system", filter: (), command: () }, true)
+    (opened, effects + [focus("system:page")])
+}
+
+// A stream's line, as text.
+fn show_line(line: Any) -> String = if typeof(line) == "String" => line else => show(line)
+
+// A sort chosen in the System view is kept for next time.
+fn save_process_sort(boot: Boot, sorted: (Model, [Map])) -> (Model, [Map]) = {
+    let (model, effects) = sorted
+    (model, effects + store_effect(boot, (store) => save_meta(store, "process_sort", model.system.sort)))
+}
+
+// The System page's size: the window less the top and bottom bars.
+fn system_page_size(model: Model) -> (Int, Int) = (model.size[0], body_rows(model))
+
+// A click in the System view: on the table's heading it sorts by that
+// column, on a row it selects it, and on the selected row it opens its
+// detail.
+fn click_system(model: Model, message: Message) -> (Model, [Map]) = {
+    if message.at == () => return (model, [])
+    let (x, y) = message.at
+    let page = system_page_size(model)
+    let inner_width = model.size[0] - 4
+    let heading_y = rows_above_table(page) + 1
+    let table_x = x - 2
+    if y == heading_y => {
+        let letter = sort_at_column(inner_width, has_threads(model), table_x)
+        return if letter == () => (model, []) else => sort_processes(model, letter)
+    }
+    let entries = shown_processes(model)
+    let rows = table_rows(page)
+    let index = clamp(model.system.top, 0, max(0, len(entries) - rows)) + y - heading_y - 1
+    if y <= heading_y || index >= len(entries) => return (model, [])
+    if index == selected_index(model, entries) => return open_process_detail(model)
+    (with_selected_at(model, entries, index, rows), [])
+}
+
 fn start_filter(model: Model) -> (Model, [Map]) = {
     if model.mode == "reader" => return (model, [])
     ({ ...model, filter: input_state(model.filters[model.focus] ?? "") }, [focus("filter")])
@@ -498,13 +588,17 @@ fn edit_filter(model: Model, edit: String | Map) -> (Model, [Map]) = {
     (with_rows({ ...model, filter: state, filters: map_set(model.filters, model.focus, input_value(state)) }), [])
 }
 
-fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [focus(panel_key(model.focus))])
+fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [focus(home_focus(model))])
 
-fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(panel_key(model.focus))])
+fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(home_focus(model))])
+
+// What takes the focus back after an input closes: the System view's
+// table, or the focused panel.
+fn home_focus(model: Model) -> String = if model.mode == "system" => "system:page" else => panel_key(model.focus)
 
 fn open_command_line(model: Model, text_value: String, purpose: String | ()) -> (Model, [Map]) = ({ ...model, command: input_state(text_value), command_purpose: purpose }, [focus("command")])
 
-fn close_command_line(model: Model) -> (Model, [Map]) = ({ ...model, command: (), command_purpose: () }, [focus(if model.mode == "reader" => "reader" else => panel_key(model.focus))])
+fn close_command_line(model: Model) -> (Model, [Map]) = ({ ...model, command: (), command_purpose: () }, [focus(if model.mode == "reader" => "reader" else => home_focus(model))])
 
 fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let typed = str.trim(input_value(model.command))

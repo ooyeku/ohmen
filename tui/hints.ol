@@ -78,6 +78,7 @@ share fn focus_contexts(model: Model) -> [String] = {
         else => match model.mode {
             "reader" => ["reader"],
             "detail" => ["detail"],
+            "system" => if model.system.stopping != () || model.system.detail_pid != () => ["dialog", "button"] else => ["system:page"],
             "recent" => ["recent"],
             _ => [model.focus],
         }
