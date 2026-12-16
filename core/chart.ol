@@ -40,6 +40,17 @@ share fn time_label(moment: Int, range: String, offset: Int) -> String = {
         "5d" => WEEKDAY_NAMES[fields.weekday] + " " + to_string(fields.day),
         "1mo" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
         "6mo" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
+        "ytd" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
         _ => MONTH_NAMES[fields.month - 1] + " '" + str.substring(to_string(fields.year), 2, 4),
     }
+}
+
+/// A moment on the chart under the cursor, in full: the weekday, the
+/// date and the clock for the ranges a day or five days long, the date
+/// and year for the others.
+share fn moment_words(moment: Int, range: String, offset: Int) -> String = {
+    let fields = local_fields(moment, offset)
+    let date = to_string(fields.day) + " " + MONTH_NAMES[fields.month - 1]
+    if range == "1d" || range == "5d" => WEEKDAY_NAMES[fields.weekday] + " " + date + "  " + clock_words(moment, offset)
+    else => date + " " + to_string(fields.year)
 }

@@ -9,7 +9,9 @@
 /// against the previous close; `market_state` is `"pre"`, `"open"`,
 /// `"post"` or `"closed"`; `quote_time` is when the exchange set the
 /// price and `fetched_at` when ohmen asked (Unix seconds); `points` are
-/// the range's closing prices, oldest first.
+/// the range's closing prices, oldest first, `times` when each was set
+/// and `volumes` how much traded in each step; `open` is the day's first
+/// price and `volume` the day's shares traded so far.
 share type Quote = {
     symbol: String,
     name: String,
@@ -17,6 +19,8 @@ share type Quote = {
     exchange: String,
     price: Float,
     previous_close: Float,
+    open: Float,
+    volume: Int,
     change: Float,
     change_percent: Float,
     day_high: Float,
@@ -29,6 +33,7 @@ share type Quote = {
     range: String,
     points: [Float],
     times: [Int],
+    volumes: [Int],
 }
 
 /// An alert on a symbol: `kind` `"move"` (the day's change passes
@@ -40,13 +45,16 @@ share type QuoteAlert = { symbol: String, kind: String, value: Float }
 /// and what kind of thing it is (`Equity`, `ETF`, `Index`).
 share type SymbolMatch = { symbol: String, name: String, exchange: String, kind: String }
 
-/// The ranges a quote's detail view can show, as the provider names them.
-share let QUOTE_RANGES = ["1d", "5d", "1mo", "6mo", "1y", "5y"]
+/// The ranges a quote's page can show, as the provider names them.
+share let QUOTE_RANGES = ["1d", "5d", "1mo", "6mo", "ytd", "1y", "5y", "max"]
+
+/// Each range as the range tabs say it.
+share let RANGE_LABELS = #{ "1d": "1D", "5d": "5D", "1mo": "1M", "6mo": "6M", "ytd": "YTD", "1y": "1Y", "5y": "5Y", "max": "MAX" }
 
 let YAHOO_CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart/"
 // Each range's step between prices, chosen so a range is a few hundred
 // points at most.
-let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "1y": "1wk", "5y": "1mo" }
+let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "ytd": "1d", "1y": "1wk", "5y": "1mo", "max": "3mo" }
 let YAHOO_SEARCH_API = "https://query2.finance.yahoo.com/v1/finance/search"
 let LEFT_OUT_QUOTE_TYPES = ["FUTURE", "OPTION"]
 let SPARK_BARS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
@@ -78,6 +86,9 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") -> Resu
     let closes_with_times = filter(enumerate((closes ?? {}).close ?? []), ((index, price)) => price != ())
     let points = map(closes_with_times, ((index, price)) => to_float(price))
     let times = map(closes_with_times, ((index, price)) => if index < len(stamps) => stamps[index] else => 0)
+    let all_volumes = (closes ?? {}).volume ?? []
+    let volumes = map(closes_with_times, ((index, price)) => to_int(if index < len(all_volumes) => all_volumes[index] ?? 0 else => 0))
+    let first_open = first(filter((closes ?? {}).open ?? [], (price) => price != ()))
     let price = to_float(meta.regularMarketPrice ?? last(points) ?? 0)
     let previous_close = to_float(meta.chartPreviousClose ?? meta.previousClose ?? price)
     let reference_close = if range == "1d" => to_float(meta.previousClose ?? previous_close) else => previous_close
@@ -89,6 +100,8 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") -> Resu
         exchange: show(meta.fullExchangeName ?? meta.exchangeName ?? ""),
         price: price,
         previous_close: reference_close,
+        open: to_float(meta.regularMarketOpen ?? (if range == "1d" => first_open else => ()) ?? reference_close),
+        volume: to_int(meta.regularMarketVolume ?? 0),
         change: change,
         change_percent: if reference_close == 0.0 => 0.0 else => change / reference_close * 100.0,
         day_high: to_float(meta.regularMarketDayHigh ?? price),
@@ -101,6 +114,7 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") -> Resu
         range: range,
         points: points,
         times: times,
+        volumes: volumes,
     })
 }
 
@@ -116,6 +130,15 @@ share fn market_state_at(periods: Any, now: Int) -> String = {
 
 /// Is a quote too old to stand as current? A quote fetched more than
 /// `stale_after` seconds ago is stale, whatever the market is doing.
+/// `quote` with every field a quote kept by an older ohmen may lack
+/// filled in with "not given": no exchange, no open, no volume.
+share fn with_quote_defaults(quote: Map) -> Quote = {
+    symbol: "", name: quote.symbol ?? "", currency: "", exchange: "", price: 0.0, previous_close: 0.0, open: 0.0, volume: 0,
+    change: 0.0, change_percent: 0.0, day_high: 0.0, day_low: 0.0, year_high: 0.0, year_low: 0.0, market_state: "closed",
+    quote_time: 0, fetched_at: 0, range: "1d", points: [], times: [], volumes: [],
+    ...quote,
+}
+
 share fn is_stale(quote: Quote, now: Int, stale_after: Int) -> Bool = now - (quote.fetched_at ?? 0) > stale_after
 
 /// A price as a quote panel shows it: two decimals, thousands grouped,
@@ -128,6 +151,16 @@ share fn price_words(price: Float) -> String =
 share fn signed_words(change: Float) -> String = {
     let sign = if change > 0.0 => "+" else if change < 0.0 => "-" else => ""
     sign + str.thousands(math.abs(change), 2)
+}
+
+/// A count of shares as a column shows it: `845`, `14.6K`, `14.6M`,
+/// `2.1B`.
+share fn volume_words(volume: Int) -> String = {
+    let amount = to_float(volume)
+    if amount >= 1000000000.0 => str.fixed(amount / 1000000000.0, 1) + "B"
+    else if amount >= 1000000.0 => str.fixed(amount / 1000000.0, 1) + "M"
+    else if amount >= 1000.0 => str.fixed(amount / 1000.0, 1) + "K"
+    else => to_string(volume)
 }
 
 /// A signed percentage: `+1.06%`.

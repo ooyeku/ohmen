@@ -1,7 +1,7 @@
 //! Markets and weather: Yahoo's chart read into a Quote, the market's
 //! state, staleness, braille charts, alerts; Open-Meteo read into words.
 use core.chart { nice_ticks, tick_words, time_label }
-use core.providers.quotes { block_sparkline, parse_yahoo_chart, market_state_at, is_stale, price_words, signed_words, signed_percent_words, braille_chart, parse_alert, alert_words, is_alert_met, yahoo_quote_url, YAHOO_PROVIDER }
+use core.providers.quotes { volume_words, block_sparkline, parse_yahoo_chart, market_state_at, is_stale, price_words, signed_words, signed_percent_words, braille_chart, parse_alert, alert_words, is_alert_met, yahoo_quote_url, YAHOO_PROVIDER }
 use core.weather { parse_forecast, weather_words, sky_words, forecast_url }
 
 let FIXTURES = "tests/fixtures/"
@@ -105,4 +105,12 @@ test "a chart's points carry their times" {
     let quote = unwrap(parse_yahoo_chart(unwrap(fs.read_file("tests/fixtures/yahoo_chart_aapl.json")), 1797355673))
     assert_eq(len(quote.times), len(quote.points))
     assert(quote.times[0] > 0)
+}
+
+test "a quote carries the day's open and volume; volumes read short" {
+    let quote = apple()
+    assert_eq(quote.volume, 14611505)
+    assert(quote.open > 300.0)
+    assert_eq(len(quote.volumes), len(quote.points))
+    assert_eq(map([845, 14611, 14611505, 2100000000], volume_words), ["845", "14.6K", "14.6M", "2.1B"])
 }
