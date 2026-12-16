@@ -275,7 +275,8 @@ fn miniature(name: String, width: Int) -> [Map] = {
 fn draw_menu(model: Model, width: Int) -> [Map] = {
     if model.menu == () => return []
     let menu_width = min(MENU_WIDTH, width - 4)
-    let entry_width = menu_width - 6
+    // the dialog's border and padding (4) and a button's brackets (4)
+    let entry_width = menu_width - 8
     let entries = map(enumerate(model.menu.entries), ((index, entry)) => {
         let chord = CHORD_WORDS[entry.chord] ?? entry.chord
         let label = truncate(entry.label, entry_width - text_width(chord) - 2)

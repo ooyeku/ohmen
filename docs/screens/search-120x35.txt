@@ -1,0 +1,35 @@
+ Ω ohmen    Wed 16 Dec   01:11                                                                 Overview  ›  Hacker News
+
+┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────╮
+┃ ›   1   Researcher releases iOS zero-day af…   874   412  15h ┃ │   World                                            │
+┃     2   Fibmalloc, the new fastest general-…    62    17  13h ┃ │     Brazil Indigenous chief and ‘Guardian of…   +2 │
+┃     3   The Anthropic and OpenAI SDKs blew …    76    20  14h ┃ │     Watch: Crowds cross border in major Ukra…   +1 │
+┃     4   Ask HN: How do I stop getting dumber   294   247  15h ┃ ╰────────────────────────────────────────────────────╯
+┃     5   Go Contributions in the LLM Era        135    21  16h ┃ ╭─ Feeds  All  Blogs 149  Languages 20 …  211 unread ─
+┃     6   ZRuby: A Ruby Implementation in Zig     91    12  15h ┃ │     How GitHub Copilot Fusion can save ener…   15h │
+┃     7   Principles of Loop Engineering         429   280  19h ┃ │   • Local privilege escalation via Accounts…   16h │
+┃     8   Owl Attacks Persist Outside Boston,…    86    64   3d ┃ │   • [$] Cancellation support in BPF            16h │
+┃     9   Sprites 2                               43    19  14h ┃ ╰────────────────────────────────────────────────────╯
+┃    10   This Weight Does Not Spark Joy          69     6  16h ┃ ╭─ Markets ─────────────────────────────────── open ─╮
+┃    11   So╭─ Search ─────────────────────────────────────────────────────────────────────────────────────╮  Chg%     │
+┃    12   Sh│ / todo: pass                                                                                 │-0.87% old │
+┃    13   Pe│                                                                                              │-0.35% old │
+┃    14   Wi│ To-dos                                                                                       │-1.39% old │
+┃    15   GP│ › renew passport                                                                       to-do │-1.32% old │
+┃    16   Wi│                                                                                              │-1.54% old │
+┃    17   Sk│ hn: feed: todo: $ narrow it                                                                  │-2.65% old │
+┃    18   Ha│                                                                                              │───────────╯
+┃    19   I ╰──────────────────────────────────────────────────────────────────────────────────────────────╯───────────╮
+┃    20   Kyber – An OSS in-database reactivi…    22     4  14h ┃ │ Reading the machine…                               │
+┃    21   ChatGPT: Chat, Work and Codex now s…    84    56  14h ┃ │                                                    │
+┃    22   Polish Diacritics: How To?             110    66   1d ┃ │                                                    │
+┃    23   Ask HN: Are you using your co-worke…    18    14  13h ┃ │                                                    │
+┃    24   Spanish court has ordered Proton to…   112    72  15h ┃ │                                                    │
+┃    25   Beal's Conjecture has been solved b…    37    11  15h ┃ ╰────────────────────────────────────────────────────╯
+┃    26   "Christmascene": A Christmas tree i…    59     6   3d ┃ ╭─ To-dos ───────────────────────────────────────────╮
+┃    27   Amazon’s email campaign against NYC…   130    64  14h ┃ │   Upcoming                                       1 │
+┃    28   A Programmable Firewall for Linux       34     4  16h ┃ │   ○ renew passport                  #admin  25 Dec │
+┃    29   How to get P-384 certificates from …   249    95   4d ┃ │                                                    │
+┃    30   Technical Review at Oxide              485   164   1d ┃ │                                                    │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────╯
+ Refreshing…  ·  238 unread                                        q esc close   ↵ open   ↓↑ move   tab narrow   ? keys

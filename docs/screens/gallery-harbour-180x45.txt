@@ -1,0 +1,45 @@
+ Ω ohmen    Wed 16 Dec   01:09                                                                                                                             Overview  ›  Hacker News
+
+┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────────╮ ╭─ Markets ────────────────────────────── open ─╮
+┃ ›   1   Researcher releases iOS zero-day after no…   874   412  15h ┃ │   World                                                │ │   Watchlist  7              Last     Chg%     │
+┃     2   Fibmalloc, the new fastest general-purpos…    62    17  13h ┃ │     Brazil Indigenous chief and ‘Guardian of the…   +2 │ │     ^GSPC    S&P 5…     6,924.16   -0.87% old │
+┃     3   The Anthropic and OpenAI SDKs blew up my …    76    20  14h ┃ │     Watch: Crowds cross border in major Ukraine-…   +1 │ │     ^IXIC    NASDA…    23,227.59   -0.35% old │
+┃     4   Ask HN: How do I stop getting dumber         294   247  15h ┃ │     UN decries Haiti raids that killed nearly 30…   +1 │ │     ^DJI     Dow J…    47,824.05   -1.39% old │
+┃     5   Go Contributions in the LLM Era              135    21  16h ┃ │     Toxic gas stalls rescue of 50 miners trapped…   +1 │ │     AAPL     Apple…       328.30   -1.32% old │
+┃     6   ZRuby: A Ruby Implementation in Zig           91    12  15h ┃ │     Planes collide at JFK Airport, injuring three   +1 │ │     MSFT     Micro…       421.62   -1.54% old │
+┃     7   Principles of Loop Engineering               429   280  19h ┃ │   Tech                                                 │ │     NVDA     NVIDI…       120.34   -2.65% old │
+┃     8   Owl Attacks Persist Outside Boston, Despi…    86    64   3d ┃ │     Spotify expands audiobook offerings with 30-…   +1 │ ╰───────────────────────────────────────────────╯
+┃     9   Sprites 2                                     43    19  14h ┃ │     Tesla gets green light to sell its assisted …   +1 │ ╭─ System ──────────────────────────────────────╮
+┃    10   This Weight Does Not Spark Joy                69     6  16h ┃ │     Wikipedia publisher’s hardware costs tripled…      │ │ Reading the machine…                          │
+┃    11   SoundSource 6.3 and New macOS Permissions     22     7   3d ┃ │     Muse AI now has a Windows app                      │ │                                               │
+┃    12   Show HN: QR Torture Lab – 112 simulated Q…    ╭─ Themes ────────────────────────────────────────────────────────╮      │ │                                               │
+┃    13   Perplexity: The Browser in the Agent API      │   Auto             ✓    Hacker News                         30  │      │ │                                               │
+┃    14   Windows testing 2 new sub system NtBasic …    │   Ink                  › A compiler in a weekend           214  │   +1 │ │                                               │
+┃    15   GPT-6.3 Astra is a beast at video creatio…   8│   Paper                  Notes on a small garden            3h  │      │ ╰───────────────────────────────────────────────╯
+┃    16   Wisdom, believed to be the oldest wild bi…   1│   Terminal               Ask: what are you reading?         5h  │      │ ╭─ To-dos ──────────────────────────────────────╮
+┃    17   Skydive                                     1.│ › Harbour               ──────────────────────────────────────  │      │ │   Upcoming                                  1 │
+┃    18   HarnessKG: Evolving Hypergraph Memory for…    │   Ember                  AAPL  182.40                   +1.24%  │      │ │   ○ renew passport                     25 Dec │
+┃    19   I found a bird in Gaussian primes, 16,658…    │   Moss                   MSFT  402.10                   −0.82%  │      │ │                                               │
+┃    20   Kyber – An OSS in-database reactivity eng…    │   Graphite               Pay the rent                  overdue  │──────╯ │                                               │
+┃    21   ChatGPT: Chat, Work and Codex now share u…    │   Lantern                                                       │nread ─ │                                               │
+┃    22   Polish Diacritics: How To?                   1│   Stark                Night water: a blue-green page,          │  15h │ │                                               │
+┃    23   Ask HN: Are you using your co-workers vib…    │   Linen                sea-green accent                         │  16h │ │                                               │
+┃    24   Spanish court has ordered Proton to compl…   1│   Chalk                                                         │  16h │ │                                               │
+┃    25   Beal's Conjecture has been solved by Open…    │   Sand                                                          │  16h │ │                                               │
+┃    26   "Christmascene": A Christmas tree illumin…    │   Fog                                                           │   1d │ │                                               │
+┃    27   Amazon’s email campaign against NYC’s Int…   1│                                                                 │   1d │ │                                               │
+┃    28   A Programmable Firewall for Linux             ╰─────────────────────────────────────────────────────────────────╯   1d │ │                                               │
+┃    29   How to get P-384 certificates from Let's …   249    95   4d ┃ │   • Building for the next era: Updates to Cloud…    1d │ │                                               │
+┃    30   Technical Review at Oxide                    485   164   1d ┃ │   • [$] openSUSE governance referendum 2026         1d │ │                                               │
+┃                                                                     ┃ │   • Five stable kernels for Monday                  1d │ │                                               │
+┃                                                                     ┃ │   • An overview of Fedora Release Engineering       1d │ │                                               │
+┃                                                                     ┃ │   • Security updates for Monday                     1d │ │                                               │
+┃                                                                     ┃ │   • Programmable Flow Protection is now general…    1d │ │                                               │
+┃                                                                     ┃ │   • shot-scraper video, to help agents make vid…    2d │ │                                               │
+┃                                                                     ┃ │   • Kernel prepatch 7.4-rc7                         2d │ │                                               │
+┃                                                                     ┃ │   • Sign in with Bluesky for Datasette, plus an…    3d │ │                                               │
+┃                                                                     ┃ │   • datasette-auth-atproto 0.1                      3d │ │                                               │
+┃                                                                     ┃ │   • Adding GraphQL support to Datasette, and as…    4d │ │                                               │
+┃                                                                     ┃ │   • GPT-6.3 Astra                                   4d │ │                                               │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+ Refreshing…  ·  238 unread                                                                                                                  ↓↑ move   ↵ keep   esc cancel   ? keys

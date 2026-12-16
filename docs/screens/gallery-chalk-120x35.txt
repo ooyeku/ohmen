@@ -1,0 +1,35 @@
+ Ω ohmen    Wed 16 Dec   01:11                                                                 Overview  ›  Hacker News
+
+┏━  Hacker News   Top  Best  New  Ask  Show ━━━━━━━━ 27 unread ━┓ ╭─ Headlines ────────────────────────────────────────╮
+┃ ›   1   Researcher releases iOS zero-day af…   874   412  15h ┃ │   World                                            │
+┃     2   Fibmalloc, the new fastest general-…    62    17  13h ┃ │     Brazil Indigenous chief and ‘Guardian of…   +2 │
+┃     3   The Anthropic and OpenAI SDKs blew …    76    20  14h ┃ │     Watch: Crowds cross border in major Ukra…   +1 │
+┃     4   Ask HN: How do I stop getting dumber   294   247  15h ┃ ╰────────────────────────────────────────────────────╯
+┃     5   Go Contributions in the LLM Era        135    21  16h ┃ ╭─ Feeds  All  Blogs 149  Languages 20 …  211 unread ─
+┃     6   ZRuby: A Ruby Implementation in Zig     91    12  15h ┃ │     How GitHub Copilot Fusion can save ener…   15h │
+┃     7   Principles of Lo╭─ Themes ────────────────────────────────────────────────────────╮ation via Accounts…   16h │
+┃     8   Owl Attacks Pers│   Auto             ✓    Hacker News                         30  │ort in BPF            16h │
+┃     9   Sprites 2       │   Ink                  › A compiler in a weekend           214  │──────────────────────────╯
+┃    10   This Weight Does│   Paper                  Notes on a small garden            3h  │─────────────────── open ─╮
+┃    11   SoundSource 6.3 │   Terminal               Ask: what are you reading?         5h  │        Last     Chg%     │
+┃    12   Show HN: QR Tort│   Harbour               ──────────────────────────────────────  │    6,924.16   -0.87% old │
+┃    13   Perplexity: The │   Ember                  AAPL  182.40                   +1.24%  │   23,227.59   -0.35% old │
+┃    14   Windows testing │   Moss                   MSFT  402.10                   −0.82%  │   47,824.05   -1.39% old │
+┃    15   GPT-6.3 Astra is│   Graphite               Pay the rent                  overdue  │      328.30   -1.32% old │
+┃    16   Wisdom, believed│   Lantern                                                       │      421.62   -1.54% old │
+┃    17   Skydive         │   Stark                Cool white with a teal accent            │      120.34   -2.65% old │
+┃    18   HarnessKG: Evolv│   Linen                                                         │──────────────────────────╯
+┃    19   I found a bird i│ › Chalk                                                         │──────────────────────────╮
+┃    20   Kyber – An OSS i│   Sand                                                          │                          │
+┃    21   ChatGPT: Chat, W│   Fog                                                           │                          │
+┃    22   Polish Diacritic│                                                                 │                          │
+┃    23   Ask HN: Are you ╰─────────────────────────────────────────────────────────────────╯                          │
+┃    24   Spanish court has ordered Proton to…   112    72  15h ┃ │                                                    │
+┃    25   Beal's Conjecture has been solved b…    37    11  15h ┃ ╰────────────────────────────────────────────────────╯
+┃    26   "Christmascene": A Christmas tree i…    59     6   3d ┃ ╭─ To-dos ───────────────────────────────────────────╮
+┃    27   Amazon’s email campaign against NYC…   130    64  14h ┃ │   Upcoming                                       1 │
+┃    28   A Programmable Firewall for Linux       34     4  16h ┃ │   ○ renew passport                  #admin  25 Dec │
+┃    29   How to get P-384 certificates from …   249    95   4d ┃ │                                                    │
+┃    30   Technical Review at Oxide              485   164   1d ┃ │                                                    │
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ ╰────────────────────────────────────────────────────╯
+ Refreshing…  ·  238 unread                                                      ↓↑ move   ↵ keep   esc cancel   ? keys
