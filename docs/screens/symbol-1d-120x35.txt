@@ -1,0 +1,35 @@
+ Ω ohmen    Tue 15 Dec   23:25                                                                         Markets  ›  AAPL
+
+┏━  AAPL   Apple Inc. ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ NasdaqGS · open ━┓
+┃ 328.30 USD   -4.38  -1.32%  today                                                                        as of 13:02 ┃
+┃                                                                                                                      ┃
+┃  1D   5D   1M   6M   YTD   1Y   5Y   MAX                                                       -4.38  -1.32% over 1D ┃
+┃                                                                                                                      ┃
+┃ 334 ┤                                                                           Open            not given            ┃
+┃     │                                                                           Previous close  332.67               ┃
+┃     │                                                                           Day range       328.12 ●───── 333.37 ┃
+┃     │                                                                           52 weeks        243.42 ────●─ 360.83 ┃
+┃     │                                                                           Volume          not given            ┃
+┃     │┈⢸⠉⠧⡄┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈                                        ┃
+┃     │ ⢸  ⡇                                                                      In the news                          ┃
+┃ 332 ┤ ⢸  ⡇                                                                      I tried Apple’s new indoor se…   12h ┃
+┃     │⠉⠉  ⡇                                                                      Apple expands the App Store’s…   13h ┃
+┃     │    ⠉⢹⣀                                                                    Researcher releases iOS zero-…   13h ┃
+┃     │      ⢸                                                                    Apple begins shipping Mac Min…   14h ┃
+┃     │      ⢸                        ⢀⣀                                          Apple starts shipping first U…   15h ┃
+┃     │      ⢸ ⡤⢤                   ⡏⣇⣸⢸                                          Apple delays AI listening feat…   1d ┃
+┃     │      ⢸⣀⡇⢸                   ⡇  ⠸⠤⡄                                        Apple’s messy compliance with …   1d ┃
+┃     │         ⠈⢹                  ⡇    ⡇ ⢰⠒⡆                 ⡤⢤                 Apple says Siri Recap and Live…   1d ┃
+┃ 330 ┤          ⢸  ⡖⢲          ⡤⡄⢸⠉⠁    ⠓⢲⣸ ⠧⡄                ⡇⢸                                                      ┃
+┃     │          ⠈⠉⠓⠃⢸          ⡇⠓⠚           ⠉⠉⠉⡇ ⢠⢤         ⡏⠁⠘⢲ ⣀⣀                                                  ┃
+┃     │              ⢸          ⡇                ⠧⣄⣸⢸         ⡇  ⠸⠤⠇⢸                                                  ┃
+┃     │              ⢸⣀⡏⣇⣀      ⡇                   ⠸⠤⡄ ⢠⠤⡄ ⢀⣀⡇     ⢸⣀                                                 ┃
+┃     │                  ⠘⢲     ⡇                     ⠉⢹⣸ ⠉⠧⠼        ⢸                                                 ┃
+┃     │                   ⠈⠉⠓⠲⠴⠒⠃                                    ⢸     ⣀⡀                                          ┃
+┃     │                                                              ⠘⠒⠒⠦⠴⠒⠃⠓⠚⢹                                        ┃
+┃ 328 ┤                                                                                                                ┃
+┃     └────────────────────────────────────────────────────────────────────────                                        ┃
+┃      08:30                            10:50                             13:02                                        ┃
+┃ , . or a click put a cursor on the chart                                                                             ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Refreshing…  ·  238 unread                    ←→ range   ↑↓ symbol   esc back   , . cursor   f star   o Yahoo   ? keys
