@@ -28,7 +28,7 @@ share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), foc
         border: if focused => "heavy" else => "round",
         border_style: if focused => { fg: "focus", bold: true } else => "border",
         title: title, title_end: if len(facts) == 0 => () else => facts, pad: PADDING,
-        context: options.context, focusable: options.context != (), label: options.label, on_click: options.on_click, on_wheel: options.on_wheel,
+        context: options.context, focusable: options.context != (), label: options.label, on_click: options.on_click, on_wheel: options.on_wheel, on_drag: options.on_drag, on_right_click: options.on_right_click, on_hover: options.on_hover,
     }, [body])
 }
 
@@ -91,3 +91,15 @@ share fn wrap_plain(text_value: String, width: Int) -> [String] = {
     }
     if line == "" => lines else => lines + [line]
 }
+
+/// A row under the pointer, lit with the hover colour across its width.
+share fn lit_if(lit: Bool, spans: [(String, Any)], width: Int) -> [(String, Any)] = {
+    if !lit => return spans
+    let padded = spans + [(str.repeat(" ", max(0, width - spans_width(spans))), ())]
+    map(padded, (span) => (span[0], with_hover_background(span[1])))
+}
+
+fn with_hover_background(style: Any) -> Any =
+    if style == () => { bg: "hover" }
+    else if typeof(style) == "String" => { fg: style, bg: "hover" }
+    else => { ...style, bg: "hover" }

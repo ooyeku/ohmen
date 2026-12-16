@@ -66,7 +66,7 @@ share fn plan_columns(model: Model) -> [ColumnPlan] = {
         return [{ width: width, panels: [{ panel: shown, height: max(LEAST_PANEL_ROWS, height - 1) }] }]
     }
     let regrouped = regroup_columns(columns, count)
-    let widths = column_widths(len(regrouped), width)
+    let widths = column_widths(len(regrouped), width, (model.splits ?? #{})[split_key(model.layout, len(regrouped))])
     map(enumerate(regrouped), ((index, panels)) => { width: widths[index], panels: stack_heights(model, panels, height) })
 }
 
@@ -79,20 +79,35 @@ fn regroup_columns(columns: [[String]], count: Int) -> [[String]] =
     if len(columns) <= count => columns
     else => take(columns, count - 1) + [flatten(skip(columns, count - 1))]
 
-fn column_widths(count: Int, width: Int) -> [Int] = {
+/// Each column's share of the width, in thousandths, before a gutter
+/// is dragged.
+share let DEFAULT_SHARES = #{ "3": [400, 330, 270], "2": [550, 450] }
+
+/// The narrowest a column is dragged to.
+share let LEAST_COLUMN_WIDTH = 28
+
+/// Where a layout's column shares are kept: per layout and column count.
+share fn split_key(layout: String, count: Int) -> String = layout + ":" + to_string(count)
+
+/// The columns' widths: `shares` (thousandths, the gutters dragged) or
+/// the defaults, the last column taking what rounding leaves.
+share fn column_widths(count: Int, width: Int, shares: [Int] | () = ()) -> [Int] = {
     let usable = width - COLUMN_GAP * (count - 1)
-    match count {
-        3 => {
-            let first_width = usable * 40 / 100
-            let second_width = usable * 33 / 100
-            [first_width, second_width, usable - first_width - second_width]
-        },
-        2 => {
-            let first_width = usable * 55 / 100
-            [first_width, usable - first_width]
-        },
-        _ => [usable],
+    if count < 2 => return [usable]
+    let parts = if shares != () && len(shares) == count => shares else => DEFAULT_SHARES[to_string(count)] ?? map(0..count, (unused) => 1000 / count)
+    let leading = map(take(parts, count - 1), (part) => max(LEAST_COLUMN_WIDTH, usable * part / 1000))
+    leading + [max(LEAST_COLUMN_WIDTH, usable - sum(leading))]
+}
+
+/// Each column's first cell, from the window's left.
+share fn column_starts(plan: [ColumnPlan]) -> [Int] = {
+    let mut starts = []
+    let mut at = 0
+    for placed in plan {
+        starts = starts + [at]
+        at = at + placed.width + COLUMN_GAP
     }
+    starts
 }
 
 // Panels one above another in a column: markets as tall as its symbols,

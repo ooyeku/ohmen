@@ -39,7 +39,11 @@ There are four layouts, and `L` cycles through them:
 - `markets`: the watchlist and a chart of the selected symbol.
 - `focus`: to-dos and headlines.
 
-A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there.
+A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there. A click on a key at the bottom right does what that key does. The wheel scrolls the panel under the pointer, and the row under the pointer is lit.
+
+A right-click on a row selects it and opens its actions: for a story, read, open in the browser, save, make a to-do, copy the link, mark read and dismiss; for a symbol, its page, star, pin the chart and remove; for a to-do, done, edit and dismiss; for a process, its detail and stop. Each action shows its key. `.` opens the same menu from the keyboard.
+
+The gap between two columns drags to resize them. The sizes are kept for each layout, as shares of the width, so they hold when the window changes. `>` and `<` widen and narrow the focused column, and `=` or a double click on the gap puts the columns back.
 
 Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`).
 
@@ -82,6 +86,9 @@ Everywhere:
 | `u` | undo (state changes, to-dos, the watchlist) |
 | `z` | zoom the panel, or back |
 | `L` | the next layout |
+| `>` `<` | widen or narrow the focused column |
+| `=` | put the columns back |
+| `.` | the actions for the selected row (a right-click does the same) |
 | `?` | every key |
 | `ctrl+p` | the palette |
 | `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
@@ -140,7 +147,7 @@ The System view has four tiles across the top, CPU, Memory, Network and Disk, ea
 | `x` `Delete` | stop the process: it asks first and sends TERM; `x` again on one that is still running offers KILL |
 | `Esc` | close the dialog, clear the filter, then back |
 
-The machine is read every second while the view or its panel is on screen, with the process list every third second in the view and every fifth for the panel. While neither shows, a lighter reading every five seconds, without the processes, keeps the graphs' minute, so they are full when the view opens. On macOS that means `iostat`, `vm_stat`, `sysctl`, `netstat -ibn`, `ioreg` and `ps`; on Linux the files under `/proc`. The sort you pick is kept.
+The machine is read every second while the view or its panel is on screen, with the process list every third second in the view and every fifth for the panel, and the disks every other second. While neither shows, a lighter reading every ten seconds, without the processes, keeps the graphs' minute, so they are full when the view opens. On macOS that means `iostat`, `vm_stat`, `sysctl`, `netstat -ibn`, `ioreg` and `ps`; on Linux the files under `/proc`. The sort you pick is kept.
 
 A few things macOS doesn't tell a program run without root: the CPU per core (the view shows user, system and idle instead), the temperature, and a process's threads.
 

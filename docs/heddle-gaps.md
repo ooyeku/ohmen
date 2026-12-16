@@ -1,12 +1,14 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47baa19 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 46246ef (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
 
 ## Heddle: open
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**A message that leaves the model as it was still draws a frame.** The engine marks the screen dirty on every message. The System view hears two a second on macOS (iostat's line and the sample), so it lays out the whole screen twice a second, about 11 ms each at 180 by 45. Skipping the frame when `update` returns the same model would halve that.
+**heddle.test doesn't list `right_click` and `hover`.** They are in lib/test.ol, but heddle.test re-exports the older helpers only and lib.test isn't public. tests/tui_test.ol sends the terminal's mouse event through the engine's `run_runtime_turn` instead, the way the driver's own helpers do.
+
+**A frame is mostly measuring text.** Profiled for 45 s in the System view at 180 by 45, layout was about three quarters of drawing, most of it `measure_leaf` wrapping and measuring leaves whose width ohmen already fixed (`width` set, laid out to fit, `truncate: "end"`). A leaf with a fixed width and one line could skip the wrap. A frame costs about 11 ms; once a second in the System view that's most of what the view costs past the sampling.
 
 ## macOS
 
@@ -15,6 +17,12 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47baa19 (on the
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
+## Heddle: fixed in 46246ef
+
+**A message that left the model as it was still drew a frame** (HED-37). A frame is drawn now only when `update` changes the model. ohmen returns the model it was given when nothing changed: a clock tick changes it only when something falls due or the minute turns, a hover only when the pointer moves to another row. In the Reading layout, with the System view hidden, ohmen drew one frame in 30 s instead of one every tick, and tests/conventions_test.ol checks that nothing the view reaches reads the clock outside a task.
+
+**No right-click and no hover** (HED-38). `on_right_click` opens ohmen's actions menu on a row, and `on_hover` lights the row under the pointer. The menu still opens with `.` too, since Heddle asks that a key reach whatever the mouse does.
 
 ## Heddle: fixed in 47baa19
 

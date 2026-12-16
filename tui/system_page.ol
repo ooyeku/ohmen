@@ -10,7 +10,7 @@
 use heddle { box, column, row, text, rich, dialog, memo, text_width, pad_right, pad_left, truncate }
 use core.system { total_of, Process, TreeEntry, Point, Sample, level_of, bytes_words, rate_words, percent_words, uptime_words, graph_columns, area_rows }
 use tui.model { Model }
-use tui.frame { Span, framed, framed_row_width, spans_with_right, truncate_spans, spans_width }
+use tui.frame { lit_if, Span, framed, framed_row_width, spans_with_right, truncate_spans, spans_width }
 use tui.system_actions { shown_processes, selected_index }
 
 // The limits past which a figure turns amber, then red.
@@ -36,9 +36,9 @@ let DETAIL_GAP = 4
 let BAR_FULL = "━"
 let BAR_EMPTY = "─"
 // The graphs: a minute, and a reading that old still drawn (samples come
-// every 5 s while the view is hidden).
+// every 10 s while the view is hidden).
 let GRAPH_SECONDS = 60.0
-let GRAPH_GAP_SECONDS = 6.5
+let GRAPH_GAP_SECONDS = 11.5
 // A rate graph's scale is the minute's peak, at least this (bytes a
 // second), so a quiet minute draws low.
 let RATE_SCALE_LEAST = 64.0 * 1024.0
@@ -154,7 +154,7 @@ share fn draw_system_page(model: Model, size: (Int, Int)) -> [Map] = {
             memo("system:table:memo", [system.shown, system.sort, system.tree, model.filters.system, system.selected, system.top, inner, size, model.now / 60],
                 () => column(table(model, inner, table_rows(size)), { key: "system:table" })),
         ], { key: "system:body" })
-    [framed("system:page", title, page_facts(model), (width, height), true, body, { context: "system:page", label: "System", on_click: "system.click", on_wheel: "system.wheel" })] + dialogs(model)
+    [framed("system:page", title, page_facts(model), (width, height), true, body, { context: "system:page", label: "System", on_click: "system.click", on_wheel: "system.wheel", on_right_click: "menu.open", on_hover: "pointer.hover" })] + dialogs(model)
 }
 
 fn page_facts(model: Model) -> [Span] = {
@@ -407,7 +407,8 @@ fn process_row(model: Model, entry: TreeEntry, selected: Bool, width: Int, index
     let spans = [(if selected => "› " else => "  ", { fg: "focus", bold: true })]
         + flatten(map(columns, ((heading, letter, start, column_width)) => cell(heading, column_width)))
     let fitted = truncate_spans(spans, width)
-    let row_spans = if selected => map(fitted + [(str.repeat(" ", max(0, width - spans_width(fitted))), ())], on_selection) else => fitted
+    let hovered = !selected && model.hover != () && model.hover.place == "system:page" && model.hover.index == index
+    let row_spans = if selected => map(fitted + [(str.repeat(" ", max(0, width - spans_width(fitted))), ())], on_selection) else => lit_if(hovered, fitted, width)
     rich(row_spans, { key: "system:row:" + to_string(index) })
 }
 

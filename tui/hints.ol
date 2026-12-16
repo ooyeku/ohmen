@@ -20,7 +20,9 @@ use tui.frame { Span }
 
 /// A hint on the line: the keys shown together, the word for what they
 /// do, and its rank (1 is kept longest).
-share type Hint = { chords: [String], verb: String, rank: Int }
+/// `msg` is what the key sends, so a click on the hint does the same;
+/// `()` for Heddle's own keys, which a program can't send.
+share type Hint = { chords: [String], verb: String, rank: Int, msg: Any }
 
 /// The most hints the line offers before "? keys".
 share let MOST_HINTS = 6
@@ -78,9 +80,9 @@ share fn focus_contexts(model: Model) -> [String] = {
         else => match model.mode {
             "reader" => ["reader"],
             "detail" => ["detail"],
-            "system" => if model.system.stopping != () || model.system.detail_pid != () => ["dialog", "button"] else => ["system:page"],
+            "system" => if model.system.stopping != () || model.system.detail_pid != () || model.menu != () => ["dialog", "button"] else => ["system:page"],
             "recent" => ["recent"],
-            _ => [model.focus],
+            _ => if model.menu != () => ["dialog", "button"] else => [model.focus],
         }
     if model.overlay == () => focused else => focused + ["overlay", model.overlay]
 }
@@ -114,7 +116,7 @@ share fn hints_for(model: Model) -> [Hint] = {
         let hint = entry.binding.hint ?? (if entry.builtin => BUILT_IN_HINTS[entry.binding.id] else => ())
         let chord = if hint == () => () else => first(filter(entry.chords, (chord) => fires_here(entry, chord, contexts, modal)))
         if chord == () || any(hints, (each) => each.verb == hint.verb && contains(each.chords, chord)) => hints
-        else => hints + [{ chords: [chord], verb: hint.verb, rank: hint.rank }]
+        else => hints + [{ chords: [chord], verb: hint.verb, rank: hint.rank, msg: if entry.builtin => () else => entry.binding.msg }]
     })
     // In the help itself "? keys" would only close it.
     let help = if model.overlay == "help" => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
@@ -124,7 +126,11 @@ share fn hints_for(model: Model) -> [Hint] = {
 
 /// The hints as spans in `width` cells: the highest ranks dropped until
 /// they fit, "? keys" kept.
-share fn hint_spans(hints: [Hint], width: Int) -> [Span] = {
+share fn hint_spans(hints: [Hint], width: Int) -> [Span] = spans_of(kept_hints(hints, width))
+
+/// The hints that fit in `width` cells: the highest ranks dropped first,
+/// "? keys" kept; none when even that doesn't fit.
+share fn kept_hints(hints: [Hint], width: Int) -> [Hint] = {
     let mut kept = hints
     while len(kept) > 1 && spans_width_of(kept) > width {
         let droppable = filter(kept, (hint) => hint.verb != HELP_VERB)
@@ -132,8 +138,14 @@ share fn hint_spans(hints: [Hint], width: Int) -> [Span] = {
         let dropped = last(col.sort_by(droppable, (hint) => hint.rank))
         kept = filter(kept, (hint) => hint != dropped)
     }
-    if spans_width_of(kept) > width => [] else => spans_of(kept)
+    if spans_width_of(kept) > width => [] else => kept
 }
+
+/// One hint's spans: its keys, then its word.
+share fn spans_of_hint(hint: Hint) -> [Span] = [(chords_words(hint.chords), KEY_STYLE), (" " + hint.verb, VERB_STYLE)]
+
+/// The gap between two hints.
+share let HINT_GAP_WORDS = HINT_GAP
 
 fn predicate_holds(predicate: Any, model: Model) -> Bool = match attempt(() => predicate(model)) {
     Ok(answer) => answer == true,
@@ -165,7 +177,7 @@ fn merged_by_verb(hints: [Hint]) -> [Hint] = fold(hints, [], (merged, hint) => {
 })
 
 fn spans_of(hints: [Hint]) -> [Span] = flatten(map(enumerate(hints), ((index, hint)) =>
-    (if index == 0 => [] else => [(HINT_GAP, ())]) + [(chords_words(hint.chords), KEY_STYLE), (" " + hint.verb, VERB_STYLE)]))
+    (if index == 0 => [] else => [(HINT_GAP, ())]) + spans_of_hint(hint)))
 
 fn spans_width_of(hints: [Hint]) -> Int = fold(spans_of(hints), 0, (total, span) => total + text_width(span[0]))
 

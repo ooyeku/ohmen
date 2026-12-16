@@ -5,7 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
-use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value }
+use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
 use core.hn { HN_TABS }
 use core.weather { weather_words }
@@ -13,12 +13,12 @@ use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
-use tui.frame { framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
+use tui.frame { lit_if, framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_page { draw_market_page }
-use tui.hints { hints_for, hint_spans }
+use tui.hints { Hint, hints_for, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
 use tui.tour { draw_tour }
 use tui.system_page { draw_system_page, system_panel_lines }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
@@ -95,7 +95,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ] + draw_tour(model))
+    ] + draw_tour(model) + draw_menu(model, width))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -116,7 +116,8 @@ fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
 fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     let planned = plan_columns(model)
     let drawn = map(planned, (placed) => column(map(placed.panels, (spot) => draw_panel(model, spot.panel, placed.width, spot.height)), { width: placed.width, height: height }))
-    if len(planned) > 1 || model.mode == "zoom" || width >= TWO_COLUMNS_FROM => return row(drawn, { gap: COLUMN_GAP, width: "fill", height: height })
+    if len(planned) > 1 => return row(with_gutters(drawn, height), { width: "fill", height: height })
+    if model.mode == "zoom" || width >= TWO_COLUMNS_FROM => return row(drawn, { width: "fill", height: height })
     // Under 100 columns: one panel at a time, a strip of the panels above.
     let strip = flatten(map(enumerate(PANELS), ((index, panel)) => {
         let chosen = panel == model.focus
@@ -124,6 +125,29 @@ fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     }))
     column([rich(strip, { key: "strip", truncate: "end" })] + drawn, { width: width, height: height })
 }
+
+// Between columns, a gutter a cell wide: dragged, it moves the columns'
+// edge (a drag that strays over a panel keeps moving it); clicked twice,
+// it puts the edge back.
+fn with_gutters(columns: [Map], height: Int) -> [Map] = flatten(map(enumerate(columns), ((index, drawn)) =>
+    (if index == 0 => [] else => [box({ key: "gutter:" + to_string(index - 1), width: COLUMN_GAP, height: height, on_click: "split:press", on_drag: "split.drag" }, [])]) + [drawn]))
+
+// The actions menu: an entry a line, each with its key at the right,
+// and Close. A click or Enter on an entry does what its key does.
+fn draw_menu(model: Model, width: Int) -> [Map] = {
+    if model.menu == () => return []
+    let menu_width = min(MENU_WIDTH, width - 4)
+    let entry_width = menu_width - 6
+    let entries = map(enumerate(model.menu.entries), ((index, entry)) => {
+        let chord = CHORD_WORDS[entry.chord] ?? entry.chord
+        let label = truncate(entry.label, entry_width - text_width(chord) - 2)
+        button("menu:entry:" + to_string(index), label + str.repeat(" ", max(1, entry_width - text_width(label) - text_width(chord))) + chord, "menu.pick:" + to_string(index))
+    })
+    [dialog(truncate(model.menu.title, menu_width - 6), column(entries, { key: "menu:entries" }), [("Close", "menu.close")], { key: "menu", width: menu_width })]
+}
+
+let MENU_WIDTH = 56
+let CHORD_WORDS = #{ "enter": "↵", "space": "space" }
 
 // A panel is built again only when something it shows changed: moving
 // in one list leaves the others' trees as they were.
@@ -148,18 +172,19 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     if panel == "system" => {
         let title = panel_title(model, panel, focused)
         let body = column(system_panel_lines(model, framed_row_width(width)), { key: "system:panel" })
-        return framed(panel_key(panel), title, [], (width, height), focused, body, { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click" })
+        return framed(panel_key(panel), title, [], (width, height), focused, body, { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" })
     }
     let rows = model.rows[panel] ?? []
     let list_rows = max(1, height - FRAME_ROWS)
     let top = (model.tops ?? #{})[panel] ?? 0
     let at = model.at[panel] ?? 0
     let row_width = framed_row_width(width) - MARKER_WIDTH
+    let hovered = if model.hover != () && model.hover.place == panel => model.hover.index else => ()
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
-        else if focused => focused_list(panel + ":rows", len(rows), (index) => row_content(model, panel, rows[index], row_width), at)
-        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width))))
+        else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at)
+        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)))
     let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel), (entry) => entry[0])
-    let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click" }
+    let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
     framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
 }
 
@@ -333,11 +358,26 @@ fn bottom_line(model: Model, width: Int) -> Map = {
             else => input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })
         return row([text("input:prompt", prompt, { style: "accent", width: text_width(prompt) }), field, rich(keys, { key: "input:keys", width: spans_width(keys) })], { height: 1, pad: [0, 1], gap: 2 })
     }
-    let status = status_spans(model)
-    let key_room = max(width * 3 / 5, width - spans_width(status) - STATUS_GAP)
-    let keys = hint_spans(hints, key_room - 1)
-    let status_room = max(0, width - spans_width(keys) - STATUS_GAP)
-    rich(spans_with_right(truncate_spans(status, status_room), keys + [(" ", ())], width), { key: "status", truncate: "end" })
+    let hints_shown = shown_hints(model, width)
+    let keys_width = spans_width(hint_spans(hints_shown, width))
+    let status_room = max(0, width - keys_width - 1)
+    let status = rich(truncate_spans(status_spans(model), max(0, status_room - STATUS_GAP)), { key: "status", truncate: "end", width: status_room })
+    row([status] + hint_nodes(hints_shown) + [text("status:end", " ", { width: 1 })], { key: "bottom", height: 1, width: "fill" })
+}
+
+// Each hint a node of its own: a click on one sends what its key sends
+// (Heddle's own keys, which a program can't send, aren't clickable).
+fn hint_nodes(hints: [Hint]) -> [Map] = flatten(map(enumerate(hints), ((index, hint)) => {
+    let gap = if index == 0 => [] else => [text("hint:gap:" + to_string(index), HINT_GAP_WORDS, { width: text_width(HINT_GAP_WORDS) })]
+    let spans = spans_of_hint(hint)
+    let props = { key: "hint:" + to_string(index), width: spans_width(spans) }
+    gap + [rich(spans, if hint.msg == () => props else => { ...props, on_click: hint.msg })]
+}))
+
+// The hints the bottom line has room for beside the status.
+fn shown_hints(model: Model, width: Int) -> [Hint] = {
+    let key_room = max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
+    kept_hints(hints_for(model), key_room - 1)
 }
 
 let STATUS_GAP = 3

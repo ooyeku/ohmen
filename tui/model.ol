@@ -137,6 +137,16 @@ share type Model = {
     market_sort: String,
     // the System view's samples, history, table and dialogs
     system: SystemState,
+    // the columns' shares (thousandths) where a gutter was dragged, by
+    // layout and column count
+    splits: Map<String, [Int]>,
+    // a gutter being dragged: which, and when it last moved (ms)
+    resizing: Map | (),
+    // the actions menu while it is open: its title and entries
+    menu: Map | (),
+    // the row under the pointer: its place (a panel, or the System
+    // page) and index
+    hover: Map | (),
     // Heddle's overlay while it is open: `"help"` or `"palette"`
     overlay: String | (),
     // the card of the tour on screen, or `()`
@@ -241,6 +251,10 @@ share fn new_model(boot: Boot) -> Model = {
         chart_cursor: (),
         market_sort: meta.market_sort ?? "custom",
         system: new_system_state(meta.process_sort ?? "cpu"),
+        splits: meta.splits ?? #{},
+        resizing: (),
+        menu: (),
+        hover: (),
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],

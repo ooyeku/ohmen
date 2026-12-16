@@ -36,7 +36,8 @@ use tui.system_actions { with_filter_applied, on_system_tick, on_system_sampled,
 use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads }
 use tui.plan { panel_sizes }
 use fetch.machine { IOSTAT_ARGV, is_macos }
-use heddle { stream }
+use heddle { stream, message_of }
+use tui.pointer { press_gutter, drag_gutter, reset_split, nudge_split, open_menu, close_menu, menu_entry }
 
 /// The opening mark: frames and the time between them (11 × 40 ms).
 share let SPLASH_FRAMES = 11
@@ -69,7 +70,7 @@ let HANDLED_TAGS = [
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
     "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
-    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -111,7 +112,7 @@ fn subscriptions(boot: Boot, model: Model) -> [Map] = {
 // The machine is sampled every second while the System view or its
 // panel shows. On macOS iostat's line each second is the clock: it brings
 // the CPU and asks for the rest, so a second costs two turns, not three.
-// While neither shows, a light sample every five seconds keeps the
+// While neither shows, a light sample every ten seconds keeps the
 // graphs' minute, so they are full when the view opens.
 fn system_subscriptions(boot: Boot, model: Model) -> [Map] = {
     if !system_showing(model) => return [every(SYSTEM_HIDDEN_SAMPLE_MS, "system.tick")]
@@ -119,7 +120,7 @@ fn system_subscriptions(boot: Boot, model: Model) -> [Map] = {
 }
 
 let SYSTEM_SAMPLE_MS = 1000
-let SYSTEM_HIDDEN_SAMPLE_MS = 5000
+let SYSTEM_HIDDEN_SAMPLE_MS = 10000
 
 fn system_showing(model: Model) -> Bool =
     model.splash == () && (model.mode == "system" || ((model.mode == "dashboard" || model.mode == "zoom") && panel_sizes(model).system != ()))
@@ -216,6 +217,17 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "system.stop.confirm" => send_stop(model),
     "system.signalled" => on_signalled(model, message),
     "system.dialog.close" => close_system_dialog(model),
+    "dialog.close" => if model.menu != () => close_menu(model) else => close_system_dialog(model),
+    "menu.open" => open_menu(select_under_pointer(model, message)),
+    "pointer.hover" => hover(model, message),
+    "menu.pick" => pick_from_menu(boot, model, message.arg),
+    "menu.close" => close_menu(model),
+    "split" => match message.arg {
+        "press" => press_gutter(boot, model, message),
+        "reset" => reset_split(boot, model),
+        step => nudge_split(boot, model, step),
+    },
+    "split.drag" => drag_gutter(boot, model, message),
     "system.click" => click_system(model, message),
     "system.wheel" => move_process_selection(model, message.arg, table_rows(system_page_size(model))),
     "symbols.found" => on_symbols_found(boot, model, message),
@@ -553,12 +565,69 @@ fn save_process_sort(boot: Boot, sorted: (Model, [Map])) -> (Model, [Map]) = {
     (model, effects + store_effect(boot, (store) => save_meta(store, "process_sort", model.system.sort)))
 }
 
+// An entry picked from the actions menu: the menu closes and the entry's
+// key is answered as if pressed.
+fn pick_from_menu(boot: Boot, model: Model, index: Any) -> (Model, [Map]) = {
+    let entry = menu_entry(model, index)
+    let (closed, effects) = close_menu(model)
+    if entry == () => return (closed, effects)
+    let (picked, picked_effects) = answer(boot, closed, message_of(entry.msg))
+    (picked, effects + picked_effects)
+}
+
 // The System page's size: the window less the top and bottom bars.
 fn system_page_size(model: Model) -> (Int, Int) = (model.size[0], body_rows(model))
 
 // A click in the System view: on the table's heading it sorts by that
 // column, on a row it selects it, and on the selected row it opens its
 // detail.
+// The row under a right press selected, its panel focused: the menu
+// that follows is for it. From a key, the selection stays.
+fn select_under_pointer(model: Model, message: Message) -> Model = {
+    if message.at == () => return model
+    if message.key == "system:page" => {
+        let index = process_index_at(model, message.at[1])
+        let entries = shown_processes(model)
+        return if index == () => model else => with_selected_at(model, entries, index, table_rows(system_page_size(model)))[0]
+    }
+    let panel = panel_of_key(message.key)
+    if panel == () => return model
+    let index = row_index_at(model, panel, message.at[1])
+    let focused = { ...model, focus: panel }
+    if index == () => focused else => with_selected_index(focused, panel, index)
+}
+
+// The row of `panel`'s list at the frame's line `y`, or `()`.
+fn row_index_at(model: Model, panel: String, y: Int) -> Int | () = {
+    let index = ((model.tops ?? #{})[panel] ?? 0) + y - 1
+    if y < 1 || index >= len(model.rows[panel] ?? []) => () else => index
+}
+
+// The process at the System page's line `y`, or `()`.
+fn process_index_at(model: Model, y: Int) -> Int | () = {
+    let page = system_page_size(model)
+    let heading_y = rows_above_table(page) + 1
+    let entries = shown_processes(model)
+    let index = clamp(model.system.top, 0, max(0, len(entries) - table_rows(page))) + y - heading_y - 1
+    if y <= heading_y || index >= len(entries) => () else => index
+}
+
+// The pointer over a list: its row lit. Moving within a row changes
+// nothing, so draws nothing.
+fn hover(model: Model, message: Message) -> (Model, [Map]) = {
+    let over = if message.arg != "over" || message.at == () => ()
+        else if message.key == "system:page" => {
+            let index = process_index_at(model, message.at[1])
+            if index == () => () else => { place: "system:page", index: index }
+        }
+        else => {
+            let panel = panel_of_key(message.key)
+            let index = if panel == () => () else => row_index_at(model, panel, message.at[1])
+            if index == () => () else => { place: panel, index: index }
+        }
+    if over == model.hover => (model, []) else => ({ ...model, hover: over }, [])
+}
+
 fn click_system(model: Model, message: Message) -> (Model, [Map]) = {
     if message.at == () => return (model, [])
     let (x, y) = message.at

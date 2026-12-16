@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, click, wheel, find, focused }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, wheel, find, focused }
 use tui.hints { hints_for }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
@@ -117,6 +117,17 @@ fn heard_after(screen, chord) = {
 // The tag a hint's binding sends, from the key table, or the built-in
 // key's id.
 fn tag_of_message(message) = if typeof(message) == "String" => str.split(message, ":")[0] else => message.tag
+
+// The pointer at `at` as the terminal reports it: `action` "press" with
+// `button` "right", or "move". heddle.test has `right_click` and `hover`
+// but doesn't list them yet (docs/heddle-gaps.md), so the event goes in
+// the way the driver's own does.
+fn pointer(screen, action, button, at) = {
+    let state = screen.state
+    let event = { type: "mouse", action: action, button: button, x: at[0], y: at[1] }
+    // a millisecond on, so the driver reads what was drawn
+    driver_of(map_set(state, "rt", run_runtime_turn(state.rt, [{ src: "input", event: event }]))) |> advance(1)
+}
 
 // A symbol's page, opened from the Markets list on its first symbol.
 fn market_page(screen) = screen |> press("4") |> press("enter") |> settle()
@@ -571,6 +582,53 @@ test "a click on a panel's row selects it, a second opens it; a click on a tab p
     assert_eq((screen |> click((tab_x, tab_y)) |> settle()).model().hn_tab, "best")
 }
 
+test "a right-click selects the row and opens its actions; picking one does what its key does" {
+    let screen = started((180, 45))
+    let menu = screen |> pointer("press", "right", find(screen, "Second story"))
+    assert_eq(menu.model().selected.hn, menu.model().rows.hn[1].id)
+    assert(menu.model().menu != ())
+    assert_eq(focused(menu), "menu:entry:0")
+    assert(find(menu, "Save, or unsave") != ())
+    let saved = menu |> click(find(menu, "Save, or unsave")) |> settle()
+    assert_eq(saved.model().menu, ())
+    assert_eq(saved.model().items[saved.model().rows.hn[1].id].state, "saved")
+    // the same menu from the keyboard; Esc closes it
+    let closed = screen |> press(".") |> press("esc")
+    assert_eq(closed.model().menu, ())
+    assert_eq(focused(closed), "panel:hn")
+}
+
+test "hover lights a row and draws only when the row changes; a hint click does its key" {
+    let screen = started((180, 45))
+    let (x, y) = find(screen, "Second story")
+    let lit = screen |> pointer("move", (), (x, y))
+    assert_eq(lit.model().hover, { place: "hn", index: 1 })
+    let frames = runtime_of(lit).frames
+    let along = lit |> pointer("move", (), (x + 3, y))
+    assert_eq(runtime_of(along).frames, frames)
+    assert_eq((along |> pointer("move", (), (x, 0))).model().hover, ())
+    let read_hint = first(filter(0..12, (index) => str.contains(show(node(screen, "hint:" + to_string(index))), " read\"")))
+    assert_eq((screen |> click("hint:" + to_string(read_hint)) |> settle()).model().mode, "reader")
+}
+
+test "the gap between columns drags to resize them, kept per layout; = puts them back" {
+    use tui.plan { plan_columns }
+    let screen = started((180, 45))
+    let before = map(plan_columns(screen.model()), (placed) => placed.width)
+    let gutter_x = plan_columns(screen.model())[0].width
+    let pressed = screen |> click((gutter_x, 10))
+    let dragged = pressed |> pointer("drag", "left", (gutter_x - 12, 10))
+    let after = map(plan_columns(dragged.model()), (placed) => placed.width)
+    assert_eq(after[0], before[0] - 12)
+    assert_eq(after[1], before[1] + 12)
+    // kept as shares: the same split at another width, the keys too
+    let wider = dragged |> resize(200, 45)
+    assert(plan_columns(wider.model())[0].width < plan_columns(started((200, 45)).model())[0].width)
+    assert_eq(map(plan_columns((dragged |> press("=")).model()), (placed) => placed.width), before)
+    let widened = screen |> press(">")
+    assert_eq(plan_columns(widened.model())[0].width, before[0] + 4)
+}
+
 test "the System panel sums up the machine; Enter opens the System view" {
     let screen = started((180, 45)) |> advance(1000)
     assert(str.contains(screen.text(), "System"))
@@ -638,16 +696,16 @@ test "x asks before stopping a process: TERM first, then KILL is offered" {
     assert(str.contains(again.text(), "Force quit"), "force is offered")
 }
 
-test "the machine is sampled each second while System shows, every five seconds while not" {
+test "the machine is sampled each second while System shows, every ten seconds while not" {
     let overview = started((180, 45))
     let sampled = (screen) => len(filter(performed(screen), (effect) => show(effect.tag) == "system.sampled"))
     assert(sampled(overview |> advance(3000)) >= 2)
     let reading = overview |> press("L") |> settle()
     let before = sampled(reading)
-    assert_eq(sampled(reading |> advance(4000)), before)
-    assert_eq(sampled(reading |> advance(5500)), before + 1)
+    assert_eq(sampled(reading |> advance(9000)), before)
+    assert_eq(sampled(reading |> advance(10500)), before + 1)
     // the graphs kept their minute
-    assert(len((reading |> advance(5500)).model().system.history.memory) > 0)
+    assert(len((reading |> advance(10500)).model().system.history.memory) > 0)
 }
 
 test "on macOS iostat's line each second brings the CPU and asks for the rest" {
