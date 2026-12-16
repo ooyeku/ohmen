@@ -23,7 +23,9 @@ share type Config = {
     ui: { animation: Bool, prefetch: Bool },
 }
 
-/// The themes ohmen draws in.
+/// The themes ohmen draws in without a palette. Any other name is a
+/// palette's: ohmen's own or a file in ~/.config/ohmen/themes, which
+/// the program looks for when it starts.
 share let THEMES = ["auto", "ink", "paper", "terminal"]
 
 /// The layouts the dashboard can take.
@@ -136,6 +138,19 @@ share fn config_text_with_list(text: String, section: String, key: String, value
     str.join(changed, "\n")
 }
 
+/// `text` with the top-level `key` set to the string `value`: the line
+/// replaced where it is, else added before the first section. Every
+/// other line is kept as it was.
+share fn config_text_with_value(text: String, key: String, value: String) -> String = {
+    let setting = key + " = \"" + value + "\""
+    let lines = str.split(text, "\n")
+    let first_section = first(filter(0..len(lines), (index) => str.starts_with(str.trim(lines[index]), "["))) ?? len(lines)
+    let key_at = first(filter(0..first_section, (index) => is_setting_line(lines[index], key)))
+    let changed = if key_at != () => col.set(lines, key_at, setting)
+        else => take(lines, first_section) + [setting, ""] + skip(lines, first_section)
+    str.join(changed, "\n")
+}
+
 fn is_setting_line(line: String, key: String) -> Bool = {
     let trimmed = str.trim(line)
     str.starts_with(trimmed, key + " ") || str.starts_with(trimmed, key + "=")
@@ -159,7 +174,7 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
     let watch = table.watch ?? #{}
     let ui = table.ui ?? #{}
     let theme = string_setting(table.theme, "theme", "auto")?
-    if !contains(THEMES, theme) => return Err(`theme is ${theme}: use one of ${str.join(THEMES, ", ")}`)
+    if !contains(THEMES, theme) && !unwrap_or(re.is_match("^[a-z0-9_-]+$", theme), false) => return Err(`theme is ${theme}: use one of ${str.join(THEMES, ", ")}, or a palette's name`)
     let layout = string_setting(table.layout, "layout", "overview")?
     if !contains(LAYOUTS, layout) => return Err(`layout is ${layout}: use one of ${str.join(LAYOUTS, ", ")}`)
     Ok({

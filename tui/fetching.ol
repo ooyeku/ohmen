@@ -1,6 +1,7 @@
 //! fetching: the one scheduler and what each source's answer does to
 //! the model.
 
+use tui.theme { look_of, is_theme }
 use heddle { task, focus, every }
 use core.item { merge_fetched_item }
 use core.hn { hn_id_of }
@@ -192,6 +193,14 @@ fn with_config_markets(model: Model, config: Config) -> Model = {
     { ...model, watchlist: watchlist, favourites: filter(favourites, (symbol) => contains(watchlist, symbol)) }
 }
 
+// A theme the file changed is drawn at once; the gallery's preview, while
+// it is open, stays on screen until it closes.
+fn with_config_theme(model: Model, config: Config) -> Model = {
+    if config.theme == model.config.theme || config.theme == model.theme_name || !is_theme(config.theme, model.custom_themes) => return model
+    let chosen = { ...model, theme_name: config.theme }
+    if model.gallery != () => chosen else => { ...chosen, look: look_of(config.theme, model.custom_themes) }
+}
+
 share fn on_config_read(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     if message.error != () => return with_notice(model, "could not read config.toml: " + show(message.error))
     match config_from_text(show(message.result)) {
@@ -202,7 +211,7 @@ share fn on_config_read(boot: Boot, model: Model, message: Message) -> (Model, [
                 |> map_set("quotes", slot_with_pace(model.slots.quotes, config.markets.refresh_seconds, model.now))
                 |> map_set("weather", { ...slot_with_pace(model.slots.weather, config.weather.refresh_minutes * SECONDS_A_MINUTE, model.now), next_at: 0 })
                 |> map_set("zones", { ...model.slots.zones, next_at: 0 })
-            let changed = with_rows({ ...with_config_markets(model, config), config: config, slots: slots, keywords: col.unique(config.watch.keywords + model.keywords) })
+            let changed = with_rows({ ...with_config_theme(with_config_markets(model, config), config), config: config, slots: slots, keywords: col.unique(config.watch.keywords + model.keywords) })
             let (scheduled, effects) = due_effects(boot, changed)
             let (noticed, notice_effects) = with_notice(scheduled, "Settings reloaded")
             // Symbols the file added are fetched now, not at the next tick.

@@ -10,6 +10,7 @@ use core.store { StoredFeed, StoredList, Todo }
 use core.config { Config }
 use core.providers.quotes { Quote, QuoteAlert, with_quote_defaults }
 use tui.system_state { SystemState, new_system_state }
+use tui.theme { Palette, look_of, is_theme }
 use core.weather { Weather }
 use core.schedule { Slot }
 use core.hn { Comment }
@@ -38,6 +39,8 @@ share type Boot = {
     store: Any,
     get: (String, Map) -> Result<Any, Any>,
     animate: Bool | (),
+    // the palettes in ~/.config/ohmen/themes
+    themes: [Palette] | (),
     // which machine's tools to read: macOS's, or Linux's (`()`: this one's)
     macos: Bool | (),
 }
@@ -151,6 +154,13 @@ share type Model = {
     find_box: Map | (),
     // the searches kept, the latest first
     searches: [String],
+    // the theme chosen (config.toml's `theme`), what Heddle draws in now
+    // (the chosen one, or the gallery's while it previews one), the
+    // gallery while it is open, and the palettes in ~/.config/ohmen/themes
+    theme_name: String,
+    look: Map,
+    gallery: Map | (),
+    custom_themes: [Palette],
     // Heddle's overlay while it is open: `"help"` or `"palette"`
     overlay: String | (),
     // the card of the tour on screen, or `()`
@@ -233,6 +243,7 @@ share fn new_model(boot: Boot) -> Model = {
     let config = boot.config
     let meta = boot.meta ?? #{}
     let lists = boot.lists ?? #{}
+    let theme_name = if is_theme(config.theme, boot.themes ?? []) => config.theme else => "auto"
     let model = {
         config: config,
         now: boot.now,
@@ -261,6 +272,10 @@ share fn new_model(boot: Boot) -> Model = {
         hover: (),
         find_box: (),
         searches: meta.searches ?? [],
+        theme_name: theme_name,
+        look: look_of(theme_name, boot.themes ?? []),
+        gallery: (),
+        custom_themes: boot.themes ?? [],
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],

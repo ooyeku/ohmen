@@ -8,6 +8,7 @@
 use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
 use core.search { SEARCH_GROUPS, group_of }
+use tui.gallery { theme_entries }
 use core.hn { HN_TABS }
 use core.weather { weather_words }
 use core.times { clock_words, day_words }
@@ -96,7 +97,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -221,6 +222,52 @@ fn selected_span(span: (String, Any)) -> (String, Any) = {
     if style == () => (words, { bg: "selection" })
     else if typeof(style) == "String" => (words, { fg: style, bg: "selection" })
     else => (words, { ...style, bg: "selection" })
+}
+
+// The themes gallery: the list at the left, the selected theme's
+// miniature at the right, its words under it. The screen behind already
+// shows the selected theme.
+fn draw_gallery(model: Model, width: Int) -> [Map] = {
+    let gallery = model.gallery
+    if gallery == () => return []
+    let entries = theme_entries(model.custom_themes)
+    let list_width = 20
+    let lines = map(enumerate(entries), ((index, entry)) => {
+        let selected = index == gallery.at
+        let marker = (if selected => "› " else => "  ", { fg: "focus", bold: true })
+        let kept = if entry.name == model.theme_name => [(" ✓", "accent")] else => []
+        let spans = spans_with_right([marker, (entry.title, if selected => { fg: "heading", bold: true } else => "fg")], kept, list_width)
+        rich(if selected => map(spans, selected_span) else => spans, { key: "gallery:line:" + to_string(index), on_click: "themes.pick:" + to_string(index), width: list_width })
+    })
+    let entry = entries[gallery.at]
+    let list = box({ key: "gallery:list", focusable: true, context: "themes", dir: "column", width: list_width }, lines)
+    let preview = column(miniature(entry.name, MINIATURE_WIDTH) + [text("gallery:gap", ""), text("gallery:words", entry.words, { style: "muted", wrap: true, width: MINIATURE_WIDTH })], { key: "gallery:preview", width: MINIATURE_WIDTH })
+    [dialog("Themes", row([list, preview], { key: "gallery:body", gap: 3 }), [], { key: "gallery", width: min(width - 4, list_width + MINIATURE_WIDTH + 7) })]
+}
+
+let MINIATURE_WIDTH = 40
+
+// A small dashboard in theme `name`'s colours: a list with its selection
+// and the row under the pointer, two prices up and down, a late to-do.
+// Auto and Terminal have no colours of their own to show.
+fn miniature(name: String, width: Int) -> [Map] = {
+    if name == "auto" || name == "terminal" => return [rich([("The screen behind shows it.", "muted")], { key: "gallery:mini:none" })]
+    let token = (part) => name + ":" + part
+    let on_page = (spans) => map(spans, (span) => (span[0], if span[1] == () => { fg: token("fg") } else if typeof(span[1]) == "String" => { fg: token(span[1]) } else => span[1]))
+    let line = (index, left, right, background) => {
+        let filled = spans_with_right(left, right, width)
+        rich(map(on_page(filled), (span) => (span[0], { ...span[1], bg: token(background) })), { key: "gallery:mini:" + to_string(index), width: width })
+    }
+    [
+        line(0, [(" Hacker News", { fg: token("heading"), bold: true })], [("30 ", "muted")], "bg"),
+        line(1, [("› ", { fg: token("accent"), bold: true }), ("A compiler in a weekend", { fg: token("heading"), bold: true })], [("214 ", "muted")], "selection"),
+        line(2, [("  Notes on a small garden", "fg")], [("3h ", "muted")], "hover"),
+        line(3, [("  Ask: what are you reading?", "fg")], [("5h ", "muted")], "bg"),
+        line(4, [(" " + str.repeat("─", width - 2), "border")], [], "bg"),
+        line(5, [("  AAPL  ", "fg"), ("182.40", "fg")], [("+1.24% ", "ok")], "bg"),
+        line(6, [("  MSFT  ", "fg"), ("402.10", "fg")], [("−0.82% ", "danger")], "bg"),
+        line(7, [("  Pay the rent", "fg")], [("overdue ", "warn")], "bg"),
+    ]
 }
 
 // The actions menu: an entry a line, each with its key at the right,

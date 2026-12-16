@@ -37,6 +37,7 @@ use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads 
 use tui.plan { panel_sizes }
 use fetch.machine { IOSTAT_ARGV, is_macos }
 use heddle { stream, message_of }
+use tui.gallery { open_gallery, move_in_gallery, choose_theme, close_gallery, set_theme }
 use tui.find { open_find, close_find, edit_find, on_found, move_in_find, open_found, narrow_to_panel }
 use tui.pointer { press_gutter, drag_gutter, reset_split, nudge_split, open_menu, close_menu, menu_entry }
 
@@ -57,8 +58,10 @@ share fn ohmen_program(boot: Boot) -> Map = {
     view: draw_ohmen,
     subscriptions: (model) => subscriptions(boot, model),
     keys: OHMEN_KEYS,
-    theme: theme_named(boot.config.theme),
-    background: pinned_background(boot.config.theme),
+    theme: theme_named(boot.config.theme, boot.themes ?? []),
+    background: pinned_background(boot.config.theme, boot.themes ?? []),
+    // the theme chosen, or the one the gallery previews
+    theme_of: (model) => model.look,
     min_size: LEAST_SIZE,
     runtime_messages: true,
     handles: HANDLED_TAGS,
@@ -71,7 +74,7 @@ let HANDLED_TAGS = [
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
     "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
-    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -140,7 +143,19 @@ fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + resting + refreshed)
 }
 
-fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
+// While one of ohmen's dialogs is open a key reaches only that dialog:
+// Heddle lets the program's global keys through a dialog, and `/` or
+// `g s` over the gallery would open a second one behind it.
+fn is_kept_from_dialog(model: Model, message: Message) -> Bool = {
+    if message.source != "key" => return false
+    let owned = if model.gallery != () => ["themes."]
+        else if model.find_box != () => ["find."]
+        else if model.menu != () => ["menu.", "dialog.close"]
+        else => return false
+    !any(owned, (prefix) => str.starts_with(message.tag, prefix))
+}
+
+fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else if is_kept_from_dialog(model, message) => (model, []) else => match message.tag {
     "back" => go_back(boot, model),
     "heddle.motion" => (model, []),
     "heddle.overlay" => ({ ...model, overlay: message.arg }, []),
@@ -227,6 +242,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "find.pick" => open_found(boot, model, message.arg, (opened, target) => if target.item != () => open_reader(boot, opened, target.item) else => open_market_page(boot, opened)),
     "find.narrow" => narrow_to_panel(model),
     "find.close" => close_find(model),
+    "themes.open" => open_gallery(model),
+    "themes.move" => move_in_gallery(model, message.arg),
+    "themes.pick" => choose_theme(boot, model, message.arg),
+    "themes.close" => close_gallery(model),
     "pointer.hover" => hover(model, message),
     "menu.pick" => pick_from_menu(boot, model, message.arg),
     "menu.close" => close_menu(model),
@@ -706,9 +725,10 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "refresh" => refresh_everything(boot, model),
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
         "tour" => open_tour(model),
+        "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, feed, layout, refresh, open, tour, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, feed, layout, refresh, open, tour, theme, quit`),
     }
 }
 

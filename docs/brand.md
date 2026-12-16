@@ -23,6 +23,35 @@ The sign takes the accent colour and the name the heading colour, both bold. Tho
 
 Nothing else on the screen uses the accent at that weight, so the mark is the one bold blue thing in the top left.
 
+## Themes
+
+Every theme sets the same tokens, and the view names only tokens. A palette (tui/theme.ol, or a file in ~/.config/ohmen/themes) sets each one:
+
+| token | colours |
+|---|---|
+| `bg` | the page; a palette paints it whatever the terminal's is |
+| `heading` | the strongest text: titles, the selected row, the mark's name |
+| `fg` | body text |
+| `quiet` | the rows of a panel that doesn't have the focus; the second line of a System graph |
+| `code` | code in the reader |
+| `muted` | the faintest text: ages, domains, hints, the empty states |
+| `accent` | the one colour that marks a choice: the mark's sign, the focused panel, the cursor `›`; `focus` is the same colour |
+| `ok` | a price up; blue |
+| `danger` | a price down or a failure; orange |
+| `warn` | a to-do past its day, an alert met, a fetch that failed |
+| `border` | the frames of the panels that don't have the focus |
+| `selection` | the selected row's background |
+| `hover` | the background of the row under the pointer |
+
+The rules every palette keeps, checked by tests/tui_test.ol:
+
+- Every text token, on `bg`, on `selection` and on `hover`, is at least 4.5:1 (WCAG AA for body text), at 24-bit colour and as Heddle maps it to 256 and to 16 colours.
+- Up is blue and down is orange, never green and red, so the two stay apart for the colour-blind; the sign (`+`, `−`) is always beside them too.
+- One accent. Nothing else uses a saturated hue except up, down and late.
+- At 16 colours a token keeps its hue through `sixteen`, where the nearest of the terminal's entries would lose it or its contrast; the accent of a light palette takes its nearest entry, since cyan and green are too light on a light page in most terminals' sets.
+
+The palettes are ohmen's own: each started from what its page should feel like (water at night, linen, chalk) and was tuned to the rules above.
+
 ## Where it appears
 
 - The top bar: `Ω ohmen` at the left.

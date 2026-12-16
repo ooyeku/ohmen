@@ -1,12 +1,14 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 46246ef (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle dae8310 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
 
 ## Heddle: open
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**heddle.test doesn't list `right_click` and `hover`.** They are in lib/test.ol, but heddle.test re-exports the older helpers only and lib.test isn't public. tests/tui_test.ol sends the terminal's mouse event through the engine's `run_runtime_turn` instead, the way the driver's own helpers do.
+**heddle.test has no drag.** tests/tui_test.ol sends the terminal's drag event through the engine's `run_runtime_turn` to test a gutter, the way the driver's own helpers send theirs.
+
+**A dialog doesn't hold the keys.** The program's global bindings still fire while a `dialog` has the focus, so `/` over the themes gallery would open the search behind it. tui/app.ol drops a key's message that isn't the open dialog's own, and tui/hints.ol shows only the dialog's keys. A `modal: true` on a dialog, as the overlays have, would let that go.
 
 **A frame is mostly measuring text.** Profiled for 45 s in the System view at 180 by 45, layout was about three quarters of drawing, most of it `measure_leaf` wrapping and measuring leaves whose width ohmen already fixed (`width` set, laid out to fit, `truncate: "end"`). A leaf with a fixed width and one line could skip the wrap. A frame costs about 11 ms; once a second in the System view that's most of what the view costs past the sampling.
 
@@ -17,6 +19,12 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 46246ef (on the
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
+## Heddle: fixed in dae8310
+
+**The theme was fixed when the program started** (HED-39). `theme_of(model)` is read before each frame now. ohmen keeps the theme in the model: the gallery (`g c`, `:theme`) shows the whole screen in the theme selected as the selection moves, Esc puts the old one back, and a theme changed in config.toml is drawn without a restart.
+
+**heddle.test didn't export `right_click` and `hover`** (HED-40). The tests use them.
 
 ## Heddle: fixed in 46246ef
 

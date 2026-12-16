@@ -77,6 +77,7 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 share fn focus_contexts(model: Model) -> [String] = {
     let focused = if model.tour != () => ["dialog", "tour", "button"]
         else if model.find_box != () => ["dialog", "find"]
+        else if model.gallery != () => ["dialog", "themes"]
         else if model.command != () || model.filter != () => ["input"]
         else => match model.mode {
             "reader" => ["reader"],
@@ -104,12 +105,12 @@ share fn binding_fired(model: Model, chord: String) -> Map | () = {
 /// The hints for what is on screen, most useful first, "? keys" last.
 share fn hints_for(model: Model) -> [Hint] = {
     let contexts = hint_contexts(model)
-    let modal = model.overlay != () || model.tour != ()
+    let modal = model.overlay != () || model.tour != () || model.gallery != () || model.find_box != () || model.menu != ()
     // On the tour's card Tab walks its buttons: not worth a hint there.
     // Tab walks the panels only on the dashboard. In an input a key that
     // types a letter types it: only the program's own input keys and
     // named keys show.
-    let offered = if model.tour == () && model.mode == "dashboard" => ALL_BINDINGS
+    let offered = if !modal && model.mode == "dashboard" => ALL_BINDINGS
         else => filter(ALL_BINDINGS, (entry) => !entry.builtin || entry.binding.id != "heddle.focus:1")
     let typing = model.command != () || model.filter != ()
     let usable = if !typing => offered else => map(filter(offered, (entry) => !entry.builtin), (entry) => if entry.context == "input" => entry else => { ...entry, chords: filter(entry.chords, (chord) => text_width(chord) > 1) })

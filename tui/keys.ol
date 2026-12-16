@@ -21,7 +21,7 @@ use heddle { key }
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
 // The System panel is a summary, so they don't work there.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.menu == ()
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.menu == () && model.gallery == ()
     && (model.mode == "recent" || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
@@ -153,6 +153,11 @@ share let OHMEN_KEYS = [
     hinted(key(["tab"], "Filter the panel by these words instead", "find.narrow", { when: "find" }), "narrow", 3),
     hinted(key(["esc"], "Close the search", "find.close", { when: "find" }), "close", 4),
 
+    hinted(key(["down", "j"], "Next theme (the screen shows it)", "themes.move:1", { when: "themes" }), "move", 1),
+    hinted(key(["up", "k"], "Previous theme", "themes.move:-1", { when: "themes" }), "move", 1),
+    hinted(key(["enter"], "Keep this theme (written to config.toml)", "themes.pick", { when: "themes" }), "keep", 2),
+    hinted(key(["esc", "q"], "Put the theme back as it was", "themes.close", { when: "themes" }), "cancel", 3),
+
     hinted(key(["right", "l", "n"], "The tour's next card", "tour.next", { when: "tour" }), "next", 1),
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
@@ -179,5 +184,6 @@ share let OHMEN_KEYS = [
     key(["g r"], "Recent places", "history.recent"),
     key(["g t"], "Take the tour again", "tour.open"),
     key(["g s"], "The System view", "system.open"),
+    key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     key(["q"], "Quit", "quit"),
 ]

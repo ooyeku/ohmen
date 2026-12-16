@@ -98,6 +98,7 @@ Everywhere:
 | `g r` | recent places, to jump back to one |
 | `g s` | the System view |
 | `g t` | the tour again |
+| `g c` | themes: pick how ohmen looks |
 | `q` | quit |
 
 Back and forward work like a browser's. Every place you open is kept: the dashboard in each layout, a zoomed panel, a story's comments or its article, a symbol's chart, search results. Going back puts the place on screen as you left it, with the same row selected and the reader scrolled to the same comment.
@@ -221,12 +222,33 @@ A to-do takes its date from the end of what you typed:
 | `ohmen import <file.opml>` | follow the feeds in an OPML file |
 | `ohmen export` | the feeds you follow, as OPML |
 
+## Themes
+
+`g c` or `:theme` opens the themes. As you move down the list the whole screen takes on the theme selected, with a small dashboard beside the list in its colours. Enter keeps it and writes `theme = "…"` into config.toml; Esc puts back the one you had. `:theme moss` sets one straight away.
+
+Auto follows the terminal: Ink on a dark one, Paper on a light one. Ink and Paper pin one of them on its own page, and Terminal uses the terminal's own 16 colours. The rest are palettes, each with its own page:
+
+| theme | looks like |
+|---|---|
+| Harbour | night water: a blue-green page, sea-green accent |
+| Ember | warm charcoal with an amber accent |
+| Moss | dark green-grey with a lime accent |
+| Graphite | neutral grey with a rose accent |
+| Lantern | near-black brown with a gold accent |
+| Stark | black and white with a yellow accent, the most contrast |
+| Linen | warm off-white with a wine accent |
+| Chalk | cool white with a teal accent |
+| Sand | beige paper with a forest accent |
+| Fog | pale grey with a raspberry accent |
+
+Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the list as NAME. A file sets `side` ("dark" or "light"), optionally `title` and `words`, and every colour as "#rrggbb": `bg`, `fg`, `quiet`, `muted`, `accent`, `ok`, `warn`, `danger`, `border`, `selection`, `hover`, `heading`, `code`. docs/brand.md says what each one colours. A `[sixteen]` table can pin a token to one of the terminal's 16 entries (0 to 15) for terminals with fewer colours. A file that is wrong is named in the status bar when ohmen starts.
+
 ## Settings
 
 `~/.config/ohmen/config.toml` is written with commented defaults the first time ohmen runs. Changes apply while it runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
 
 ```toml
-theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours
+theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes
 layout = "overview"
 open_command = ""       # empty: open on macOS, xdg-open elsewhere
 

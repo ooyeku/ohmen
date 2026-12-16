@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, wheel, find, focused }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, right_click, hover, wheel, find, focused }
 use tui.hints { hints_for }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
@@ -119,13 +119,11 @@ fn heard_after(screen, chord) = {
 // key's id.
 fn tag_of_message(message) = if typeof(message) == "String" => str.split(message, ":")[0] else => message.tag
 
-// The pointer at `at` as the terminal reports it: `action` "press" with
-// `button` "right", or "move". heddle.test has `right_click` and `hover`
-// but doesn't list them yet (docs/heddle-gaps.md), so the event goes in
-// the way the driver's own does.
-fn pointer(screen, action, button, at) = {
+// The pointer dragged to `at` with the left button down: heddle.test
+// has no drag, so the event goes in the way its own helpers send theirs.
+fn drag(screen, at) = {
     let state = screen.state
-    let event = { type: "mouse", action: action, button: button, x: at[0], y: at[1] }
+    let event = { type: "mouse", action: "drag", button: "left", x: at[0], y: at[1] }
     // a millisecond on, so the driver reads what was drawn
     driver_of(map_set(state, "rt", run_runtime_turn(state.rt, [{ src: "input", event: event }]))) |> advance(1)
 }
@@ -292,6 +290,64 @@ test "paper is drawn on its own page on a dark terminal; auto leaves the termina
     assert(style_bg(cells(paper).st[39][60]) != 0)
     let auto = drive(PROGRAM, #{ "size": (120, 40), "effects": STUBS, "caps": #{ "bg": "dark", "depth": 24 } })
     assert_eq(style_bg(cells(auto).st[39][60]), 0)
+}
+
+// The RGB of "#rrggbb".
+fn rgb_of(hex) = map([1, 3, 5], (at) => hex_digit(str.substring(hex, at, at + 1)) * 16 + hex_digit(str.substring(hex, at + 1, at + 2)))
+fn hex_digit(digit) = str.index_of("0123456789abcdef", str.to_lower(digit))
+
+test "every palette reads at AA on its page, its selection and its hover, at every depth; up is blue and down orange" {
+    use tui.theme { PALETTES, palette_theme }
+    use heddle.lib.theme { check_contrast, contrast }
+    assert(len(PALETTES) >= 8)
+    for palette in PALETTES {
+        // Heddle checks against the terminal's own colour on each side; a
+        // palette is drawn on its own page, on its own side, checked below
+        assert_eq((palette.name, filter(check_contrast(palette_theme(palette)), (problem) => problem.theme == palette.side)), (palette.name, []))
+        for text_token in ["fg", "quiet", "muted", "accent", "ok", "warn", "danger", "heading", "code"] {
+            for page in ["bg", "selection", "hover"] {
+                let (r, g, b) = rgb_of(palette.colours[text_token])
+                let (pr, pg, pb) = rgb_of(palette.colours[page])
+                let ratio = contrast((r, g, b), (pr, pg, pb))
+                assert(ratio >= 4.5, `${palette.name}: ${text_token} on ${page} is ${ratio}`)
+            }
+        }
+        let up = rgb_of(palette.colours.ok)
+        let down = rgb_of(palette.colours.danger)
+        assert(up[2] > up[0] && down[0] > down[2], palette.name + ": up blue, down orange")
+    }
+}
+
+test "g c lists the themes and the whole screen takes on the one selected; Esc puts it back, Enter keeps it" {
+    let screen = started((180, 45))
+    let page = (driver) => style_bg(cells(driver).st[20][90])
+    let gallery = screen |> press("g c")
+    assert_eq(focused(gallery), "gallery:list")
+    let moved = gallery |> press("j") |> press("j") |> press("j") |> press("j") |> press("j")
+    let previewed = moved.model().look.name
+    assert(previewed != "auto")
+    assert(page(moved) != page(screen))
+    let reverted = moved |> press("esc")
+    assert_eq(reverted.model().look.name, "auto")
+    assert_eq(page(reverted), page(screen))
+    let kept = moved |> press("enter")
+    assert_eq(kept.model().theme_name, previewed)
+    assert_eq(kept.model().gallery, ())
+    assert_eq((screen |> press(":") |> type("theme chalk") |> press("enter")).model().theme_name, "chalk")
+}
+
+test "a theme file is a palette; a wrong one says what is wrong; the theme line is written in place" {
+    use tui.theme { palette_from_toml, PALETTES }
+    use core.config { config_text_with_value }
+    let colours = PALETTES[0].colours
+    let text = "side = \"dark\"\ntitle = \"Dusk\"\n" + str.join(map(map_keys(colours), (token) => token + " = \"" + colours[token] + "\""), "\n")
+    let palette = unwrap(palette_from_toml("dusk", text))
+    assert_eq(palette.title, "Dusk")
+    assert_eq(palette.colours, colours)
+    let wrong = match palette_from_toml("dusk", "side = \"dark\"\nfg = \"red\"") { Err(why) => why, Ok(_) => "" }
+    assert(str.contains(wrong, "must each be a colour"))
+    assert_eq(config_text_with_value("# hi\ntheme = \"auto\"\n\n[hn]\nstories = 3", "theme", "moss"), "# hi\ntheme = \"moss\"\n\n[hn]\nstories = 3")
+    assert_eq(config_text_with_value("[hn]\nstories = 3", "theme", "moss"), "theme = \"moss\"\n\n[hn]\nstories = 3")
 }
 
 test "less motion skips the opening mark; the mouse's side buttons walk the history" {
@@ -585,7 +641,7 @@ test "a click on a panel's row selects it, a second opens it; a click on a tab p
 
 test "a right-click selects the row and opens its actions; picking one does what its key does" {
     let screen = started((180, 45))
-    let menu = screen |> pointer("press", "right", find(screen, "Second story"))
+    let menu = screen |> right_click(find(screen, "Second story"))
     assert_eq(menu.model().selected.hn, menu.model().rows.hn[1].id)
     assert(menu.model().menu != ())
     assert_eq(focused(menu), "menu:entry:0")
@@ -602,12 +658,12 @@ test "a right-click selects the row and opens its actions; picking one does what
 test "hover lights a row and draws only when the row changes; a hint click does its key" {
     let screen = started((180, 45))
     let (x, y) = find(screen, "Second story")
-    let lit = screen |> pointer("move", (), (x, y))
+    let lit = screen |> hover((x, y))
     assert_eq(lit.model().hover, { place: "hn", index: 1 })
     let frames = runtime_of(lit).frames
-    let along = lit |> pointer("move", (), (x + 3, y))
+    let along = lit |> hover((x + 3, y))
     assert_eq(runtime_of(along).frames, frames)
-    assert_eq((along |> pointer("move", (), (x, 0))).model().hover, ())
+    assert_eq((along |> hover((x, 0))).model().hover, ())
     let read_hint = first(filter(0..12, (index) => str.contains(show(node(screen, "hint:" + to_string(index))), " read\"")))
     assert_eq((screen |> click("hint:" + to_string(read_hint)) |> settle()).model().mode, "reader")
 }
@@ -618,7 +674,7 @@ test "the gap between columns drags to resize them, kept per layout; = puts them
     let before = map(plan_columns(screen.model()), (placed) => placed.width)
     let gutter_x = plan_columns(screen.model())[0].width
     let pressed = screen |> click((gutter_x, 10))
-    let dragged = pressed |> pointer("drag", "left", (gutter_x - 12, 10))
+    let dragged = pressed |> drag((gutter_x - 12, 10))
     let after = map(plan_columns(dragged.model()), (placed) => placed.width)
     assert_eq(after[0], before[0] - 12)
     assert_eq(after[1], before[1] + 12)

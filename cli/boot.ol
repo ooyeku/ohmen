@@ -4,6 +4,7 @@
 //! a first run), and everything cached in it, so the dashboard paints
 //! from the cache at once and the network only brings it up to date.
 
+use tui.theme { Palette, palette_from_toml, is_theme }
 use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, STORE_FILE_NAME }
 use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
@@ -54,13 +55,15 @@ share fn read_config(path: String) -> ConfigRead = {
 share fn read_boot() -> Result<Boot, String> = {
     let now = time.now_ms() / 1000
     let settings = read_config(config_path())
+    let (themes, theme_problems) = read_custom_themes(fs.join([config_folder(), "themes"]))
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
     follow_starting_feeds(store)?
     prune_items(store, now)?
     prune_readings(store, now)?
     Ok({
         config: settings.config,
-        config_problem: settings.problem,
+        config_problem: str.join(filter([settings.problem, unknown_theme_problem(settings.config.theme, themes)] + theme_problems, (problem) => problem != ""), "; "),
+        themes: themes,
         config_path: config_path(),
         now: now,
         items: load_items_without_summaries(store),
@@ -79,6 +82,27 @@ share fn read_boot() -> Result<Boot, String> = {
 // start: the watchlist and its stars, sorts, the pinned chart, the
 // columns' sizes, and whether the tour was seen.
 let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches"]
+
+// The setting names a palette that isn't there: Auto stands in.
+fn unknown_theme_problem(name: String, themes: [Palette]) -> String =
+    if is_theme(name, themes) => "" else => `theme is ${name}: no such palette, nor themes/${name}.toml; Auto stands in`
+
+/// The palettes in `folder` (one NAME.toml each), and what is wrong with
+/// any that can't be read.
+share fn read_custom_themes(folder: String) -> ([Palette], [String]) = {
+    if !fs.exists(folder) => return ([], [])
+    let paths = col.sort(filter(unwrap_or(fs.list_dir(folder), []), (path) => str.ends_with(path, ".toml")))
+    fold(paths, ([], []), ((palettes, problems), path) => {
+        let name = str.replace(fs.basename(path), ".toml", "")
+        match fs.read_file(if str.contains(path, "/") => path else => fs.join([folder, path])) {
+            Err(why) => (palettes, problems + [`could not read themes/${name}.toml: ${show(why)}`]),
+            Ok(text) => match palette_from_toml(name, text) {
+                Ok(palette) => (palettes + [palette], problems),
+                Err(why) => (palettes, problems + [why]),
+            },
+        }
+    })
+}
 
 // On a first run, follow the starting feeds and the headline sources, so
 // no panel is empty; never again after, so a feed the reader dropped
