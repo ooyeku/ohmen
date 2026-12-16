@@ -26,6 +26,9 @@ share type SystemState = {
     load: (Float, Float, Float),
     interfaces: [Rate],
     disks: [Rate],
+    // when the kept sample's disks were read: on macOS not every sample
+    // reads them
+    disks_at: Float,
     history: SystemHistory,
     slow: SlowSample | (),
     ticks: Int,
@@ -51,7 +54,7 @@ share type SystemState = {
 /// The System view before its first sample.
 share fn new_system_state(sort: String) -> SystemState = {
     sample: (), cpu: (), cpu_user: (), cpu_system: (), cores: [], load: (0.0, 0.0, 0.0),
-    interfaces: [], disks: [], history: { cpu: [], memory: [], received: [], sent: [], read: [], written: [] },
+    interfaces: [], disks: [], disks_at: 0.0, history: { cpu: [], memory: [], received: [], sent: [], read: [], written: [] },
     slow: (), ticks: 0, sampling: false, iostat: (), sort: sort, tree: false, shown: [], shown_filter: "", selected: (), top: 0,
     detail: (), detail_pid: (), stopping: (), termed: [],
 }

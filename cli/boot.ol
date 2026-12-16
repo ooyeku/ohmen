@@ -68,18 +68,17 @@ share fn read_boot() -> Result<Boot, String> = {
         feeds: load_feeds(store),
         quotes: load_quotes(store),
         todos: load_todos(store),
-        meta: {
-            looked: load_meta(store, "looked"),
-            alerts: load_meta(store, "alerts"),
-            keywords: load_meta(store, "keywords"),
-            watchlist: load_meta(store, "watchlist"),
-            weather: load_meta(store, "weather"),
-        },
+        meta: fold(KEPT_META, #{}, (meta, key) => map_set(meta, key, load_meta(store, key))),
         offsets: #{ "local": local_offset_seconds() },
         store: store,
         get: web_get,
     })
 }
+
+// What ohmen keeps between runs in the store's meta table, read back at
+// start: the watchlist and its stars, sorts, the pinned chart, the
+// columns' sizes, and whether the tour was seen.
+let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches"]
 
 // On a first run, follow the starting feeds and the headline sources, so
 // no panel is empty; never again after, so a feed the reader dropped

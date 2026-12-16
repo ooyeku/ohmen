@@ -3,6 +3,11 @@
 //!
 //! Every function in core/, fetch/, tui/ and cli/ is typed: each of its
 //! parameters has a type and it says what it returns.
+//!
+//! The view reads only the model and the size. Heddle draws a frame only
+//! when `update` changes the model, so a view that read the clock would
+//! show an age or a time that stops moving. Every module the view
+//! reaches reads the clock only inside a task.
 
 let TYPED_FOLDERS = ["core", "fetch", "tui", "cli"]
 let FUNCTION_START = "^\\s*(share\\s+)?fn\\s+([a-z_][a-z0-9_]*)\\s*(<[^>]*>)?\\s*\\("
@@ -76,4 +81,34 @@ test "every function in core/, fetch/, tui/ and cli/ types its parameters and it
     let findings = flatten(map(flatten(map(TYPED_FOLDERS, source_files)), (path) =>
         map(untyped_functions(path), ((line, name, what)) => `${path}:${line} ${name}: ${what}`)))
     assert(len(findings) == 0, to_string(len(findings)) + " findings of untyped functions:\n" + str.join(take(findings, 40), "\n"))
+}
+
+// The modules `path` uses from this project, as paths.
+fn project_uses(path: String) -> [String] = {
+    let found = unwrap(re.find_all("(?m)^use (tui|core|fetch|cli)\\.[a-z_.]+", unwrap(fs.read_file(path))))
+    map(found, (line) => str.replace(str.replace(line, "use ", ""), ".", "/") + ".ol")
+}
+
+// Every module reachable from `start` by its uses, `start` included.
+fn reachable_modules(start: String) -> [String] = {
+    let mut seen = []
+    let mut waiting = [start]
+    while len(waiting) > 0 {
+        let path = first(waiting)
+        waiting = drop(waiting, 1)
+        if contains(seen, path) || !fs.exists(path) => continue
+        seen = seen + [path]
+        waiting = waiting + project_uses(path)
+    }
+    seen
+}
+
+let CLOCK_READS = "time\\.(now|now_ms|monotonic|today)\\("
+
+test "the view reads the clock nowhere but in a task: what it shows comes from the model" {
+    let findings = flatten(map(reachable_modules("tui/view.ol"), (path) =>
+        flatten(map(enumerate(str.lines(unwrap(fs.read_file(path)))), ((index, line)) =>
+            if unwrap(re.is_match(CLOCK_READS, line)) && !str.contains(line, "task(") => [`${path}:${index + 1} ${str.trim(line)}`] else => []))))
+    assert(len(findings) == 0, "the view's modules read the clock:\n" + str.join(findings, "\n"))
+    assert(contains(reachable_modules("tui/view.ol"), "tui/system_page.ol"))
 }

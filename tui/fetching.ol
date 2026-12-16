@@ -16,9 +16,13 @@ use tui.common { SECONDS_A_MINUTE, SECONDS_AN_HOUR, fetched_value, with_notice, 
 
 share fn read_clock() -> Int = time.now_ms() / 1000
 
+/// The clock read: whatever is due starts. The model moves only when
+/// something starts or the minute turns, since nothing on screen is
+/// finer than a minute: an idle tick draws no frame.
 share fn on_clock(boot: Boot, model: Model, now: Any) -> (Model, [Map]) = {
     if typeof(now) != "Int" => return (model, [])
-    due_effects(boot, { ...model, now: now })
+    let (scheduled, effects) = due_effects(boot, { ...model, now: now })
+    if len(effects) == 0 && now / SECONDS_A_MINUTE == model.now / SECONDS_A_MINUTE => (model, []) else => (scheduled, effects)
 }
 
 // Everything the schedule says is due at the model's moment, marked

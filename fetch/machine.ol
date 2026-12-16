@@ -38,13 +38,20 @@ let TOOL_TIMEOUT_MS = 4000
 /// A file's text, or why not.
 share fn read_text(path: String) -> Result<String, String> = fs.read_file(path)
 
-/// A sample of the machine at `at` (seconds, with a fraction). The
-/// process list is read only `with_processes`, since ps is the dearest
-/// part. `offset` is the local zone's seconds, for ps's start times.
-share fn sample_system(run: Runner, read: Reader, at: Float, offset: Int, with_processes: Bool, macos: Bool, with_cpu: Bool = false) -> Sample =
-    if macos => sample_macos(run, at, offset, with_processes, with_cpu) else => sample_linux(run, read, at, offset, with_processes)
+/// What a sample reads beyond the memory, the load and the network: the
+/// processes (ps is the dearest part), the disks (ioreg next) and, on
+/// macOS, a second of iostat for the CPU.
+share type SampleParts = { processes: Bool, disks: Bool, cpu: Bool }
 
-fn sample_macos(run: Runner, at: Float, offset: Int, with_processes: Bool, with_cpu: Bool) -> Sample = {
+/// Every part.
+share let WHOLE_SAMPLE = { processes: true, disks: true, cpu: false }
+
+/// A sample of the machine at `at` (seconds, with a fraction), reading
+/// `parts`. `offset` is the local zone's seconds, for ps's start times.
+share fn sample_system(run: Runner, read: Reader, at: Float, offset: Int, parts: SampleParts, macos: Bool) -> Sample =
+    if macos => sample_macos(run, at, offset, parts) else => sample_linux(run, read, at, offset, parts.processes)
+
+fn sample_macos(run: Runner, at: Float, offset: Int, parts: SampleParts) -> Sample = {
     let sysctl = str.lines(unwrap_or(run(["sysctl", "-n"] + SYSCTL_NAMES), ""))
     let line = (index) => if index < len(sysctl) => sysctl[index] else => ""
     let memory_size = unwrap_or(str.parse_int(str.trim(line(0))), 0)
@@ -54,11 +61,11 @@ fn sample_macos(run: Runner, at: Float, offset: Int, with_processes: Bool, with_
         at: at, cpu: (), cpu_user: (), cpu_system: (), cores: [], ticks: (),
         load: parse_load(line(3)), memory: memory,
         interfaces: parse_netstat_interfaces(unwrap_or(run(["netstat", "-ibn"]), "")),
-        disks: parse_ioreg_disks(unwrap_or(run(IOREG_DISKS_ARGV), "")),
-        processes: if with_processes => parse_ps(unwrap_or(run(["ps", "-axo", PS_COLUMNS_MACOS]), ""), false, offset) else => [],
+        disks: if parts.disks => parse_ioreg_disks(unwrap_or(run(IOREG_DISKS_ARGV), "")) else => [],
+        processes: if parts.processes => parse_ps(unwrap_or(run(["ps", "-axo", PS_COLUMNS_MACOS]), ""), false, offset) else => [],
         core_count: unwrap_or(str.parse_int(str.trim(line(5))), 1),
         booted_at: parse_boot_time(line(4)),
-        iostat: if with_cpu => parse_iostat_line(last(str.lines(unwrap_or(run(IOSTAT_ONCE_ARGV), ""))) ?? "", []) else => (),
+        iostat: if parts.cpu => parse_iostat_line(last(str.lines(unwrap_or(run(IOSTAT_ONCE_ARGV), ""))) ?? "", []) else => (),
     }
 }
 

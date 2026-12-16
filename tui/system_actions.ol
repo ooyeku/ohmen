@@ -16,9 +16,10 @@ use tui.common { with_notice }
 let SLOW_EVERY = 30
 let PROCESSES_EVERY_IN_VIEW = 3
 let PROCESSES_EVERY_IN_PANEL = 5
+let DISKS_EVERY_SHOWN = 2
 
 /// A second has passed while the System view or its panel shows (or
-/// five while neither does): a sample is asked for, unless the last is
+/// ten while neither does): a sample is asked for, unless the last is
 /// still being taken. Hidden, it is a light one, no processes, with a
 /// second of iostat on macOS for the CPU, to keep the graphs' minute.
 share fn on_system_tick(boot: Boot, model: Model, showing: Bool) -> (Model, [Map]) = {
@@ -29,7 +30,9 @@ share fn on_system_tick(boot: Boot, model: Model, showing: Bool) -> (Model, [Map
     let with_processes = showing && (system.sample == () || system.ticks % every == 0)
     let offset = model.offsets.local ?? 0
     let macos = boot.macos ?? is_macos()
-    let sampled = task("system.sampled", () => sample_system(run_tool, read_text, to_float(time.now_ms()) / 1000.0, offset, with_processes, macos, macos && !showing), { key: "system" })
+    // shown, the disks every other second: ioreg costs more than the rest
+    let parts = { processes: with_processes, disks: !showing || system.ticks % DISKS_EVERY_SHOWN == 0, cpu: macos && !showing }
+    let sampled = task("system.sampled", () => sample_system(run_tool, read_text, to_float(time.now_ms()) / 1000.0, offset, parts, macos), { key: "system" })
     let slow = if system.ticks % SLOW_EVERY == 0 => [task("system.slow", () => sample_slow(run_tool, read_text, macos), { key: "system.slow" })] else => []
     ({ ...model, system: { ...system, sampling: true, ticks: system.ticks + 1 } }, [sampled] + slow)
 }
@@ -45,8 +48,13 @@ share fn on_system_sampled(model: Model, message: Message) -> (Model, [Map]) = {
     let has_rates = previous != () && seconds > 0.0
     let (cpu, cores) = if sample.ticks == () || previous == () || previous.ticks == () => (system.cpu, system.cores) else => cpu_between(previous.ticks, sample.ticks)
     let interfaces = if has_rates => interface_rates(previous.interfaces, sample.interfaces, seconds) else => system.interfaces
-    let disks = if has_rates && len(sample.disks) > 0 => disk_rates(previous.disks, sample.disks, seconds, false) else => system.disks
-    let kept = if len(sample.processes) == 0 && previous != () => { ...sample, processes: previous.processes } else => sample
+    // the disks' rates since the last sample that read them
+    let read_disks = len(sample.disks) > 0
+    let disk_seconds = sample.at - system.disks_at
+    let has_disk_rates = read_disks && previous != () && len(previous.disks) > 0 && disk_seconds > 0.0
+    let disks = if has_disk_rates => disk_rates(previous.disks, sample.disks, disk_seconds, false) else => system.disks
+    let with_processes = if len(sample.processes) == 0 && previous != () => { ...sample, processes: previous.processes } else => sample
+    let kept = if !read_disks && previous != () => { ...with_processes, disks: previous.disks } else => with_processes
     let memory_used = if sample.memory == () || sample.memory.total == 0 => 0.0 else => to_float(sample.memory.used) / to_float(sample.memory.total)
     // On macOS iostat brings the CPU; on Linux the ticks between samples.
     let from_ticks = sample.ticks != () && previous != ()
@@ -58,11 +66,11 @@ share fn on_system_sampled(model: Model, message: Message) -> (Model, [Map]) = {
         memory: add(history.memory, memory_used),
         received: if has_rates => add(history.received, total_of(map(interfaces, (rate) => rate.received))) else => history.received,
         sent: if has_rates => add(history.sent, total_of(map(interfaces, (rate) => rate.sent))) else => history.sent,
-        read: if has_rates && len(sample.disks) > 0 => add(history.read, total_of(map(disks, (rate) => rate.received))) else => history.read,
-        written: if has_rates && len(sample.disks) > 0 => add(history.written, total_of(map(disks, (rate) => rate.sent))) else => history.written,
+        read: if has_disk_rates => add(history.read, total_of(map(disks, (rate) => rate.received))) else => history.read,
+        written: if has_disk_rates => add(history.written, total_of(map(disks, (rate) => rate.sent))) else => history.written,
     }
     let waiting = if sample.iostat != () => sample.iostat else => system.iostat
-    let changed = { ...system, sample: kept, cpu: cpu, cores: cores, load: if from_ticks || system.cpu == () => sample.load else => system.load, interfaces: interfaces, disks: disks, history: with_points, iostat: waiting }
+    let changed = { ...system, sample: kept, cpu: cpu, cores: cores, load: if from_ticks || system.cpu == () => sample.load else => system.load, interfaces: interfaces, disks: disks, disks_at: if read_disks => sample.at else => system.disks_at, history: with_points, iostat: waiting }
     let updated = { ...model, system: with_selection_kept(with_iostat_applied(changed, at)) }
     (if len(sample.processes) > 0 => with_shown(updated) else => updated, [])
 }
