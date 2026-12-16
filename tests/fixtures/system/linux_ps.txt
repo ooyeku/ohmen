@@ -1,0 +1,2 @@
+    1     0 root      0.0 12000 Ss   Fri Dec 11 23:22:13 2026     1 /sbin/init
+  700     1 ada       5.5 90000 Sl   Mon Dec 14 09:00:00 2026    24 /usr/bin/editor --wait

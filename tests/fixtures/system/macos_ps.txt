@@ -1,0 +1,5 @@
+    1     0 root               0.1  23072 Ss   Fri Dec 11 23:22:13 2026     /sbin/launchd
+  412     1 ada               12.5 512000 R    Mon Dec 14 09:00:00 2026     /Applications/Editor.app/Contents/MacOS/Editor
+  415   412 ada                3.0  80000 S    Mon Dec 14 09:00:05 2026     /Applications/Editor.app/Contents/MacOS/Editor Helper
+  900     1 _windowserver     22.0 300000 Ss   Fri Dec 11 23:22:20 2026     /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+ 1200   412 ada                0.0   2048 Z    Tue Dec 15 10:30:00 2026     zombie-child
