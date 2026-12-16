@@ -79,7 +79,8 @@ Everywhere:
 |---|---|
 | `1` to `6` | Hacker News, Headlines, Feeds, Markets, To-dos, System |
 | `Tab` `Shift+Tab` | the next or previous panel |
-| `/` | filter the panel |
+| `/` | search everything (below) |
+| `ctrl+f` | filter the panel |
 | `:` | the command line |
 | `a` | add what the panel holds: a symbol in Markets, a to-do in To-dos, a feed in Feeds |
 | `r` | refresh everything |
@@ -131,6 +132,21 @@ A symbol's page has the price and the day's move, the range tabs, a large chart 
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 
+## Search
+
+`/` opens a search over everything ohmen keeps: Hacker News stories, feed items, headlines, to-dos and symbols. The answers come as you type, grouped by kind with saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:` or `$` (a symbol) to look in one place.
+
+| key | does |
+|---|---|
+| `↑` `↓` `ctrl+p` `ctrl+n` | move through the answers |
+| `Enter` | open it: a story in the reader, a to-do or a symbol in its panel |
+| `Tab` | filter the panel by the words instead |
+| `Esc` | close |
+
+With nothing typed it lists the last eight searches, and `Enter` on one searches it again. A click on an answer opens it.
+
+The store keeps an SQLite FTS5 index of trigrams beside its tables, filled by triggers as stories, to-dos and quotes are written, so nothing is indexed twice. The index finds the candidates that share any three letters with the query, and core/search.ol ranks them: a word that starts with the query, one that holds it, or one a typo away (two for a word of seven letters or more). Answering takes 3 to 7 ms in a task, so typing never waits on it.
+
 ## System
 
 The System panel on the overview has five lines: the CPU and memory as bars, the network's download and upload, the disks and the battery, and the busiest process. `6` focuses it, and `Enter` or `z` opens the System view (`z` again comes back).
@@ -141,7 +157,7 @@ The System view has four tiles across the top, CPU, Memory, Network and Disk, ea
 |---|---|
 | `j` `k` `g g` `G` `ctrl+d` `ctrl+u` | move through the processes |
 | `c` `m` `p` `n` | sort by CPU, memory, pid or name (a click on a heading does the same) |
-| `/` | filter by name, user or pid |
+| `/` `ctrl+f` | filter by name, user or pid |
 | `t` | the processes as a tree under their parents |
 | `Enter` | a process's command line, folder, listening ports and children |
 | `x` `Delete` | stop the process: it asks first and sends TERM; `x` again on one that is still running offers KILL |
@@ -263,7 +279,8 @@ The cache is in `~/.local/share/ohmen/ohmen.db` (SQLite). `XDG_CONFIG_HOME` and 
 ```text
 core/       pure: items, feeds (RSS, Atom, JSON Feed, OPML), Hacker News,
             quotes, weather, headlines, to-dos, times, settings, the
-            schedule; store.ol is the one module that touches the disk
+            schedule, search ranking; store.ol is the one module that
+            touches the disk
 fetch/      the fetchers, each given a get(url, headers) to call
 tui/        the Heddle program: model, view, keys, theme, app
 cli/        reading the cache before the first frame; brief, add, import, export

@@ -1,7 +1,8 @@
 //! keys: one verb set everywhere. In any list: j/k move, Enter reads, o
 //! opens in the browser, s saves, x dismisses, t makes a to-do, y copies
 //! the link, m marks read or unread, a adds what the panel holds (a
-//! symbol, a to-do, a feed). Everywhere: / filters, : runs a command,
+//! symbol, a to-do, a feed). Everywhere: / searches everything (Tab
+//! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
 //! r refreshes, u undoes, z zooms, L changes the layout, 1–5
 //! reach the panels, h or Backspace goes back and l forward, g r lists
 //! the recent places, ? shows these keys, q quits. The reader has its own
@@ -20,7 +21,7 @@ use heddle { key }
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
 // The System panel is a summary, so they don't work there.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == ()
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.menu == ()
     && (model.mode == "recent" || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
@@ -130,6 +131,7 @@ share let OHMEN_KEYS = [
     key(["p"], "Sort by pid", "system.sort:p", { when: "system:page" }),
     key(["n"], "Sort by name", "system.sort:n", { when: "system:page" }),
     hinted(key(["t"], "The processes as a tree, or a list", "system.tree", { when: "system:page" }), "tree", 5),
+    hinted(key(["/"], "Filter by name, user or pid", "filter.start", { when: "system:page" }), "filter", 7),
     hinted(key(["x", "delete"], "Stop the process (asks first; again to force it)", "system.stop", { when: "system:page" }), "stop", 6),
     hinted(key(["esc", "q"], "Close", "dialog.close", { when: "dialog" }), "close", 1),
 
@@ -145,6 +147,12 @@ share let OHMEN_KEYS = [
     hinted(key(["enter"], "Run, or keep the filter", "input.enter", { when: "input" }), "done", 1),
     hinted(key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }), "cancel", 1),
 
+    hinted(key(["enter"], "Open it (a recent search: search it again)", "find.pick", { when: "find" }), "open", 1),
+    hinted(key(["down", "ctrl+n"], "Next", "find.move:1", { when: "find" }), "move", 2),
+    hinted(key(["up", "ctrl+p"], "Previous", "find.move:-1", { when: "find" }), "move", 2),
+    hinted(key(["tab"], "Filter the panel by these words instead", "find.narrow", { when: "find" }), "narrow", 3),
+    hinted(key(["esc"], "Close the search", "find.close", { when: "find" }), "close", 4),
+
     hinted(key(["right", "l", "n"], "The tour's next card", "tour.next", { when: "tour" }), "next", 1),
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
@@ -155,7 +163,8 @@ share let OHMEN_KEYS = [
     key(["4"], "Markets", "focus_panel:markets"),
     key(["5"], "To-dos", "focus_panel:todos"),
     key(["6"], "System", "focus_panel:system"),
-    hinted(key(["/"], "Filter this panel", "filter.start"), "filter", 8),
+    hinted(key(["/"], "Search everything: stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
+    key(["ctrl+f"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),
     key(["r"], "Refresh everything", "refresh"),
     key(["u"], "Undo", "undo"),

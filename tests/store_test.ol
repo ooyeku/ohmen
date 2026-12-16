@@ -1,7 +1,8 @@
 //! The store: items keep the reader's state over a fresh fetch, lists,
 //! feeds with their validators, quotes, to-dos, settings, readings,
 //! pruning, and a file on disk under OHMEN_HOME.
-use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, load_reading, save_reading, prune_readings, data_folder }
+use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, load_reading, save_reading, prune_readings, data_folder, search_candidates }
+use core.search { parse_search, fts_expression, ranked, grouped, lit_ranges, match_score }
 use core.item { new_item }
 
 let NOW = 1797355673
@@ -101,4 +102,36 @@ test "the store is a file under OHMEN_HOME, and reopening keeps what was written
     db.close(second_open)
     fs.remove_dir_all(folder)
     os.remove_env("OHMEN_HOME")
+}
+
+// What the search index finds for `text`, ranked.
+fn found(store, text) = {
+    let query = parse_search(text)
+    ranked(search_candidates(store, query.words, fts_expression(query.words), 200), query, 20)
+}
+
+test "search finds stories, to-dos and symbols as they are written, a typo too, and forgets what is gone" {
+    let store = memory_store()
+    unwrap(save_items(store, [story("1", { title: "A compiler in a weekend" }), story("2", { title: "Gardening notes", state: "saved" }), story("3", { kind: "headline", title: "Markets rally on rates" })]))
+    unwrap(save_todo(store, { id: "t1", title: "Read the compiler book", due: "", priority: "", tags: [], created_at: NOW, done_at: 0, link: "", url: "" }))
+    unwrap(save_quote(store, { symbol: "AAPL", name: "Apple Inc.", currency: "USD", exchange: "NASDAQ", price: 1.0, previous_close: 1.0, open: 1.0, volume: 1, fetched_at: NOW }))
+    let compiler = found(store, "compiler")
+    assert_eq(map(compiler, (each) => each.candidate.ref), ["1", "t1"])
+    assert_eq(map(found(store, "complier"), (each) => each.candidate.ref), ["1", "t1"])
+    assert_eq(map(found(store, "todo: compiler"), (each) => each.candidate.ref), ["t1"])
+    assert_eq(map(found(store, "$apple"), (each) => each.candidate.ref), ["AAPL"])
+    assert_eq(map(found(store, "ap"), (each) => each.candidate.ref), ["AAPL"])
+    assert_eq(map(grouped(found(store, "gardening"), 5), (group) => group[0]), ["Saved"])
+    unwrap(save_items(store, [story("1", { title: "A parser in a weekend" })]))
+    assert_eq(map(found(store, "compiler"), (each) => each.candidate.ref), ["t1"])
+    unwrap(delete_todo(store, "t1"))
+    assert_eq(found(store, "compiler"), [])
+}
+
+test "a match lights the runs of the title the query holds" {
+    assert_eq(lit_ranges("A compiler in a weekend", "compiler"), [(2, 10)])
+    assert_eq(lit_ranges("A compiler in a weekend", "complier"), [(2, 10)])
+    assert_eq(lit_ranges("Apple Inc.", "ap"), [(0, 2)])
+    assert(match_score({ kind: "hn", ref: "1", title: "A compiler", words: "", state: "", time: 0 }, "compiler") > match_score({ kind: "hn", ref: "1", title: "A complier", words: "", state: "", time: 0 }, "compiler"))
+    assert_eq(match_score({ kind: "hn", ref: "1", title: "Gardening", words: "", state: "", time: 0 }, "compiler"), 0.0)
 }

@@ -37,6 +37,7 @@ use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads 
 use tui.plan { panel_sizes }
 use fetch.machine { IOSTAT_ARGV, is_macos }
 use heddle { stream, message_of }
+use tui.find { open_find, close_find, edit_find, on_found, move_in_find, open_found, narrow_to_panel }
 use tui.pointer { press_gutter, drag_gutter, reset_split, nudge_split, open_menu, close_menu, menu_entry }
 
 /// The opening mark: frames and the time between them (11 × 40 ms).
@@ -70,7 +71,7 @@ let HANDLED_TAGS = [
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
     "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
-    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -219,6 +220,13 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "system.dialog.close" => close_system_dialog(model),
     "dialog.close" => if model.menu != () => close_menu(model) else => close_system_dialog(model),
     "menu.open" => open_menu(select_under_pointer(model, message)),
+    "find.open" => open_find(model),
+    "find.edit" => edit_find(boot, model, message.arg),
+    "find.found" => on_found(model, message),
+    "find.move" => move_in_find(model, message.arg),
+    "find.pick" => open_found(boot, model, message.arg, (opened, target) => if target.item != () => open_reader(boot, opened, target.item) else => open_market_page(boot, opened)),
+    "find.narrow" => narrow_to_panel(model),
+    "find.close" => close_find(model),
     "pointer.hover" => hover(model, message),
     "menu.pick" => pick_from_menu(boot, model, message.arg),
     "menu.close" => close_menu(model),

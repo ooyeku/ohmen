@@ -12,6 +12,7 @@
 
 use core.item { Item, new_item }
 use core.providers.quotes { Quote }
+use core.search { Candidate }
 
 /// A feed followed, as the store keeps it: what the reader set (address,
 /// title, folder, whether it is a headline source) and what fetching
@@ -108,7 +109,72 @@ share fn open_store(path: String) -> Result<Any, String> = {
     let connection = db.open(path)?
     if path != ":memory:" => { db.query(connection, "PRAGMA journal_mode=WAL")? }
     db.migrate(connection, MIGRATIONS)?
+    ensure_search_index(connection)
     Ok(connection)
+}
+
+// ── the search index ────────────────────────────────────────────────
+
+// Everything ohmen can find, in one FTS5 table of trigrams: the items,
+// the to-dos and the symbols, kept in step by triggers, so whatever is
+// written is found. Each source's rows have their own range of rowids.
+let SEARCH_TABLE = "CREATE VIRTUAL TABLE search_index USING fts5(kind UNINDEXED, ref UNINDEXED, title, words, state UNINDEXED, time UNINDEXED, tokenize = 'trigram')"
+let TODO_ROWIDS = 2000000000
+let QUOTE_ROWIDS = 3000000000
+
+let ITEM_SEARCH_ROW = "new.kind, new.id, new.title, new.source || ' ' || new.author || ' ' || new.folder, new.state, new.time"
+let TODO_SEARCH_ROW = "'todo', new.id, new.title, new.tags || ' ' || new.due, CASE WHEN new.done_at > 0 THEN 'done' ELSE '' END, new.created_at"
+let QUOTE_SEARCH_ROW = "'symbol', new.symbol, new.symbol || ' ' || coalesce(json_extract(new.data, '$.name'), ''), coalesce(json_extract(new.data, '$.exchange'), ''), '', 0"
+
+let SEARCH_TRIGGERS = [
+    `CREATE TRIGGER items_found_insert AFTER INSERT ON items BEGIN INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (new.rowid, ${ITEM_SEARCH_ROW}); END`,
+    `CREATE TRIGGER items_found_update AFTER UPDATE ON items BEGIN DELETE FROM search_index WHERE rowid = old.rowid; INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (new.rowid, ${ITEM_SEARCH_ROW}); END`,
+    "CREATE TRIGGER items_found_delete AFTER DELETE ON items BEGIN DELETE FROM search_index WHERE rowid = old.rowid; END",
+    `CREATE TRIGGER todos_found_insert AFTER INSERT ON todos BEGIN INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${TODO_ROWIDS} + new.rowid, ${TODO_SEARCH_ROW}); END`,
+    `CREATE TRIGGER todos_found_update AFTER UPDATE ON todos BEGIN DELETE FROM search_index WHERE rowid = ${TODO_ROWIDS} + old.rowid; INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${TODO_ROWIDS} + new.rowid, ${TODO_SEARCH_ROW}); END`,
+    `CREATE TRIGGER todos_found_delete AFTER DELETE ON todos BEGIN DELETE FROM search_index WHERE rowid = ${TODO_ROWIDS} + old.rowid; END`,
+    `CREATE TRIGGER quotes_found_insert AFTER INSERT ON quotes BEGIN INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${QUOTE_ROWIDS} + new.rowid, ${QUOTE_SEARCH_ROW}); END`,
+    `CREATE TRIGGER quotes_found_update AFTER UPDATE ON quotes BEGIN DELETE FROM search_index WHERE rowid = ${QUOTE_ROWIDS} + old.rowid; INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${QUOTE_ROWIDS} + new.rowid, ${QUOTE_SEARCH_ROW}); END`,
+    `CREATE TRIGGER quotes_found_delete AFTER DELETE ON quotes BEGIN DELETE FROM search_index WHERE rowid = ${QUOTE_ROWIDS} + old.rowid; END`,
+]
+
+// What is already kept, indexed once when the index is made.
+let SEARCH_BACKFILL = [
+    "INSERT INTO search_index (rowid, kind, ref, title, words, state, time) SELECT rowid, kind, id, title, source || ' ' || author || ' ' || folder, state, time FROM items",
+    `INSERT INTO search_index (rowid, kind, ref, title, words, state, time) SELECT ${TODO_ROWIDS} + rowid, 'todo', id, title, tags || ' ' || due, CASE WHEN done_at > 0 THEN 'done' ELSE '' END, created_at FROM todos`,
+    `INSERT INTO search_index (rowid, kind, ref, title, words, state, time) SELECT ${QUOTE_ROWIDS} + rowid, 'symbol', symbol, symbol || ' ' || coalesce(json_extract(data, '$.name'), ''), coalesce(json_extract(data, '$.exchange'), ''), '', 0 FROM quotes`,
+]
+
+/// Make the search index, its triggers and its first rows, once. `false`
+/// when this SQLite has no FTS5: search then reads the tables directly.
+share fn ensure_search_index(connection: Any) -> Bool = {
+    if has_search_index(connection) => return true
+    let made = db.transaction(connection, (inside) => {
+        db.execute(inside, SEARCH_TABLE)?
+        for statement in SEARCH_TRIGGERS + SEARCH_BACKFILL { db.execute(inside, statement)? }
+        Ok(true)
+    })
+    made == Ok(true)
+}
+
+/// Whether the store has its search index.
+share fn has_search_index(connection: Any) -> Bool = match db.query_one(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'search_index'", []) {
+    Ok(row) => row != (),
+    _ => false,
+}
+
+/// The things that may match `words`, at most `limit`: by any of their
+/// trigrams through the index (`expression`, from core/search.ol), or by
+/// a word that starts with them when the words are too short for one.
+/// `kinds` keeps to those kinds, `()` for all.
+share fn search_candidates(connection: Any, words: String, expression: String | (), limit: Int, kinds: [String] | () = ()) -> [Candidate] = {
+    let columns = "kind, ref, title, words, state, time"
+    let kind_names = kinds ?? []
+    let only = if kinds == () => "" else => " AND kind IN (" + str.join(map(kind_names, (unused) => "?"), ", ") + ")"
+    let rows = if !has_search_index(connection) => unwrap_or(db.query(connection, `SELECT kind, id AS ref, title, source AS words, state, time FROM items WHERE title LIKE ?${only} ORDER BY time DESC LIMIT ${limit}`, ["%" + words + "%"] + kind_names), [])
+        else if expression == () => unwrap_or(db.query(connection, `SELECT ${columns} FROM search_index WHERE (title LIKE ? OR title LIKE ?)${only} ORDER BY time DESC LIMIT ${limit}`, [words + "%", "% " + words + "%"] + kind_names), [])
+        else => unwrap_or(db.query(connection, `SELECT ${columns} FROM search_index WHERE search_index MATCH ?${only} ORDER BY bm25(search_index) LIMIT ${limit}`, [expression] + kind_names), [])
+    map(rows, (row) => { kind: row.kind, ref: row.ref, title: row.title, words: row.words ?? "", state: row.state ?? "", time: row.time ?? 0 })
 }
 
 /// The items kept, newest first, at most `limit`.

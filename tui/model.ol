@@ -147,6 +147,10 @@ share type Model = {
     // the row under the pointer: its place (a panel, or the System
     // page) and index
     hover: Map | (),
+    // the search box while it is open (tui/find.ol's FindBox)
+    find_box: Map | (),
+    // the searches kept, the latest first
+    searches: [String],
     // Heddle's overlay while it is open: `"help"` or `"palette"`
     overlay: String | (),
     // the card of the tour on screen, or `()`
@@ -255,6 +259,8 @@ share fn new_model(boot: Boot) -> Model = {
         resizing: (),
         menu: (),
         hover: (),
+        find_box: (),
+        searches: meta.searches ?? [],
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],

@@ -76,6 +76,7 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 /// places, or the focused panel; then Heddle's overlay.
 share fn focus_contexts(model: Model) -> [String] = {
     let focused = if model.tour != () => ["dialog", "tour", "button"]
+        else if model.find_box != () => ["dialog", "find"]
         else if model.command != () || model.filter != () => ["input"]
         else => match model.mode {
             "reader" => ["reader"],

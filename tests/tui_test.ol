@@ -90,6 +90,7 @@ let STUBS = #{
     "search.fetched": run_task,
     "detail.fetched": run_task,
     "symbols.found": run_task,
+    "find.found": run_task,
     "opened": Ok(""),
 }
 
@@ -346,7 +347,7 @@ test "s saves and x dismisses the story under the cursor" {
 
 test "a filter narrows the focused panel" {
     // Backspace and h edit the filter; they go back only outside an input.
-    let narrowed = started() |> press("/") |> type("Secondh") |> press("backspace") |> press("enter")
+    let narrowed = started() |> press("ctrl+f") |> type("Secondh") |> press("backspace") |> press("enter")
     let model = narrowed.model()
     let titles = map(filter(model.rows.hn, (row) => row.kind == "item"), (row) => model.items[row.id].title)
     assert_eq(titles, ["Second story"])
@@ -629,6 +630,36 @@ test "the gap between columns drags to resize them, kept per layout; = puts them
     assert_eq(plan_columns(widened.model())[0].width, before[0] + 4)
 }
 
+test "/ searches everything as you type, a typo too; Enter opens it and keeps the search" {
+    let screen = started((180, 45))
+    let box = screen |> press("/")
+    assert_eq(focused(box), "find")
+    let typed = box |> type("secnod") |> settle()
+    assert_eq(typed.model().find_box.found[0].candidate.title, "Second story")
+    assert(find(typed, "Hacker News") != ())
+    let opened = typed |> press("enter") |> settle()
+    assert_eq(opened.model().mode, "reader")
+    assert_eq(opened.model().reader.item_id, typed.model().find_box.found[0].candidate.ref)
+    assert_eq(opened.model().searches, ["secnod"])
+    // the recent search shows on an empty line; Enter there searches it again
+    let again = opened |> press("esc") |> press("/")
+    assert(find(again, "secnod") != ())
+    assert_eq((again |> press("enter") |> settle()).model().find_box.query, "secnod")
+}
+
+test "a scope narrows the search; Tab filters the panel instead; Esc closes" {
+    let screen = started((180, 45))
+    let scoped = screen |> press("/") |> type("todo: story") |> settle()
+    assert(all(scoped.model().find_box.found, (found) => found.candidate.kind == "todo"))
+    let narrowed = screen |> press("/") |> type("second") |> settle() |> press("tab")
+    assert_eq(narrowed.model().find_box, ())
+    assert_eq(narrowed.model().filters.hn, "second")
+    assert_eq(len(narrowed.model().rows.hn), 1)
+    let closed = screen |> press("/") |> type("x") |> press("esc")
+    assert_eq(closed.model().find_box, ())
+    assert_eq(focused(closed), "panel:hn")
+}
+
 test "the System panel sums up the machine; Enter opens the System view" {
     let screen = started((180, 45)) |> advance(1000)
     assert(str.contains(screen.text(), "System"))
@@ -654,7 +685,7 @@ test "the process table sorts by c m p n and by a heading click, filters, and ne
     assert_eq(first_pid(view |> press("n")), 412)
     let (x, y) = find(view, "PID")
     assert_eq((view |> click((x, y))).model().system.sort, "pid")
-    let filtered = view |> press("/") |> type("helper") |> press("enter")
+    let filtered = view |> press("ctrl+f") |> type("helper") |> press("enter")
     assert_eq(first_pid(filtered), 415)
     assert(str.contains(filtered.text(), "/helper"))
     assert_eq((filtered |> press("esc")).model().filters.system, "")

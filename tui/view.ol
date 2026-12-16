@@ -7,6 +7,7 @@
 
 use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
+use core.search { SEARCH_GROUPS, group_of }
 use core.hn { HN_TABS }
 use core.weather { weather_words }
 use core.times { clock_words, day_words }
@@ -95,7 +96,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ] + draw_tour(model) + draw_menu(model, width))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -131,6 +132,96 @@ fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
 // it puts the edge back.
 fn with_gutters(columns: [Map], height: Int) -> [Map] = flatten(map(enumerate(columns), ((index, drawn)) =>
     (if index == 0 => [] else => [box({ key: "gutter:" + to_string(index - 1), width: COLUMN_GAP, height: height, on_click: "split:press", on_drag: "split.drag" }, [])]) + [drawn]))
+
+// The search box: the line, then the answers grouped by kind, each with
+// what matched lit and its source and age at the right; while nothing is
+// typed, the recent searches. A click on a line opens it.
+fn draw_find(model: Model, width: Int, height: Int) -> [Map] = {
+    let box = model.find_box
+    if box == () => return []
+    let box_width = min(FIND_WIDTH, width - 4)
+    let line_width = box_width - 4
+    let room = max(3, min(FIND_LINES, height - 8))
+    let field = row([text("find:prompt", "/ ", { style: "accent", width: 2 }),
+        input("find", box.input, { on_edit: "find.edit", label: "Search", context: "find" })], { key: "find:field", height: 1 })
+    let typed = str.trim(box.query)
+    let lines = if typed == "" => recent_lines(box, line_width)
+        else if len(box.found) == 0 => [rich([(if box.waiting => "Searching…" else => "Nothing matches.", "muted")], { key: "find:none" })]
+        else => found_lines(model, box, line_width, room)
+    let tip = rich([("hn: feed: todo: $ ", KEY_WORDS_STYLE), ("narrow it", "muted")], { key: "find:tip" })
+    [dialog("Search", column([field, text("find:gap", "")] + take(lines, room + 2) + [text("find:gap2", ""), tip], { key: "find:body" }), [], { key: "find:box", width: box_width })]
+}
+
+let FIND_WIDTH = 96
+let FIND_LINES = 16
+let KEY_WORDS_STYLE = { fg: "accent" }
+
+fn recent_lines(box: Map, width: Int) -> [Map] = {
+    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos and symbols, as you type.", "muted")], { key: "find:empty" })]
+    [rich([("Recent", { fg: "muted", bold: true })], { key: "find:recent" })] + map(enumerate(box.recent), ((index, words)) =>
+        found_line(index, index == box.at, [(words, "fg")], [], width))
+}
+
+// The answers from the one selected back a few, so it stays in view,
+// with a heading where the group changes.
+fn found_lines(model: Model, box: Map, width: Int, room: Int) -> [Map] = {
+    let start = max(0, min(box.at - room / 2, len(box.found) - room))
+    let mut lines = []
+    let mut group = ""
+    for index in start..min(len(box.found), start + room) {
+        let found = box.found[index]
+        let heading = group_heading(found)
+        if heading != group => {
+            lines = lines + [rich([(heading, { fg: "muted", bold: true })], { key: "find:group:" + to_string(index) })]
+            group = heading
+        }
+        lines = lines + [found_line(index, index == box.at, lit_title(found), found_facts(model, found), width)]
+    }
+    lines
+}
+
+fn group_heading(found: Map) -> String = (first(filter(SEARCH_GROUPS, (group) => group[0] == group_of(found))) ?? ("", ""))[1]
+
+// The title with the runs that matched in the accent.
+fn lit_title(found: Map) -> [(String, Any)] = {
+    let characters = str.chars(found.candidate.title)
+    let mut spans = []
+    let mut at = 0
+    for (start, end) in found.lit {
+        if start > at => { spans = spans + [(str.join(take(drop(characters, at), start - at), ""), "fg")] }
+        spans = spans + [(str.join(take(drop(characters, start), end - start), ""), { fg: "accent", bold: true })]
+        at = end
+    }
+    if at < len(characters) => { spans = spans + [(str.join(drop(characters, at), ""), "fg")] }
+    spans
+}
+
+// Where a found thing is from and how old: a story's source and age, a
+// to-do's due day, a symbol's exchange.
+fn found_facts(model: Model, found: Map) -> [(String, Any)] = {
+    let candidate = found.candidate
+    let item = model.items[candidate.ref]
+    let words = match candidate.kind {
+        "todo" => if candidate.state == "done" => "done" else => "to-do",
+        "symbol" => candidate.words,
+        _ => (if item == () || item.source == "" => (if candidate.kind == "hn" => "Hacker News" else => "") else => item.source)
+            + (if candidate.time > 0 => "  " + age_words(candidate.time, model.now) else => ""),
+    }
+    [(words, "muted")]
+}
+
+fn found_line(index: Int, selected: Bool, left: [(String, Any)], right: [(String, Any)], width: Int) -> Map = {
+    let marker = [(if selected => "› " else => "  ", { fg: "focus", bold: true })]
+    let spans = spans_with_right(truncate_spans(marker + left, width - spans_width(right) - 2), right, width)
+    rich(if selected => map(spans, selected_span) else => spans, { key: "find:line:" + to_string(index), on_click: "find.pick:" + to_string(index), truncate: "end" })
+}
+
+fn selected_span(span: (String, Any)) -> (String, Any) = {
+    let (words, style) = span
+    if style == () => (words, { bg: "selection" })
+    else if typeof(style) == "String" => (words, { fg: style, bg: "selection" })
+    else => (words, { ...style, bg: "selection" })
+}
 
 // The actions menu: an entry a line, each with its key at the right,
 // and Close. A click or Enter on an entry does what its key does.

@@ -42,7 +42,7 @@ share fn on_system_tick(boot: Boot, model: Model, showing: Bool) -> (Model, [Map
 share fn on_system_sampled(model: Model, message: Message) -> (Model, [Map]) = {
     let system = { ...model.system, sampling: false }
     let sample = message.result
-    if sample == () => return ({ ...model, system: system }, [])
+    if typeof(sample) != "Object" && typeof(sample) != "Map" => return ({ ...model, system: system }, [])
     let previous = system.sample
     let seconds = if previous == () => 0.0 else => sample.at - previous.at
     let has_rates = previous != () && seconds > 0.0
