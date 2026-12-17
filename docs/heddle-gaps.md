@@ -6,7 +6,7 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle c291947 (on the
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**A frame is mostly measuring text.** Profiled for 45 s in the System view at 180 by 45, layout was about three quarters of drawing, most of it `measure_leaf` wrapping and measuring leaves whose width ohmen already fixed (`width` set, laid out to fit, `truncate: "end"`). A leaf with a fixed width and one line could skip the wrap. A frame costs about 11 ms; once a second in the System view that's most of what the view costs past the sampling.
+**A frame is mostly the layout walk and drawing text.** Profiled on c291947, 120 presses of j and k in Hacker News at 180 by 45: the frame is 84% of a key. `place_node` is 53% (its own time 4%, `distribute_children` 6%, `rect_intersection` 3%), drawing text leaves 14%, painting the grid 11%, measuring only 3%. Of the text drawn, a third is `content_to_safe_spans` sanitising spans ohmen made from plain strings, and most of the rest `spans_width` on lines that are already their leaf's width; a leaf with an Int `width` and `truncate: "end"` still runs `truncate_spans` on every line, which measures it. A memo whose inputs are unchanged is placed again every frame; caching its placement while its rect is the same would take most of the walk off a key, since a key changes one panel of five. ohmen's own share is 15%, most of it `hints_for` (11%), which it can cache itself.
 
 ## macOS
 
@@ -15,6 +15,14 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle c291947 (on the
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
+## Heddle: fixed in c291947
+
+**A dialog didn't hold the keys** (HED-41). ohmen's dialogs (the search, the themes, the actions menu, the tour, a process's detail and the stop question) are `modal: true`, and tui/app.ol's own guard is gone. A test presses `/` over the gallery.
+
+**heddle.test had no drag** (HED-42). The gutter test uses `drag`.
+
+**Fixed-width text was measured** (HED-43). ohmen gives its rows, the System tiles, the process table, the panel's lines, the top bar and the search's lines the width it fits them to. Against dae8310 in the same session (ohmen's key bench, median): Hacker News j/k 8.5 to 7.5 ms, Feeds 8.7 to 7.0, System 12.1 to 9.1, System sort 13.9 to 11.0, open and back 27.0 to 23.5. Live in a terminal at 180 by 45, two runs each, alternating: Hacker News j/k p50 22.8 to 20.1 ms, Feeds 22.9 to 19.3, System 32.5 to 24.5, the System view's CPU 6.4% to 5.0%.
 
 ## Heddle: fixed in dae8310
 
