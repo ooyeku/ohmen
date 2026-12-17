@@ -1,0 +1,24 @@
+ Ω ohmen    Thu 17 Dec   00:03         Feeds  ›  [$] LWN.net Weekl…  ›  Article
+
+┏━  Article  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ lwn.net ━┓
+┃ [$] LWN.net Weekly Edition for December 17, 2026                             ┃
+┃ LWN.net · daroc · 5h ago                                                     ┃
+┃                                                                              ┃
+┃ Inside this week's LWN.net Weekly Edition:                                   ┃
+┃                                                                              ┃
+┃ • Front [1]: openSUSE governance; Removing high memory; Python late-bound    ┃
+┃   arguments; BPF cancellation; Correct scheduling for heterogenous systems.  ┃
+┃ • Briefs [2]: shadow-utils security; Home Assistant security; OpenWrt        ┃
+┃   security policy; Xenomai explanation; Fedora elections; Kdenlive 26.12;    ┃
+┃   Quote; ...                                                                 ┃
+┃ • Announcements [3]: Newsletters, conferences, security updates, patches,    ┃
+┃   and more.                                                                  ┃
+┃                                                                              ┃
+┃ Links                                                                        ┃
+┃ [1] https://lwn.net/Articles/1112856/                                        ┃
+┃ [2] https://lwn.net/Articles/1112858/                                        ┃
+┃ [3] https://lwn.net/Articles/1112859/                                        ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  256 unread      j k move   space page   esc back   ? keys

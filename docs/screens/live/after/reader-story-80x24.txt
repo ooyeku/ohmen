@@ -1,0 +1,24 @@
+ Ω ohmen    Wed 16 Dec   23:59         Hacker News  ›  Tell HN: C…  ›  Comments
+
+┏━  Comments  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ news.ycombinator.com · 0% ━┓
+┃ Tell HN: Canada just passed privacy-destroying Bill C-22, companies are      ┃
+┃ leaving                                                                      ┃
+┃ Hacker News · slopinthebag · 6h ago · 969 points · 393 comments    c article ┃
+┃                                                                              ┃
+┃ According to the Canadian Civil Liberties Association, the bill lets the     ┃
+┃ government order any digital service–your messaging apps, smart home         ┃
+┃ devices, your laptop or your phone–to build surveillance tools into their    ┃
+┃ products without judicial authorization, and companies could be forced to    ┃
+┃ track every single person’s location, who they interacted with, and what     ┃
+┃ apps they use, and keep it all for up to 6 months. No judicial authorization ┃
+┃ is required, and these obligations can be imposed in secret.                 ┃
+┃                                                                              ┃
+┃ This comes on the same day the government advises citizens to keep cash and  ┃
+┃ supplies on hand in case AI-driven cyberattacks infiltrate and take out      ┃
+┃ critical businesses and infrastructure. As a response, Canadian VPN provider ┃
+┃ Windscribe announced they are not complying and pulling out of Canada.       ┃
+┃                                                                              ┃
+┃ The bill was opposed by all opposing parties in Canada’s legislature.        ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+ Updated just now  ·  257 unread      j k move   space page   esc back   ? keys
