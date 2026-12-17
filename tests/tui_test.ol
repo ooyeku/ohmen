@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, right_click, hover, drag, wheel, find, focused }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, right_click, hover, drag, wheel, screen_text, find, focused }
 use tui.hints { hints_for }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
@@ -11,6 +11,7 @@ use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
 use core.config { default_config }
 use core.item { new_item }
 use core.store { new_stored_feed }
+use heddle { focus }
 
 let FIXTURES = "tests/fixtures/"
 let NOW = 1797355673
@@ -694,6 +695,42 @@ test "j in Hacker News leaves every other panel's memo inputs as they were" {
     for panel in ["headlines", "feeds", "markets", "todos", "system"] {
         assert_eq(panel_inputs(moved.model(), panel, 60, 20), panel_inputs(screen.model(), panel, 60, 20))
     }
+}
+
+// What screen row `y` shows in the first column: its text, and the
+// style of every cell but a blank one (a space's colour shows nothing,
+// and Heddle may leave one there from before).
+fn row_cells(screen, y) = {
+    use tui.plan { plan_columns }
+    use heddle.lib.theme { style_bg }
+    let width = plan_columns(screen.model())[0].width
+    let grid = cells(screen)
+    let characters = take(str.chars((screen_text(screen) |> str.lines())[y]), width)
+    str.join(characters, "") + show(map(0..len(characters), (x) => if characters[x] == " " => style_bg(grid.st[y][x]) else => grid.st[y][x]))
+}
+
+test "the focused list keeps its rows only while they stay: read, saved, an age, the theme and a column's width show on the next frame" {
+    use tui.plan { plan_columns }
+    let screen = started((180, 45))
+    let (_, second_y) = find(screen, "Second story")
+    let before = row_cells(screen, second_y)
+    // the second row as a program started on the same model draws it
+    let fresh = (driver) => row_cells(drive({ ...PROGRAM, init: (args) => (driver.model(), [focus("panel:hn")]) }, #{ "size": (180, 45), "effects": STUBS }), second_y)
+    let shows = (driver, what) => {
+        assert(row_cells(driver, second_y) != before, what + " changes the row")
+        assert_eq((what, row_cells(driver, second_y)), (what, fresh(driver)))
+    }
+    // each changed on the second row, then the selection moved: only the
+    // selection moved last, and the second row is not the selected one
+    shows(screen |> press("j") |> press("m") |> press("k"), "read")
+    shows(screen |> press("j") |> press("s") |> press("k"), "saved")
+    // 1h34m old at the start: 26 minutes on it reads 2h
+    let later = screen |> send({ tag: "now", result: NOW + 26 * 60 }) |> settle() |> press("j") |> press("k")
+    assert(str.contains(row_cells(later, second_y), "2h"), "the age ticks over")
+    shows(later, "the age")
+    shows(screen |> press(":") |> type("theme stark") |> press("enter") |> press("j") |> press("k"), "the theme")
+    let gutter_x = plan_columns(screen.model())[0].width
+    shows(screen |> drag((gutter_x, 10), (gutter_x - 12, 10)) |> press("j") |> press("k"), "the width")
 }
 
 test "the gap between columns drags to resize them, kept per layout; = puts them back" {

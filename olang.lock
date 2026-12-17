@@ -3,10 +3,10 @@ olang = "1.1.3"
 
 [package.heddle]
 version = "0.2.0"
-checksum = "d872a148c71e190245c38d9295ccb4c6d29e06ae085f5f3370deb48db00a8d82"
+checksum = "7d546e0b54942618071dcd6c1465f2ad7ca224ac6ae08b6020631ffc95905037"
 dependencies = []
 
 [package.heddle.source]
 kind = "shelf"
 shelf = "heddle"
-rev = "eb383a7691235cfcb481523af838e43ec4707613"
+rev = "47f005cb536a2bf18db13a77721dca4ed2f96bf5"

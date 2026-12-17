@@ -112,7 +112,7 @@ fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
             let left = [(str.pad_end(choice.symbol, 10, " "), { fg: "fg", bold: true }), (choice.name, "fg")]
             spans_with_right(left, [(choice.exchange + "  " + choice.kind, "muted")], row_width)
         })
-    let body = if len(choices) == 0 => column(lines, { width: "fill" }) else => focused_list("suggestions:rows", len(lines), (index) => lines[index], model.symbol_at ?? 0)
+    let body = if len(choices) == 0 => column(lines, { width: "fill" }) else => focused_list("suggestions:rows", len(lines), (index) => lines[index], model.symbol_at ?? 0, [lines, model.look.name])
     framed("suggestions", focused_title("Add a symbol"), [], (width, rows), true, body)
 }
 
@@ -294,16 +294,27 @@ let CHORD_WORDS = #{ "enter": "↵", "space": "space" }
 // in one list leaves the others' trees as they were.
 fn draw_panel(model: Model, panel: String, width: Int, height: Int) -> Map = memo(panel_key(panel) + ":memo", panel_inputs(model, panel, width, height), () => build_panel(model, panel, width, height))
 
-// What a panel's drawing reads: its rows and place, the size, the focus,
-// the row under the pointer,
-// the clock to the minute, and the parts of the model its rows show.
-share fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
-    panel, width, height, model.focus == panel, model.rows[panel], model.at[panel], (model.tops ?? #{})[panel],
-    if model.hover != () && model.hover.place == panel => model.hover.index else => (),
+// What a panel's drawing reads: what its rows show, the focus and where
+// the list is.
+share fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] =
+    [panel_rows_key(model, panel, width, height), model.focus == panel, model.at[panel], (model.tops ?? #{})[panel]]
+
+/// What a panel's rows show, and nothing of where the selection is: the
+/// rows, the size, the row under the pointer (lit unless it is the
+/// selected one), the theme, the clock to the minute and the parts of
+/// the model the rows read. The focused list keeps the rows it drew
+/// while this stays the same, so it must change whenever a row would.
+share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
+    panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
     model.watchlist, model.config, model.market_sort, if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
+
+// The row the pointer lights in `panel`: none on the selected row, which
+// the selection already marks.
+fn lit_hover(model: Model, panel: String) -> Int | () =
+    if model.hover != () && model.hover.place == panel && model.hover.index != model.at[panel] => model.hover.index else => ()
 
 fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let focused = model.focus == panel
@@ -324,7 +335,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let hovered = if model.hover != () && model.hover.place == panel => model.hover.index else => ()
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
-        else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at)
+        else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at, panel_rows_key(model, panel, width, height))
         else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
     let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel), (entry) => entry[0])
     let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
@@ -339,8 +350,10 @@ let MARKER_WIDTH = 2
 // draws its scroll bar on the frame's right edge. It never takes the
 // focus itself: the panel's box has it.
 // Only the rows on screen are laid out: `line_at` is asked for them.
-fn focused_list(key: String, count: Int, line_at: (Int) -> [(String, Any)], at: Int) -> Map =
-    list_view(key, (), at, { count: count, row: (index) => joined_spans(line_at(index)), scrollbar: "border", focusable: false, width: "fill", height: "fill" })
+// `rows_key` changes whenever a row would: while it stays, Heddle keeps
+// the rows it drew and a moved selection draws only the selected one.
+fn focused_list(key: String, count: Int, line_at: (Int) -> [(String, Any)], at: Int, rows_key: Any) -> Map =
+    list_view(key, (), at, { count: count, row: (index) => joined_spans(line_at(index)), rows_key: rows_key, scrollbar: "border", focusable: false, width: "fill", height: "fill" })
 
 // A list's shown rows, a text node a row. The rows are laid out to the
 // list's width already, so Heddle is not asked to cut them again; spans
@@ -454,7 +467,7 @@ fn draw_recent(model: Model, width: Int, height: Int) -> Map = {
     let at = model.recent_at ?? 0
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let body = if len(places) == 0 => rich([("Nowhere yet. Places you open are listed here.", "muted")], { key: "recent:empty", truncate: "end" })
-        else => focused_list("recent:rows", len(places), (index) => crumb_spans(places[index].words, row_width, "fg"), at)
+        else => focused_list("recent:rows", len(places), (index) => crumb_spans(places[index].words, row_width, "fg"), at, [places, row_width, model.look.name])
     framed("panel:recent", focused_title("Recent"), [("enter goes there", "muted")], (width, height), true, body, { context: "recent", label: "Recent" })
 }
 
