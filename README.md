@@ -77,7 +77,7 @@ Everywhere:
 
 | key | does |
 |---|---|
-| `1` to `6` | Hacker News, Headlines, Feeds, Markets, To-dos, System |
+| `1` to `6` | focus a panel: each shows its number before its title (1 Hacker News … 6 System) |
 | `Tab` `Shift+Tab` | the next or previous panel |
 | `/` | search everything (below) |
 | `ctrl+f` | filter the panel |

@@ -14,7 +14,7 @@ share type TourCard = { title: String, lines: [String] }
 /// The cards, in order.
 share let TOUR_CARDS = [
     { title: "The panels", lines: [
-        "1 to 5 jump to Hacker News, Headlines, Feeds, Markets and To-dos.",
+        "1 to 6 focus a panel: each one's number is before its title.",
         "Tab walks them; a click works too.",
         "z zooms the panel you are on, L changes the layout.",
     ] },

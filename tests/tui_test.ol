@@ -662,6 +662,30 @@ test "hover lights a row and draws only when the row changes; a hint click does 
     assert_eq((screen |> click("hint:" + to_string(read_hint)) |> settle()).model().mode, "reader")
 }
 
+test "each panel's title starts with the digit that focuses it, at every width; the focused one's digit is lit with it" {
+    use tui.keys { PANEL_DIGITS }
+    use tui.model { PANEL_TITLES }
+    use heddle.lib.theme { style_attrs, BOLD }
+    for size in [(180, 45), (120, 35), (80, 24)] {
+        let screen = started(size)
+        let shown = filter(map_keys(PANEL_DIGITS), (panel) => find(screen, PANEL_TITLES[panel]) != ())
+        assert(contains(shown, "hn"), `${show(size)}: Hacker News is on screen`)
+        for panel in shown {
+            let digit = PANEL_DIGITS[panel]
+            assert(find(screen, digit + " " + PANEL_TITLES[panel]) != (), `${show(size)}: ${panel} shows ${digit}`)
+            assert_eq((screen |> press(digit)).model().focus, panel)
+        }
+    }
+    let screen = started((180, 45))
+    let (focused_x, focused_y) = find(screen, "1 Hacker News")
+    let (other_x, other_y) = find(screen, "2 Headlines")
+    let grid = cells(screen)
+    // the focused digit is in the title's light; another's is quiet, not bold
+    assert_eq(grid.st[focused_y][focused_x], grid.st[focused_y][focused_x - 1])
+    assert(grid.st[other_y][other_x] != grid.st[other_y][other_x + 2])
+    assert_eq(style_attrs(grid.st[other_y][other_x]) / BOLD % 2, 0)
+}
+
 test "the gap between columns drags to resize them, kept per layout; = puts them back" {
     use tui.plan { plan_columns }
     let screen = started((180, 45))

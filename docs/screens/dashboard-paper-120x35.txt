@@ -1,36 +1,35 @@
+ Ω ohmen    Wed 16 Dec   21:04                                                                   Overview  ›  Headlines
 
-═══ Execution Error ═══
-  × Error: Cannot find 'code_rgb' in heddle.lib.theme
-  │   --> /private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol
-  │ 
-  │ In import statement:
-  │   use heddle.lib.theme { code_rgb }
-  │              ^^^^^^^^
-  │ 
-  │ Available functions in heddle.lib.theme:
-  │   • TOKENS
-  │   • DEFAULT_THEME
-  │   • BOLD
-  │   • DIM
-  │   • ITALIC
-  │   • UNDERLINE
-  │   • REVERSE_VIDEO
-  │   • STRIKE
-  │   • has_bit
-  │   • bits_and
-  │   ... and 23 more
-  │ 
-  │ Help:
-  │   • Check the function name spelling
-  │   • A name is imported only when heddle.lib.theme shares it ('share fn')
-  │   • Try: use heddle.lib.theme { available_function_name }
-  │ 
-   ╭─[/private/tmp/claude-501/s/725963063081/scratchpad/tools/html_shot.ol:4:1]
- 3 │ use heddle.test { drive, press, settle, advance, type, cells }
- 4 │ use heddle.lib.theme { style_fg, style_bg, style_attrs, code_rgb, BOLD, DIM, UNDERLINE }
-   · ▲
-   · ╰── error occurred here
- 5 │ use cli.boot { read_boot }
-   ╰────
-
-ERROR: Error executing file: Execution failed
+╭─ 1 Hacker News  Top  Best  New  Ask  Show ──────── 27 unread ─╮ ┏━  2 Headlines  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+│     1   Researcher releases iOS zero-day af…   874   412   1d │ ┃   World                                            ┃
+│     2   Fibmalloc, the new fastest general-…    62    17   1d │ ┃ ›   Watch: Crowds cross border in major Ukra…   +1 ┃
+│     3   The Anthropic and OpenAI SDKs blew …    76    20   1d │ ┃     UN decries Haiti raids that killed nearl…   +1 ┃
+│     4   Ask HN: How do I stop getting dumber   294   247   1d │ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+│     5   Go Contributions in the LLM Era        135    21   1d │ ╭─ 3 Feeds  All  Blogs 149  Languages 2…  211 unread ─
+│     6   ZRuby: A Ruby Implementation in Zig     91    12   1d │ │     How GitHub Copilot Fusion can save ener…    1d │
+│     7   Principles of Loop Engineering         429   280   1d │ │   • Local privilege escalation via Accounts…    1d │
+│     8   Owl Attacks Persist Outside Boston,…    86    64   4d │ │   • [$] Cancellation support in BPF             1d │
+│     9   Sprites 2                               43    19   1d │ ╰────────────────────────────────────────────────────╯
+│    10   This Weight Does Not Spark Joy          69     6   1d │ ╭─ 4 Markets ───────────────────────────────── open ─╮
+│    11   SoundSource 6.3 and New macOS Permi…    22     7   4d │ │   Watchlist  7                   Last     Chg%     │
+│    12   Show HN: QR Torture Lab – 112 simul…    30     4   4d │ │     ^GSPC    S&P 500         6,924.16   -0.87% old │
+│    13   Perplexity: The Browser in the Agen…    65    35   1d │ │     ^IXIC    NASDAQ Com…    23,227.59   -0.35% old │
+│    14   Windows testing 2 new sub system Nt…    17    10   1d │ │     ^DJI     Dow Jones …    47,824.05   -1.39% old │
+│    15   GPT-6.3 Astra is a beast at video c…   872   406   2d │ │     AAPL     Apple Inc.        328.30   -1.32% old │
+│    16   Wisdom, believed to be the oldest w…   136    47   4d │ │     MSFT     Microsoft …       421.62   -1.54% old │
+│    17   Skydive                               1.6k  1.4k   2d │ │     NVDA     NVIDIA Cor…       120.34   -2.65% old │
+│    18   HarnessKG: Evolving Hypergraph Memo…    24     2   1d │ ╰────────────────────────────────────────────────────╯
+│    19   I found a bird in Gaussian primes, …     5     0   3d │ ╭─ 6 System ─────────────────────────────────────────╮
+│    20   Kyber – An OSS in-database reactivi…    22     4   1d │ │ Reading the machine…                               │
+│    21   ChatGPT: Chat, Work and Codex now s…    84    56   1d │ │                                                    │
+│    22   Polish Diacritics: How To?             110    66   2d │ │                                                    │
+│    23   Ask HN: Are you using your co-worke…    18    14   1d │ │                                                    │
+│    24   Spanish court has ordered Proton to…   112    72   1d │ │                                                    │
+│    25   Beal's Conjecture has been solved b…    37    11   1d │ ╰────────────────────────────────────────────────────╯
+│    26   "Christmascene": A Christmas tree i…    59     6   4d │ ╭─ 5 To-dos ─────────────────────────────────────────╮
+│    27   Amazon’s email campaign against NYC…   130    64   1d │ │   Upcoming                                       1 │
+│    28   A Programmable Firewall for Linux       34     4   1d │ │   ○ renew passport                  #admin  25 Dec │
+│    29   How to get P-384 certificates from …   249    95   5d │ │                                                    │
+│    30   Technical Review at Oxide              485   164   2d │ │                                                    │
+╰───────────────────────────────────────────────────────────────╯ ╰────────────────────────────────────────────────────╯
+ Refreshing…  ·  238 unread                     j k move   ↵ read   . actions   tab panel   o browser   s save   ? keys

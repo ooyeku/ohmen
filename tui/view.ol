@@ -21,6 +21,7 @@ use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_page { draw_market_page }
 use tui.hints { Hint, hints_for, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
+use tui.keys { PANEL_DIGITS }
 use tui.tour { draw_tour }
 use tui.system_page { draw_system_page, system_panel_lines }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
@@ -121,9 +122,10 @@ fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     if len(planned) > 1 => return row(with_gutters(drawn, height), { width: "fill", height: height })
     if model.mode == "zoom" || width >= TWO_COLUMNS_FROM => return row(drawn, { width: "fill", height: height })
     // Under 100 columns: one panel at a time, a strip of the panels above.
-    let strip = flatten(map(enumerate(PANELS), ((index, panel)) => {
+    let strip = flatten(map(PANELS, (panel) => {
         let chosen = panel == model.focus
-        [(` ${index + 1} `, if chosen => { fg: "focus", bold: true } else => "muted"), (PANEL_TITLES[panel], if chosen => { fg: "focus", bold: true } else => "muted"), ("  ", ())]
+        let digit = PANEL_DIGITS[panel]
+        [((if digit == () => " " else => " " + digit + " "), if chosen => "accent" else => "muted"), (PANEL_TITLES[panel], if chosen => { fg: "focus", bold: true } else => "muted"), ("  ", ())]
     }))
     column([rich(strip, { key: "strip", truncate: "end" })] + drawn, { width: width, height: height })
 }
@@ -368,9 +370,15 @@ fn quiet_style(style: Any) -> Any =
 // The focused panel's title: the accent turned over.
 fn focused_title(words: String) -> [(String, Any)] = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
 
-/// A panel's own title, before its tabs: the focused one's lit.
-share fn panel_title(model: Model, panel: String, focused: Bool) -> [(String, Any)] =
-    if focused => focused_title(PANEL_TITLES[panel]) else => [(PANEL_TITLES[panel], { fg: "heading", bold: true })]
+/// A panel's own title, before its tabs: the digit that focuses it, then
+/// its name; the focused one's lit, the digit in the same light. Cut
+/// short, the title loses its end, never the digit.
+share fn panel_title(model: Model, panel: String, focused: Bool) -> [(String, Any)] = {
+    let digit = PANEL_DIGITS[panel]
+    let words = PANEL_TITLES[panel]
+    if focused => if digit == () => focused_title(words) else => [(" " + digit + " ", { fg: "focus", reverse: true }), (words + " ", { fg: "focus", reverse: true, bold: true })]
+    else => (if digit == () => [] else => [(digit + " ", "muted")]) + [(words, { fg: "heading", bold: true })]
+}
 
 /// A panel's tabs in its top edge, each span with the tab it picks (a
 /// Hacker News list, a feed folder) or `()`: a click on one picks it.

@@ -162,12 +162,13 @@ share let OHMEN_KEYS = [
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
-    key(["1"], "Hacker News", "focus_panel:hn"),
-    key(["2"], "Headlines", "focus_panel:headlines"),
-    key(["3"], "Feeds", "focus_panel:feeds"),
-    key(["4"], "Markets", "focus_panel:markets"),
-    key(["5"], "To-dos", "focus_panel:todos"),
-    key(["6"], "System", "focus_panel:system"),
+    // one line in ?'s list for the six: each panel shows its own number
+    key(["1"], "1 to 6 focus a panel (its number is before its title)", "focus_panel:hn"),
+    key(["2"], "Headlines", "focus_panel:headlines", { hidden: true }),
+    key(["3"], "Feeds", "focus_panel:feeds", { hidden: true }),
+    key(["4"], "Markets", "focus_panel:markets", { hidden: true }),
+    key(["5"], "To-dos", "focus_panel:todos", { hidden: true }),
+    key(["6"], "System", "focus_panel:system", { hidden: true }),
     hinted(key(["/"], "Search everything: stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
     key(["ctrl+f"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),
@@ -187,3 +188,11 @@ share let OHMEN_KEYS = [
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     key(["q"], "Quit", "quit"),
 ]
+
+/// The digit that focuses each panel, read from the bindings above so a
+/// panel's title can never show a number that does something else. A
+/// panel with no digit of its own has no entry.
+share let PANEL_DIGITS: Map<String, String> = fold(OHMEN_KEYS, #{}, (digits, binding) =>
+    if binding.when == () && binding.msg.tag == "focus_panel" && len(binding.keys) == 1 && str.length(binding.keys[0]) == 1 && str.contains("123456789", binding.keys[0])
+        => map_set(digits, binding.msg.arg, binding.keys[0])
+    else => digits)
