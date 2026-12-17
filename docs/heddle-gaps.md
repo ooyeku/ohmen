@@ -1,12 +1,12 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle eb383a7 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47f005c (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
 
 ## Heddle: open
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**What a key costs now is the focused list drawing its rows.** Profiled on eb383a7, 120 presses of j and k in Hacker News at 180 by 45: the other panels and both bars come from their memos, and what's left is the Hacker News list itself, laid out again because its selection moved. Drawing its rows is about 40% of the run: ohmen formatting each visible row in the list's `row` callback (`row_content`, 19%) and Heddle turning those rows into lines (`marked_row_line_spans` 10%, `content_to_one_line_spans` 9%). Painting the grid is 11%, measuring under 1%, the keys line 0. A `list_view` whose rows didn't change, only the selection, could keep its rows' lines and repaint the two that changed; ohmen could also keep its formatted rows between frames.
+**A key is now mostly the walk down to the memos and painting.** Profiled on 47f005c, 120 presses of j and k in Hacker News at 180 by 45: a key costs about 1.6 ms, and the rows are no longer in it. Of that, laying the frame out is about a third, most of it `place_box_node` walking the columns and gutters down to the memos that are kept; painting the grid about a fifth; expanding memo nodes a tenth; ohmen's view and update about a fifth together. The System process table is rich rows, not a `list_view`, so it still draws its visible rows on every move (System j/k didn't change); making it a `list_view` or a `table_view` with a `rows_key` would bring it the same.
 
 ## macOS
 
@@ -15,6 +15,12 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle eb383a7 (on the
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
+## Heddle: fixed in 47f005c
+
+**A list drew every visible row when only its selection moved** (HED-45). The focused panel's list, the symbol suggestions and Recent have a `rows_key`: for a panel, everything its rows show (the rows, the size, the row under the pointer unless it is the selected one, the theme, the clock to the minute, and every part of the model a row reads) and nothing of where the selection is. A test changes the second row (read, saved, its age ticking over, the theme, a column dragged narrower), moves the selection, and checks that row against a program started on the same model; with a `rows_key` that never changes it fails.
+
+Against eb383a7 (6f2b158) in the same session, alternating. ohmen's key bench, median (p99): Hacker News j/k 4.4 to 1.2 ms (5.2 to 1.9), Feeds 3.2 to 1.4 (3.3 to 1.5), Feeds page down and up 5.9 to 4.5, Markets 1.5 to 1.2, Tab 10.8 to 9.2; System j/k 6.0 and sort 8.7 unchanged. Live in a terminal at 180 by 45, two runs each, p50 (p99): Hacker News j/k 10.7 to 6.1 ms (14.4 to 8.5), Feeds 8.3 to 6.1 (10.8 to 7.8), the process table 16.9 to 16.7 (21.2 to 20.6); a letter typed in the search drawn in 10 ms both; the System view's CPU about 3.8% both. The search's answers came in 210 to 280 ms on both in this session, against 40 to 60 before, for both versions alike: the live feeds were refreshing during those runs.
 
 ## Heddle: fixed in eb383a7
 
