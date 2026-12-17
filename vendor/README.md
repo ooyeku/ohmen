@@ -9,15 +9,11 @@ fails if any module comes from anywhere else.
 ## Where the copy came from
 
 Repository: Heddle, the library's own git repository
-Commit: 47f005cb536a2bf18db13a77721dca4ed2f96bf5
+Commit: 4ab50ab559e030f3c0bbf12794132978347b1951
 
-It is `index.ol`, `test.ol`, `lib/`, `olang.toml` and `olang.lock` at that
-commit, nothing else. Heddle's tests, docs, examples and tools are left
-out.
-
-`vendor/heddle/LICENSE` (MIT, the same as ohmen's) is the one file that
-isn't from that commit: Heddle's repository has no license file yet.
-When the commit copied in has one, the refresh uses it instead.
+It is `index.ol`, `test.ol`, `lib/`, `olang.toml`, `olang.lock` and
+`LICENSE` (MIT) at that commit, nothing else. Heddle's tests, docs,
+examples and tools are left out.
 
 ## Changing it
 

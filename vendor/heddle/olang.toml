@@ -3,3 +3,4 @@ name = "heddle"
 version = "0.2.0"
 public = ["test", "lib.theme", "lib.engine", "lib.vt"]
 authors = []
+license = "MIT"
