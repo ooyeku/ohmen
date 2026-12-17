@@ -150,7 +150,7 @@ fn draw_find(model: Model, width: Int, height: Int) -> [Map] = {
         else if len(box.found) == 0 => [rich([(if box.waiting => "Searching…" else => "Nothing matches.", "muted")], { key: "find:none" })]
         else => found_lines(model, box, line_width, room)
     let tip = rich([("hn: feed: todo: $ ", KEY_WORDS_STYLE), ("narrow it", "muted")], { key: "find:tip" })
-    [dialog("Search", column([field, text("find:gap", "")] + take(lines, room + 2) + [text("find:gap2", ""), tip], { key: "find:body" }), [], { key: "find:box", width: box_width })]
+    [dialog("Search", column([field, text("find:gap", "")] + take(lines, room + 2) + [text("find:gap2", ""), tip], { key: "find:body" }), [], { key: "find:box", width: box_width, modal: true })]
 }
 
 let FIND_WIDTH = 96
@@ -214,7 +214,7 @@ fn found_facts(model: Model, found: Map) -> [(String, Any)] = {
 fn found_line(index: Int, selected: Bool, left: [(String, Any)], right: [(String, Any)], width: Int) -> Map = {
     let marker = [(if selected => "› " else => "  ", { fg: "focus", bold: true })]
     let spans = spans_with_right(truncate_spans(marker + left, width - spans_width(right) - 2), right, width)
-    rich(if selected => map(spans, selected_span) else => spans, { key: "find:line:" + to_string(index), on_click: "find.pick:" + to_string(index), truncate: "end" })
+    rich(if selected => map(spans, selected_span) else => spans, { key: "find:line:" + to_string(index), on_click: "find.pick:" + to_string(index), truncate: "end", width: width })
 }
 
 fn selected_span(span: (String, Any)) -> (String, Any) = {
@@ -242,7 +242,7 @@ fn draw_gallery(model: Model, width: Int) -> [Map] = {
     let entry = entries[gallery.at]
     let list = box({ key: "gallery:list", focusable: true, context: "themes", dir: "column", width: list_width }, lines)
     let preview = column(miniature(entry.name, MINIATURE_WIDTH) + [text("gallery:gap", ""), text("gallery:words", entry.words, { style: "muted", wrap: true, width: MINIATURE_WIDTH })], { key: "gallery:preview", width: MINIATURE_WIDTH })
-    [dialog("Themes", row([list, preview], { key: "gallery:body", gap: 3 }), [], { key: "gallery", width: min(width - 4, list_width + MINIATURE_WIDTH + 7) })]
+    [dialog("Themes", row([list, preview], { key: "gallery:body", gap: 3 }), [], { key: "gallery", width: min(width - 4, list_width + MINIATURE_WIDTH + 7), modal: true })]
 }
 
 let MINIATURE_WIDTH = 40
@@ -282,7 +282,7 @@ fn draw_menu(model: Model, width: Int) -> [Map] = {
         let label = truncate(entry.label, entry_width - text_width(chord) - 2)
         button("menu:entry:" + to_string(index), label + str.repeat(" ", max(1, entry_width - text_width(label) - text_width(chord))) + chord, "menu.pick:" + to_string(index))
     })
-    [dialog(truncate(model.menu.title, menu_width - 6), column(entries, { key: "menu:entries" }), [("Close", "menu.close")], { key: "menu", width: menu_width })]
+    [dialog(truncate(model.menu.title, menu_width - 6), column(entries, { key: "menu:entries" }), [("Close", "menu.close")], { key: "menu", width: menu_width, modal: true })]
 }
 
 let MENU_WIDTH = 56
@@ -321,7 +321,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let hovered = if model.hover != () && model.hover.place == panel => model.hover.index else => ()
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
         else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at)
-        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)))
+        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
     let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel), (entry) => entry[0])
     let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
     framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
@@ -341,8 +341,9 @@ fn focused_list(key: String, count: Int, line_at: (Int) -> [(String, Any)], at: 
 // A list's shown rows, a text node a row. The rows are laid out to the
 // list's width already, so Heddle is not asked to cut them again; spans
 // in one style are joined, so each is measured once.
-fn list_body(key: String, lines: [[(String, Any)]]) -> Map = column(map(enumerate(lines), ((index, line)) =>
-    rich(joined_spans(line), { key: key + ":" + to_string(index), width: "fill", height: 1 })), { width: "fill" })
+// Each row is `width` wide, fitted already: Heddle doesn't measure it.
+fn list_body(key: String, lines: [[(String, Any)]], width: Int) -> Map = column(map(enumerate(lines), ((index, line)) =>
+    rich(joined_spans(line), { key: key + ":" + to_string(index), width: width, height: 1 })), { width: "fill" })
 
 // Neighbouring spans in one style joined, keeping plain ASCII apart from
 // the rest: Heddle measures ASCII natively and anything else a glyph at
@@ -481,7 +482,7 @@ fn top_bar(model: Model, width: Int) -> Map = {
     let left = mark + [("    " + day_words(model.now, local), "muted")] + clocks + weather
     let room = max(0, width - spans_width(left) - 4)
     let crumbs = crumb_spans(place_words(model), min(room, width / 2), { fg: "fg", bold: true })
-    rich(spans_with_right(left, crumbs + [(" ", ())], width), { key: "top", truncate: "end" })
+    rich(spans_with_right(left, crumbs + [(" ", ())], width), { key: "top", truncate: "end", width: width })
 }
 
 // The last line: what is going on at the left, the keys that work where

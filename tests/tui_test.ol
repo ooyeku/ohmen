@@ -2,7 +2,7 @@
 //! every fetcher's task runs against a `get` that answers from the
 //! fixtures, the clock is fixed, and nothing is written (no store). The
 //! size sweep and the key-table fuzzer run over the same program.
-use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, right_click, hover, wheel, find, focused }
+use heddle.test { drive, send, cells, press, type, settle, advance, performed, resize, boot_check, sweep_report, fuzz, runtime_of, driver_of, node, click, right_click, hover, drag, wheel, find, focused }
 use tui.hints { hints_for }
 use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
@@ -119,14 +119,6 @@ fn heard_after(screen, chord) = {
 // key's id.
 fn tag_of_message(message) = if typeof(message) == "String" => str.split(message, ":")[0] else => message.tag
 
-// The pointer dragged to `at` with the left button down: heddle.test
-// has no drag, so the event goes in the way its own helpers send theirs.
-fn drag(screen, at) = {
-    let state = screen.state
-    let event = { type: "mouse", action: "drag", button: "left", x: at[0], y: at[1] }
-    // a millisecond on, so the driver reads what was drawn
-    driver_of(map_set(state, "rt", run_runtime_turn(state.rt, [{ src: "input", event: event }]))) |> advance(1)
-}
 
 // A symbol's page, opened from the Markets list on its first symbol.
 fn market_page(screen) = screen |> press("4") |> press("enter") |> settle()
@@ -325,6 +317,8 @@ test "g c lists the themes and the whole screen takes on the one selected; Esc p
     assert_eq(focused(gallery), "gallery:list")
     let moved = gallery |> press("j") |> press("j") |> press("j") |> press("j") |> press("j")
     let previewed = moved.model().look.name
+    // the gallery is modal: the page's keys wait until it closes
+    assert_eq((moved |> press("/")).model().find_box, ())
     assert(previewed != "auto")
     assert(page(moved) != page(screen))
     let reverted = moved |> press("esc")
@@ -673,8 +667,7 @@ test "the gap between columns drags to resize them, kept per layout; = puts them
     let screen = started((180, 45))
     let before = map(plan_columns(screen.model()), (placed) => placed.width)
     let gutter_x = plan_columns(screen.model())[0].width
-    let pressed = screen |> click((gutter_x, 10))
-    let dragged = pressed |> drag((gutter_x - 12, 10))
+    let dragged = screen |> drag((gutter_x, 10), (gutter_x - 12, 10))
     let after = map(plan_columns(dragged.model()), (placed) => placed.width)
     assert_eq(after[0], before[0] - 12)
     assert_eq(after[1], before[1] + 12)

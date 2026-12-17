@@ -89,10 +89,15 @@ share fn focus_contexts(model: Model) -> [String] = {
     if model.overlay == () => focused else => focused + ["overlay", model.overlay]
 }
 
+// One of ohmen's dialogs is open; each is modal.
+fn has_modal_dialog(model: Model) -> Bool =
+    model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.system.detail_pid != () || model.system.stopping != ()
+
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.
 share fn hint_contexts(model: Model) -> [String] = {
-    let holding = filter(PREDICATE_BINDINGS, (entry) => predicate_holds(entry.binding.when, model))
+    // a modal dialog holds the keys: the predicates wait until it closes
+    let holding = if has_modal_dialog(model) => [] else => filter(PREDICATE_BINDINGS, (entry) => predicate_holds(entry.binding.when, model))
     reverse(focus_contexts(model)) + map(holding, (entry) => entry.context) + [GLOBAL_CONTEXT]
 }
 
@@ -105,7 +110,7 @@ share fn binding_fired(model: Model, chord: String) -> Map | () = {
 /// The hints for what is on screen, most useful first, "? keys" last.
 share fn hints_for(model: Model) -> [Hint] = {
     let contexts = hint_contexts(model)
-    let modal = model.overlay != () || model.tour != () || model.gallery != () || model.find_box != () || model.menu != ()
+    let modal = model.overlay != () || has_modal_dialog(model)
     // On the tour's card Tab walks its buttons: not worth a hint there.
     // Tab walks the panels only on the dashboard. In an input a key that
     // types a letter types it: only the program's own input keys and

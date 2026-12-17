@@ -81,7 +81,7 @@ share fn chart_rows(model: Model, quote: Quote, geometry: ChartGeometry, cursor:
         let tick_index = first(filter(0..len(geometry.ticks), (candidate) => tick_rows[candidate] == index))
         let label = if tick_index == () => str.repeat(" ", geometry.label_width) else => pad_left(labels[tick_index], geometry.label_width)
         let axis = if tick_index == () => " │" else => " ┤"
-        rich([(label, "muted"), (axis, "border")] + line_spans(line, direction, index == close_row, cursor_cell), { key: key + ":line:" + to_string(index) })
+        rich([(label, "muted"), (axis, "border")] + line_spans(line, direction, index == close_row, cursor_cell), { key: key + ":line:" + to_string(index), width: geometry.label_width + AXIS_COLUMNS + geometry.plot_width })
     })
     let axis_line = str.repeat(" ", geometry.label_width) + " └" + str.repeat("─", geometry.plot_width)
     let times = time_axis(model, quote, geometry.label_width + AXIS_COLUMNS, geometry.plot_width)

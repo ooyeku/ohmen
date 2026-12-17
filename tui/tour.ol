@@ -55,7 +55,7 @@ share fn draw_tour(model: Model) -> [Map] = {
     // while either has the focus.
     let buttons = if is_last => [button(NEXT_ACTION_KEY, "Done", "tour.close")] else => [button(NEXT_ACTION_KEY, "Next", "tour.next"), button("tour:skip", "Skip", "tour.close")]
     let actions = box({ key: "tour:actions", context: "tour", dir: "row", gap: 2, justify: "end" }, buttons)
-    [dialog(card.title, column(lines + [text("tour:gap", ""), counter, text("tour:gap:2", ""), actions]), [], { key: "tour", width: TOUR_WIDTH })]
+    [dialog(card.title, column(lines + [text("tour:gap", ""), counter, text("tour:gap:2", ""), actions]), [], { key: "tour", width: TOUR_WIDTH, modal: true })]
 }
 
 /// The tour from its first card.

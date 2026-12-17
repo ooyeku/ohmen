@@ -143,19 +143,7 @@ fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + resting + refreshed)
 }
 
-// While one of ohmen's dialogs is open a key reaches only that dialog:
-// Heddle lets the program's global keys through a dialog, and `/` or
-// `g s` over the gallery would open a second one behind it.
-fn is_kept_from_dialog(model: Model, message: Message) -> Bool = {
-    if message.source != "key" => return false
-    let owned = if model.gallery != () => ["themes."]
-        else if model.find_box != () => ["find."]
-        else if model.menu != () => ["menu.", "dialog.close"]
-        else => return false
-    !any(owned, (prefix) => str.starts_with(message.tag, prefix))
-}
-
-fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else if is_kept_from_dialog(model, message) => (model, []) else => match message.tag {
+fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
     "back" => go_back(boot, model),
     "heddle.motion" => (model, []),
     "heddle.overlay" => ({ ...model, overlay: message.arg }, []),

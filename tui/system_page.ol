@@ -257,9 +257,9 @@ fn draw_tile(tile: Tile, width: Int, graph_rows: Int, now: Float) -> Map = {
     let scale = if scale_words == "" || text_width(tile.label) + 2 + text_width(scale_words) > width => [] else => [(scale_words, "muted")]
     let lines = graph_lines(graph, width, graph_rows, now)
     column([
-        rich(spans_with_right([(tile.label, "muted")], if graph_rows == 0 => [] else => scale, width), { key: "system:tile:" + tile.key + ":label" }),
-        rich(truncate_spans(tile.figure + [("  ", ())] + tile.note, width), { key: "system:tile:" + tile.key + ":figure" }),
-    ] + map(enumerate(lines), ((index, (line, style))) => text("system:tile:" + tile.key + ":graph:" + to_string(index), line, { style: style })), { key: "system:tile:" + tile.key, width: width })
+        rich(spans_with_right([(tile.label, "muted")], if graph_rows == 0 => [] else => scale, width), { key: "system:tile:" + tile.key + ":label", width: width }),
+        rich(truncate_spans(tile.figure + [("  ", ())] + tile.note, width), { key: "system:tile:" + tile.key + ":figure", width: width }),
+    ] + map(enumerate(lines), ((index, (line, style))) => text("system:tile:" + tile.key + ":graph:" + to_string(index), line, { style: style, width: width })), { key: "system:tile:" + tile.key, width: width })
 }
 
 // The graph's lines and their styles: a single series fills all the rows;
@@ -376,7 +376,7 @@ fn heading_row(model: Model, width: Int, count: Int) -> Map = {
     let room = width - spans_width(headings) - 1
     let with_count = marks + [(to_string(count) + " processes", "muted")]
     let facts = if spans_width(with_count) <= room => with_count else if spans_width(marks) <= room => marks else => []
-    rich(spans_with_right(headings, facts, width), { key: "system:table:heading", truncate: "end" })
+    rich(spans_with_right(headings, facts, width), { key: "system:table:heading", truncate: "end", width: width })
 }
 
 let RIGHT_ALIGNED = ["PID", "CPU%", "Memory", "Thr"]
@@ -409,7 +409,7 @@ fn process_row(model: Model, entry: TreeEntry, selected: Bool, width: Int, index
     let fitted = truncate_spans(spans, width)
     let hovered = !selected && model.hover != () && model.hover.place == "system:page" && model.hover.index == index
     let row_spans = if selected => map(fitted + [(str.repeat(" ", max(0, width - spans_width(fitted))), ())], on_selection) else => lit_if(hovered, fitted, width)
-    rich(row_spans, { key: "system:row:" + to_string(index) })
+    rich(row_spans, { key: "system:row:" + to_string(index), width: width })
 }
 
 // A span of the selected row: its colour over the selection's.
@@ -445,7 +445,7 @@ fn dialogs(model: Model) -> [Map] = {
             else => `Ask ${stopping.name} (${stopping.pid}) to stop? It can save its work and close as it would on quitting.`
         return [dialog(if force => "Force quit" else => "Stop the process", text("system:stop:words", words, { wrap: true }),
             [(if force => "Force quit" else => "Stop", "system.stop.confirm"), ("Cancel", "system.dialog.close")],
-            { key: "system:stop", width: DIALOG_WIDTH })]
+            { key: "system:stop", width: DIALOG_WIDTH, modal: true })]
     }
     if system.detail_pid == () => return []
     let process = first(filter(if system.sample == () => [] else => system.sample.processes, (each) => each.pid == system.detail_pid))
@@ -462,7 +462,7 @@ fn dialogs(model: Model) -> [Map] = {
         line("Children", if len(children) == 0 => "none" else => str.join(map(take(children, 6), (child) => child.name + " " + to_string(child.pid)), ", ") + (if len(children) > 6 => ` and ${len(children) - 6} more` else => "")),
     ]
     let title = if process == () => "Process " + to_string(system.detail_pid) else => process.name + " · " + to_string(process.pid)
-    [dialog(title, column(lines), [("Close", "system.dialog.close"), ("Stop…", "system.stop")], { key: "system:detail", width: DIALOG_WIDTH })]
+    [dialog(title, column(lines), [("Close", "system.dialog.close"), ("Stop…", "system.stop")], { key: "system:detail", width: DIALOG_WIDTH, modal: true })]
 }
 
 let COMMAND_LINES = 3
@@ -491,7 +491,7 @@ share fn system_panel_lines(model: Model, width: Int) -> [Map] = {
         [label("Disk"), (rate_words(disk), "fg")] + (if system.slow == () || system.slow.battery == () => [] else => [("   " + battery_words(system.slow.battery), "muted")]),
         [label("Busiest")] + flatten(map(enumerate(busiest), ((index, process)) => [(if index == 0 => "" else => "  ·  ", "border"), (process.name + " ", "fg"), (str.fixed(process.cpu, 0) + "%", "muted")])),
     ]
-    map(enumerate(lines), ((index, spans)) => rich(truncate_spans(spans, width), { key: "system:panel:" + to_string(index) }))
+    map(enumerate(lines), ((index, spans)) => rich(truncate_spans(spans, width), { key: "system:panel:" + to_string(index), width: width }))
 }
 
 fn fraction_bar(fraction: Float, width: Int, level: String) -> [Span] = {
