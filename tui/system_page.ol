@@ -151,7 +151,8 @@ share fn draw_system_page(model: Model, size: (Int, Int)) -> [Map] = {
             // moves the selection leaves the top be, a sample the table.
             memo("system:top:memo", [system.history, system.cpu, system.cpu_user, system.cpu_system, system.cores, system.load, system.interfaces, system.disks, if system.sample == () => () else => system.sample.memory, inner, plan],
                 () => column(top_parts(model, inner, plan), { key: "system:top" })),
-            memo("system:table:memo", [system.shown, system.sort, system.tree, model.filters.system, system.selected, system.top, inner, size, model.now / 60],
+            memo("system:table:memo", [system.shown, system.sort, system.tree, model.filters.system, system.selected, system.top, inner, size, model.now / 60,
+                if model.hover != () && model.hover.place == "system:page" => model.hover.index else => ()],
                 () => column(table(model, inner, table_rows(size)), { key: "system:table" })),
         ], { key: "system:body" })
     [framed("system:page", title, page_facts(model), (width, height), true, body, { context: "system:page", label: "System", on_click: "system.click", on_wheel: "system.wheel", on_right_click: "menu.open", on_hover: "pointer.hover" })] + dialogs(model)

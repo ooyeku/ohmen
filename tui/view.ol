@@ -20,7 +20,7 @@ use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_RO
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_page { draw_market_page }
-use tui.hints { Hint, hints_for, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
+use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
 use tui.keys { PANEL_DIGITS }
 use tui.tour { draw_tour }
 use tui.system_page { draw_system_page, system_panel_lines }
@@ -295,9 +295,11 @@ let CHORD_WORDS = #{ "enter": "↵", "space": "space" }
 fn draw_panel(model: Model, panel: String, width: Int, height: Int) -> Map = memo(panel_key(panel) + ":memo", panel_inputs(model, panel, width, height), () => build_panel(model, panel, width, height))
 
 // What a panel's drawing reads: its rows and place, the size, the focus,
+// the row under the pointer,
 // the clock to the minute, and the parts of the model its rows show.
-fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
+share fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
     panel, width, height, model.focus == panel, model.rows[panel], model.at[panel], (model.tops ?? #{})[panel],
+    if model.hover != () && model.hover.place == panel => model.hover.index else => (),
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
     model.watchlist, model.config, model.market_sort, if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
@@ -475,7 +477,13 @@ fn crumb_spans(words: [String], width: Int, last_style: Any) -> [(String, Any)] 
 
 fn truncate_words(word: String, width: Int) -> String = first(truncate_spans([(word, ())], width))[0]
 
-fn top_bar(model: Model, width: Int) -> Map = {
+// The top bar is built again only when what it shows changed: the
+// minute, the weather, where you are.
+fn top_bar(model: Model, width: Int) -> Map = memo("top:memo",
+    [width, model.now / 60, model.offsets, model.config.clocks, model.config.weather.place, model.weather, place_words(model)],
+    () => build_top_bar(model, width))
+
+fn build_top_bar(model: Model, width: Int) -> Map = {
     let local = model.offsets.local ?? 0
     let clocks = flatten(map(model.config.clocks, (clock) => {
         let offset = model.offsets[clock.zone] ?? local
@@ -497,7 +505,14 @@ fn top_bar(model: Model, width: Int) -> Map = {
 // you are at the right. While an input is open it takes the line, its
 // keys at the right of it. The status gives way first: the keys keep at
 // least three fifths of the line.
-fn bottom_line(model: Model, width: Int) -> Map = {
+//
+// Built again only when the keys that work, the status or the input
+// changed: working the keys out is most of what the line costs.
+fn bottom_line(model: Model, width: Int) -> Map = memo("bottom:memo",
+    [width, hints_key(model), status_spans(model), model.command, model.filter, model.command_purpose, model.focus],
+    () => build_bottom_line(model, width))
+
+fn build_bottom_line(model: Model, width: Int) -> Map = {
     let hints = hints_for(model)
     if model.command != () || model.filter != () => {
         let keys = hint_spans(hints, width / 2)
@@ -506,7 +521,7 @@ fn bottom_line(model: Model, width: Int) -> Map = {
             else => input("filter", model.filter, { on_edit: "filter.edit", label: "Filter " + (PANEL_TITLES[model.focus] ?? "") })
         return row([text("input:prompt", prompt, { style: "accent", width: text_width(prompt) }), field, rich(keys, { key: "input:keys", width: spans_width(keys) })], { height: 1, pad: [0, 1], gap: 2 })
     }
-    let hints_shown = shown_hints(model, width)
+    let hints_shown = shown_hints(model, hints, width)
     let keys_width = spans_width(hint_spans(hints_shown, width))
     let status_room = max(0, width - keys_width - 1)
     let status = rich(truncate_spans(status_spans(model), max(0, status_room - STATUS_GAP)), { key: "status", truncate: "end", width: status_room })
@@ -523,9 +538,9 @@ fn hint_nodes(hints: [Hint]) -> [Map] = flatten(map(enumerate(hints), ((index, h
 }))
 
 // The hints the bottom line has room for beside the status.
-fn shown_hints(model: Model, width: Int) -> [Hint] = {
+fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
     let key_room = max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
-    kept_hints(hints_for(model), key_room - 1)
+    kept_hints(hints, key_room - 1)
 }
 
 let STATUS_GAP = 3

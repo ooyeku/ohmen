@@ -686,6 +686,16 @@ test "each panel's title starts with the digit that focuses it, at every width; 
     assert_eq(style_attrs(grid.st[other_y][other_x]) / BOLD % 2, 0)
 }
 
+test "j in Hacker News leaves every other panel's memo inputs as they were" {
+    use tui.view { panel_inputs }
+    let screen = started((180, 45))
+    let moved = screen |> press("j")
+    assert(panel_inputs(moved.model(), "hn", 60, 40) != panel_inputs(screen.model(), "hn", 60, 40))
+    for panel in ["headlines", "feeds", "markets", "todos", "system"] {
+        assert_eq(panel_inputs(moved.model(), panel, 60, 20), panel_inputs(screen.model(), panel, 60, 20))
+    }
+}
+
 test "the gap between columns drags to resize them, kept per layout; = puts them back" {
     use tui.plan { plan_columns }
     let screen = started((180, 45))

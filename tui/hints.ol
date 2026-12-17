@@ -107,6 +107,12 @@ share fn binding_fired(model: Model, chord: String) -> Map | () = {
     if entry == () => () else => entry.binding
 }
 
+/// What the hints depend on: the contexts a key is tried in, whether a
+/// dialog or overlay holds the keys, the dashboard, typing, the overlay.
+/// Equal keys, equal hints.
+share fn hints_key(model: Model) -> [Any] =
+    [hint_contexts(model), model.overlay != () || has_modal_dialog(model), model.mode == "dashboard", model.command != () || model.filter != (), model.overlay]
+
 /// The hints for what is on screen, most useful first, "? keys" last.
 share fn hints_for(model: Model) -> [Hint] = {
     let contexts = hint_contexts(model)
