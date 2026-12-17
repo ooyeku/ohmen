@@ -133,9 +133,10 @@ share fn with_reader_lines(model: Model) -> Model = {
     let document_part = if reader.document == () => [] else => document_lines(reader.document, measure)
     let lines = if reader.kind == "discussion" => {
         let comments = visible_comments(reader.comments, reader.folded)
-        let story_part = if len(document_part) == 0 => [] else => map(document_part, (line) => { ...line, comment: -1, is_header: false, depth: 0 }) + [{ text: "", style: "fg", comment: -1, is_header: false, depth: 0 }]
+        let story_line = (line) => { ...line, comment: -1, is_header: false, depth: 0, indent: 0 }
+        let story_part = if len(document_part) == 0 => [] else => map(document_part + [{ text: "", style: "fg" }], story_line)
         story_part + thread_lines(comments, reader.folded, measure, model.now)
-    } else => document_part
+    } else => map(document_part, (line) => { ...line, comment: -1, is_header: false, depth: 0, indent: 0 })
     { ...model, reader: { ...reader, lines: lines } }
 }
 

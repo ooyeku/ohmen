@@ -90,10 +90,11 @@ share type Reader = {
     story: Any,
 }
 
-/// One line the reader shows: a line of a page (its `style`), or in a
-/// discussion a comment's header or text (`comment` its index, -1 for
-/// the story's own text).
-share type ReaderLine = { text: String, style: String, comment: Int, is_header: Bool, depth: Int }
+/// One line the reader shows, laid out to fit its column: a line of a
+/// page (its `style`), or in a discussion a comment's header or text
+/// (`comment` its index, -1 for the story's own text). `indent` is the
+/// cells before a comment's line, its depth's.
+share type ReaderLine = { text: String, style: String, comment: Int, is_header: Bool, depth: Int, indent: Int }
 
 /// The text behind an item, kept in memory and in the store.
 share type Reading = { item_id: String, kind: String, value: Any, fetched_at: Int, source: String }

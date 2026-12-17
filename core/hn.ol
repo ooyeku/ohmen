@@ -13,7 +13,9 @@ share type Comment = { id: Int, author: String, time: Int, text: String, depth: 
 /// One line of a discussion laid out to a width: the comment it belongs
 /// to (an index into the flattened thread), whether it is that comment's
 /// header, and its text.
-share type ThreadLine = { comment: Int, is_header: Bool, depth: Int, text: String }
+/// A line of a thread: `indent` is the cells before it, its depth's
+/// indent and then the two of the gutter the current comment's `›` is in.
+share type ThreadLine = { comment: Int, is_header: Bool, depth: Int, indent: Int, text: String }
 
 /// The tabs of Hacker News, as `(name, title)` in the order they show.
 share let HN_TABS = [("top", "Top"), ("best", "Best"), ("new", "New"), ("ask", "Ask"), ("show", "Show"), ("job", "Jobs")]
@@ -40,6 +42,11 @@ let SECONDS_AN_HOUR = 3600
 // a few minutes old with ten points is not yet rising.
 let LEAST_AGE_FOR_PACE_SECONDS = 1200
 let INDENT_STEP = 2
+// A comment's gutter: the current one's `› ` before its header.
+share let COMMENT_GUTTER = 2
+// The fewest cells a deep reply's words keep: its indent stops growing
+// there, and only a narrow window takes it lower (to a quarter).
+let LEAST_COMMENT_TEXT = 40
 
 /// The address of a tab's list of ids (`top` is `topstories.json`).
 share fn list_url(tab: String) -> String = `${HN_API}${tab}stories.json`
@@ -166,26 +173,34 @@ share fn visible_comments(thread: [Comment], folded: [Int]) -> [Comment] = {
 
 /// The comments laid out at `width`: a header line for each (author,
 /// age, how many replies are folded) and its words wrapped under it,
-/// indented by depth, a blank line between comments.
+/// indented by depth, a blank line between comments. Every line fits in
+/// `width` with its indent.
 share fn thread_lines(comments: [Comment], folded: [Int], width: Int, now: Int) -> [ThreadLine] = {
     let mut lines = []
     for (index, comment) in enumerate(comments) {
-        let indent = min(comment.depth * INDENT_STEP, width / 2)
+        let indent = comment_indent(comment.depth, width)
+        let text_width = width - indent - COMMENT_GUTTER
+        let line = (text, is_header) => { comment: index, is_header: is_header, depth: comment.depth, indent: indent, text: text }
         let is_folded = contains(folded, comment.id)
         let fold_note = if is_folded && comment.replies > 0 => ` · ${comment.replies} folded` else => ""
         let header = `${comment.author} · ${age_words(comment.time, now)}${fold_note}`
-        lines = lines + [{ comment: index, is_header: true, depth: comment.depth, text: header }]
+        lines = lines + map(wrap_words(header, text_width), (part) => line(part, true))
         if !is_folded => {
-            let body_width = max(20, width - indent)
             for paragraph in comment_paragraphs(comment.text) {
-                for line in wrap_words(paragraph, body_width) {
-                    lines = lines + [{ comment: index, is_header: false, depth: comment.depth, text: line }]
-                }
+                lines = lines + map(wrap_words(paragraph, text_width), (part) => line(part, false))
             }
         }
-        lines = lines + [{ comment: index, is_header: false, depth: comment.depth, text: "" }]
+        lines = lines + [line("", false)]
     }
     lines
+}
+
+/// The cells a reply at `depth` is indented by in a thread `width`
+/// wide: two a level, up to where its words would have fewer than
+/// LEAST_COMMENT_TEXT cells (or a quarter of a narrow window).
+share fn comment_indent(depth: Int, width: Int) -> Int = {
+    let room = width - COMMENT_GUTTER
+    min(depth * INDENT_STEP, max(0, max(room - LEAST_COMMENT_TEXT, room / 4)))
 }
 
 /// The index of the next comment at depth 0 after `index`, or `index`

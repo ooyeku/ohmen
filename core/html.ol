@@ -30,6 +30,11 @@ let HEADING_ELEMENTS = ["h1", "h2", "h3", "h4", "h5", "h6"]
 let LIST_ITEM_MARK = "• "
 let QUOTE_MARK = "│ "
 let CODE_INDENT = "    "
+// Where a code line too long for the column goes on: in the indent, so
+// the code itself keeps its own indentation.
+let CODE_CONTINUED = "  ↳ "
+// A tab in code reaches the next multiple of this many cells.
+let TAB_STOP = 4
 
 /// `html` read into blocks and numbered links.
 share fn html_to_document(html: String) -> Document = {
@@ -92,7 +97,7 @@ share fn html_to_plain_text(html: String) -> String = {
 /// `document` laid out at `width` columns: blocks wrapped, a blank line
 /// between them, then the numbered links.
 share fn document_lines(document: Document, width: Int) -> [DocumentLine] = {
-    let measure = max(20, width)
+    let measure = max(1, width)
     let mut lines = []
     let mut previous_kind = ""
     for block in document.blocks {
@@ -105,7 +110,9 @@ share fn document_lines(document: Document, width: Int) -> [DocumentLine] = {
         lines = lines + [{ text: "", style: "fg" }, { text: "Links", style: "heading" }]
         for (index, link) in enumerate(document.links) {
             let number = `[${index + 1}] `
-            lines = lines + map(wrap_words(link, measure - str.width(number), true), (part) => { text: number + part, style: "muted" })
+            let under_number = str.repeat(" ", str.width(number))
+            let parts = wrap_words(link, measure - str.width(number), true)
+            lines = lines + map(enumerate(parts), ((part_index, part)) => { text: (if part_index == 0 => number else => under_number) + part, style: "muted" })
         }
     }
     lines
@@ -141,8 +148,25 @@ fn block_lines(block: Block, measure: Int) -> [DocumentLine] = match block.kind 
     "heading" => map(wrap_words(block.text, measure), (line) => { text: line, style: "heading" }),
     "item" => indented_lines(block.text, measure, LIST_ITEM_MARK, "  ", "fg"),
     "quote" => indented_lines(block.text, measure, QUOTE_MARK, QUOTE_MARK, "muted"),
-    "code" => map(str.lines(block.text), (line) => { text: CODE_INDENT + line, style: "code" }),
+    "code" => fold(str.lines(block.text), [], (lines, line) => lines + code_lines(line, measure)),
     _ => map(wrap_words(block.text, measure), (line) => { text: line, style: "fg" }),
+}
+
+// A line of code at `measure`: its tabs expanded, then cut where it
+// runs past the column, each part after the first marked in the indent.
+fn code_lines(line: String, measure: Int) -> [DocumentLine] = {
+    let parts = cut_to_width(expand_tabs(line), max(1, measure - str.width(CODE_INDENT)))
+    map(enumerate(parts), ((index, part)) => { text: (if index == 0 => CODE_INDENT else => CODE_CONTINUED) + part, style: "code" })
+}
+
+/// `line` with each tab turned into the spaces that reach the next tab stop.
+share fn expand_tabs(line: String) -> String = {
+    if !str.contains(line, "\t") => return line
+    let mut expanded = ""
+    for character in str.graphemes(line) {
+        expanded = if character == "\t" => expanded + str.repeat(" ", TAB_STOP - str.width(expanded) % TAB_STOP) else => expanded + character
+    }
+    expanded
 }
 
 fn indented_lines(text: String, measure: Int, first_mark: String, rest_mark: String, style: String) -> [DocumentLine] = {

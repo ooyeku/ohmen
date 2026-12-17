@@ -147,6 +147,82 @@ test "j moves the selection and Enter opens the reader; Esc comes back" {
     assert_eq(back.model().mode, "dashboard")
 }
 
+// A story whose text has everything that has run past a reader's
+// edge: wide characters, emoji, tabs in code, a 300-character address
+// and a code line longer than any window; then a thread 16 deep.
+let LONG_ADDRESS = "https://example.com/" + str.repeat("a1b2c3d4e5", 28)
+let AWKWARD_HTML = "<p>日本語の文章が長く続くとき、行は列の幅で折り返されるべきです。" + str.repeat("全角文字", 12) + "</p>"
+    + "<p>Party 🎉 people 👩‍💻 coding " + str.repeat("emoji 🎉 ", 14) + "</p>"
+    + "<p>" + LONG_ADDRESS + "</p>"
+    + "<pre><code>fn main() {\n\tlet answer = 42\n\t\treturn " + str.repeat("answer + ", 30) + "answer\n}</code></pre>"
+let DEEP_THREAD = map(0..16, (depth) => {
+    id: 9100 + depth, author: "reader" + to_string(depth), time: NOW - 600, depth: depth, replies: 16 - depth - 1,
+    text: "<p>At depth " + to_string(depth) + " the words still wrap " + str.repeat("inside their own column ", 6) + LONG_ADDRESS + "</p>",
+})
+
+// The reader of the second story at `size`, its text and thread
+// AWKWARD_HTML and DEEP_THREAD.
+fn awkward_reader(size, kind) = {
+    use core.html { html_to_document }
+    use tui.reader { with_reader_lines }
+    let opened = started(size) |> press("j") |> press("enter") |> settle()
+    let model = opened.model()
+    let reader = { ...model.reader, kind: kind, document: html_to_document(AWKWARD_HTML), comments: DEEP_THREAD, top: 0, current: 3 }
+    drive({ ...PROGRAM, init: (args) => (with_reader_lines({ ...model, reader: reader }), []) }, #{ "size": size, "effects": STUBS })
+}
+
+// The reader's lines checked against its column: each laid out to fit
+// it, and on screen page by page each shown whole (its words all there
+// from its first) with nothing cut at the frame's edge.
+fn assert_reader_fits(driver) = {
+    use tui.view { reader_measure }
+    let model = driver.model()
+    let size = show(model.size)
+    let measure = reader_measure(model.size[0])
+    let lines = model.reader.lines
+    for line in lines {
+        let cells = line.indent + (if line.comment >= 0 => 2 else => 0) + str.width(line.text)
+        assert(cells <= measure, `${size}: ${cells} cells in a ${measure} column: ${line.text}`)
+    }
+    let mut page = driver
+    let mut last_top = -1
+    while page.model().reader.top != last_top {
+        last_top = page.model().reader.top
+        let rows = str.lines(screen_text(page))
+        for row in rows { assert(!str.contains(row, "…┃"), `${size}: cut at the edge: ${row}`) }
+        let shown = take(skip(lines, last_top), 5)
+        for line in filter(shown, (line) => line.text != "") {
+            assert(any(rows, (row) => str.contains(row, line.text)), `${size}: not shown whole: ${line.text}`)
+        }
+        page = page |> press("space")
+    }
+}
+
+test "the reader's lines fit their column at every size: wide characters, emoji, tabs, a long address, code and a thread 16 deep" {
+    for size in [(180, 45), (120, 35), (80, 24), (50, 20)] {
+        for kind in ["article", "discussion"] {
+            let reader = awkward_reader(size, kind)
+            assert_reader_fits(reader)
+            let texts = map(reader.model().reader.lines, (line) => line.text)
+            assert(str.contains(str.join(texts, ""), LONG_ADDRESS), "the address is all there, in pieces")
+            assert(!any(texts, (text) => str.contains(text, "\t")), "tabs are expanded")
+        }
+    }
+}
+
+test "a reply 15 deep keeps 40 cells for its words; the reader lays itself out again at each width" {
+    let wide = awkward_reader((180, 45), "discussion")
+    let deepest = filter(wide.model().reader.lines, (line) => line.depth == 15 && !line.is_header)
+    use tui.view { reader_measure }
+    assert(reader_measure(180) - deepest[0].indent - 2 >= 40, "40 cells for the words")
+    assert(deepest[0].indent > 0, "still indented")
+    let narrow = wide |> resize(80, 24)
+    assert_reader_fits(narrow)
+    let wide_again = narrow |> resize(180, 45)
+    assert_eq(wide_again.model().reader.lines, wide.model().reader.lines)
+    assert_reader_fits(wide_again)
+}
+
 test "a story that stays selected has its comments fetched ahead; the reader then opens without fetching" {
     let moved = started() |> press("j")
     let fetched_ahead = (effects) => filter(effects, (effect) => show(effect.tag) == "reading.prefetched")

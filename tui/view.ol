@@ -617,7 +617,7 @@ fn reading_position(top: Int, shown_rows: Int, line_count: Int) -> [(String, Any
     else => [(" · " + to_string(100 * min(top, line_count - shown_rows) / (line_count - shown_rows)) + "%", "muted")]
 
 /// The reading column's width for a window `width` wide.
-share fn reader_measure(width: Int) -> Int = min(READING_MEASURE + 8, max(20, width - 4))
+share fn reader_measure(width: Int) -> Int = min(READING_MEASURE + 8, max(10, width - 4))
 
 /// The rows the reader's text has at a window `height` tall.
 share fn reader_body_rows(model: Model) -> Int = {
@@ -643,10 +643,10 @@ fn reader_header(model: Model, reader: Reader, measure: Int) -> [Map] = {
 
 fn reader_line(reader: Reader, line: ReaderLine, index: Int, measure: Int) -> Map = {
     let key = "reader:line:" + to_string(index)
-    if reader.kind != "discussion" => return text(key, line.text, { style: line.style, truncate: "end" })
-    let indent = str.repeat("  ", min(line.depth, 12))
+    if line.comment < 0 => return text(key, line.text, { style: line.style, truncate: "end" })
+    let indent = (str.repeat(" ", line.indent), ())
     let is_current = line.comment == reader.current
-    if line.is_header => rich([(indent, ()), (if is_current => "› " else => "  ", "accent"), (line.text, if is_current => { fg: "focus", bold: true } else => "muted")], { key: key, truncate: "end" })
-    else => rich([(indent + "  ", ()), (line.text, "fg")], { key: key, truncate: "end" })
+    if line.is_header => rich([indent, (if is_current => "› " else => "  ", "accent"), (line.text, if is_current => { fg: "focus", bold: true } else => "muted")], { key: key, truncate: "end" })
+    else => rich([indent, ("  ", ()), (line.text, "fg")], { key: key, truncate: "end" })
 }
 
