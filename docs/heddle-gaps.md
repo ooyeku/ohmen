@@ -1,12 +1,12 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle c291947 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle eb383a7 (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
 
 ## Heddle: open
 
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**A frame is mostly the layout walk and drawing text.** Profiled on c291947, 120 presses of j and k in Hacker News at 180 by 45: the frame is 84% of a key. `place_node` is 53% (its own time 4%, `distribute_children` 6%, `rect_intersection` 3%), drawing text leaves 14%, painting the grid 11%, measuring only 3%. Of the text drawn, a third is `content_to_safe_spans` sanitising spans ohmen made from plain strings, and most of the rest `spans_width` on lines that are already their leaf's width; a leaf with an Int `width` and `truncate: "end"` still runs `truncate_spans` on every line, which measures it. A memo whose inputs are unchanged is placed again every frame; caching its placement while its rect is the same would take most of the walk off a key, since a key changes one panel of five. ohmen's own share is 15%, most of it `hints_for` (11%), which it can cache itself.
+**What a key costs now is the focused list drawing its rows.** Profiled on eb383a7, 120 presses of j and k in Hacker News at 180 by 45: the other panels and both bars come from their memos, and what's left is the Hacker News list itself, laid out again because its selection moved. Drawing its rows is about 40% of the run: ohmen formatting each visible row in the list's `row` callback (`row_content`, 19%) and Heddle turning those rows into lines (`marked_row_line_spans` 10%, `content_to_one_line_spans` 9%). Painting the grid is 11%, measuring under 1%, the keys line 0. A `list_view` whose rows didn't change, only the selection, could keep its rows' lines and repaint the two that changed; ohmen could also keep its formatted rows between frames.
 
 ## macOS
 
@@ -15,6 +15,12 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle c291947 (on the
 ## Yahoo
 
 **The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+
+## Heddle: fixed in eb383a7
+
+**A memo built its node once but laid it out every frame** (HED-44). A memo keeps its layout now while its inputs, rect, focus and memory are the same. ohmen's panels were memos already; the top bar and the keys line are now too, and the keys line works the hints out only when the keys that work change (they were 11% of a key). A test checks that j in Hacker News leaves every other panel's memo inputs as they were. The row under the pointer was missing from a panel's and the process table's inputs, which a kept layout would have shown stale; it is among them now.
+
+Against c291947 (13ced63) in the same session, alternating. ohmen's key bench, median (p99): Hacker News j/k 7.4 to 4.5 ms (8.5 to 5.3), Feeds 6.9 to 3.2 (7.2 to 3.4), Markets 6.0 to 1.5 (16.3 to 12.1), System 9.0 to 5.9 (20.5 to 16.5), System sort 11.0 to 8.7, Tab 13.3 to 10.8, open and back 23.4 to 23.2. Live in a terminal at 180 by 45, two runs each, p50 (p99): Hacker News j/k 19.5 to 10.9 ms (24.5 to 12.7), Feeds 19.0 to 8.5 (21.5 to 9.7), the process table 24.1 to 17.4 (28.1 to 19.0); a letter typed in the search drawn in 19.5 ms against 7.2, its answers in 53 against 40; the System view's CPU 5.2% to 3.8%. With System hidden both stay about 1%, 2 to 4 frames in 30 s.
 
 ## Heddle: fixed in c291947
 
