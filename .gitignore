@@ -3,3 +3,10 @@
 # olang's own folders
 .olang/
 .build/
+# ohmen's store and caches, when OHMEN_HOME points inside the repo
+*.db
+*.db-shm
+*.db-wal
+cache/
+# what tools/dist.sh makes
+dist/
