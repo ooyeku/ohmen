@@ -9,7 +9,7 @@
 
 A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headlines, a market watchlist and my to-dos on one screen, with a reader for articles and comment threads.
 
-It's written in olang on the Heddle TUI framework.
+It's written in olang on the Heddle TUI framework. Heddle is copied into `vendor/heddle`, so there's nothing else to install.
 
 ```bash
 olang main.ol            # the dashboard
@@ -19,6 +19,35 @@ olang main.ol help       # every command
 ```
 
 ohmen draws its first frame from the local cache, before it fetches anything. After that it keeps itself current: Hacker News every 2 minutes, feeds every 30 minutes (a feed that fails waits longer each time), quotes every 30 seconds while a market is open, and the weather every 30 minutes. It does nothing while there's nothing to do.
+
+## Install
+
+ohmen comes two ways: as one archive with a ready-to-run program, or as the source, which runs on olang.
+
+**The archive** (macOS on Apple silicon) needs nothing installed. The `ohmen` inside carries the olang runtime and all of its code:
+
+```bash
+tar -xzf ohmen-0.1.0-macos-arm64.tar.gz
+mkdir -p ~/.local/bin
+mv ohmen-0.1.0-macos-arm64/ohmen ~/.local/bin/
+ohmen
+```
+
+`~/.local/bin` has to be on your PATH (`export PATH="$HOME/.local/bin:$PATH"` in `~/.zshrc`). If the archive came through a web browser, macOS marks it as downloaded and won't open the program, because it isn't signed with a developer certificate. Clear the mark once:
+
+```bash
+xattr -d com.apple.quarantine ~/.local/bin/ohmen
+```
+
+**The source** needs olang 1.1.3 or newer (`olang --version`). Copy or clone the repository, then in its folder:
+
+```bash
+olang main.ol
+```
+
+`tools/dist.sh` makes the archive for the machine it runs on, in `dist/`. It checks the archive by unpacking it in a temporary folder and running it there with olang off PATH. Run it on each platform you want an archive for.
+
+**The first run** needs no setup. ohmen writes `~/.config/ohmen/config.toml` with commented defaults and keeps its cache in `~/.local/share/ohmen/`. A short tour opens, and Esc closes it. Hacker News, feeds, headlines and quotes need the network. The weather stays off until you set a place in the settings.
 
 ## The screen
 
@@ -307,8 +336,11 @@ fetch/      the fetchers, each given a get(url, headers) to call
 tui/        the Heddle program: model, view, keys, theme, app
 cli/        reading the cache before the first frame; brief, add, import, export
 tests/      core and fetchers against fixtures; the TUI driven headless
+vendor/     Heddle, copied in at one commit (vendor/README.md)
 tools/      verify.sh; turn_bench.ol, what a key costs;
-            live_screens.ol, the real screen from a terminal
+            live_screens.ol, the real screen from a terminal;
+            dist.sh, the archive; vendor_heddle.sh, a new Heddle;
+            self_contained.sh, that nothing comes from outside the repo
 ```
 
-`tools/verify.sh` runs `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
+`tools/verify.sh` runs `tools/self_contained.sh` (every dependency is the copy in `vendor/`, and every module a run loads is inside the repo), `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
