@@ -1,28 +1,13 @@
 //! view_strip: the line under the top bar with every view and its key:
-//! Today, the six panels and Topics. The one on screen is lit, and a
+//! in the order of the settings. The one on screen is lit, and a
 //! click goes to any of them. On a symbol's page and in the reader the
 //! digits are the page's own, so there the names stand alone.
 
 use heddle { row, rich }
 use tui.frame { Span, spans_width }
-use tui.keys { VIEW_DIGITS }
+use tui.view_editor { views_chosen }
+use tui.view_names { view_named, digit_of_view }
 use tui.model { Model, is_page }
-
-/// A view: its name in the program, what it is called, and what it is
-/// called where there is less room.
-share type NamedView = { name: String, title: String, short: String }
-
-/// Every view, in the order of its digit.
-share let VIEWS: [NamedView] = [
-    { name: "today", title: "Today", short: "Today" },
-    { name: "hn", title: "Hacker News", short: "HN" },
-    { name: "headlines", title: "Headlines", short: "Headlines" },
-    { name: "feeds", title: "Feeds", short: "Feeds" },
-    { name: "markets", title: "Markets", short: "Markets" },
-    { name: "todos", title: "To-dos", short: "To-dos" },
-    { name: "system", title: "System", short: "System" },
-    { name: "topics", title: "Topics", short: "Topics" },
-]
 
 /// The view on screen; for the reader, the one what is read came from.
 share fn view_shown(model: Model) -> String = match model.mode {
@@ -38,19 +23,23 @@ share fn view_shown(model: Model) -> String = match model.mode {
 
 /// The line, in full names, short ones, or digits with only the view on
 /// screen named, as `width` allows; with no digits to show, the view on
-/// screen alone.
+/// screen alone. A hidden view on screen is named at the end. While the
+/// views are being chosen the line shows how they would be.
 share fn draw_view_strip(model: Model, width: Int) -> Map = {
     let shown = view_shown(model)
+    let views = if model.view_choices == () => model.config.views else => views_chosen(model.view_choices)
     let has_digits = model.mode != "detail" && model.mode != "reader"
-    let pieces_of = (views, title_of) => map(views, (view) => (view.name, view_spans(view, title_of(view), view.name == shown, has_digits)))
-    let narrowest = if has_digits => pieces_of(VIEWS, (view) => if view.name == shown => view.short else => "")
-        else => pieces_of(filter(VIEWS, (view) => view.name == shown), (view) => view.short)
-    let choices = [pieces_of(VIEWS, (view) => view.title), pieces_of(VIEWS, (view) => view.short), narrowest]
-    let fitting = first(filter(choices, (pieces) => sum(map(pieces, (piece) => spans_width(piece[1]))) <= width)) ?? narrowest
+    let names = if contains(views, shown) || model.view_choices != () => views else => views + [shown]
+    let pieces_of = (some, title_of) => map(some, (name) => (name, view_spans(if has_digits => digit_of_view(views, name) else => "", title_of(name), name == shown)))
+    let full = pieces_of(names, (name) => view_named(name).title)
+    let short = pieces_of(names, (name) => view_named(name).short)
+    let narrowest = if has_digits => pieces_of(names, (name) => if name == shown => view_named(name).short else => "")
+        else => pieces_of([shown], (name) => view_named(name).short)
+    let fitting = first(filter([full, short], (pieces) => sum(map(pieces, (piece) => spans_width(piece[1]))) <= width)) ?? narrowest
     row(map(fitting, ((name, spans)) => rich(spans, { key: "views:" + name, width: spans_width(spans), on_click: "go:" + name })), { key: "views", height: 1, width: width })
 }
 
-fn view_spans(view: NamedView, title: String, is_shown: Bool, has_digits: Bool) -> [Span] = {
-    let digit = if has_digits => VIEW_DIGITS[view.name] + (if title == "" => "" else => " ") else => ""
-    [(" ", ()), (digit, if is_shown => "accent" else => "muted"), (title, if is_shown => { fg: "focus", bold: true } else => "muted"), (" ", ())]
+fn view_spans(digit: String, title: String, is_shown: Bool) -> [Span] = {
+    let digit_words = if digit == "" || title == "" => digit else => digit + " "
+    [(" ", ()), (digit_words, if is_shown => "accent" else => "muted"), (title, if is_shown => { fg: "focus", bold: true } else => "muted"), (" ", ())]
 }

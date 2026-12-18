@@ -1,9 +1,10 @@
 //! plan: where each panel goes and how big it is, worked out from the
 //! terminal's size, the layout and the focus. The view draws from it and
 //! `update` keeps each list's scroll from it, so the two never disagree.
-//! Three columns from 160 wide, two from 100, one panel with a strip of
-//! the panels above it below that.
+//! Three columns from 160 wide, two from 100, one panel below that.
 
+use core.config { DEFAULT_VIEWS }
+use tui.view_names { shown_panels }
 use tui.model { Model, PANELS, is_page }
 
 /// The widest the dashboard is drawn at three columns, and at two.
@@ -37,8 +38,26 @@ let LAYOUT_PANELS = #{
 }
 
 /// The panels a layout shows, in the order Tab walks them.
-share fn layout_panels(layout: String) -> [String] =
-    flatten(LAYOUT_PANELS[layout] ?? LAYOUT_PANELS.overview) |> filter((panel) => contains(PANELS, panel))
+/// The overview has the views shown; the others are the panels they name.
+share fn layout_panels(layout: String, views: [String]) -> [String] =
+    flatten(layout_columns(layout, views)) |> filter((panel) => contains(PANELS, panel))
+
+/// The layouts L goes through: those with no hidden panel.
+share fn offered_layouts(views: [String]) -> [String] =
+    filter(["overview", "reading", "markets", "focus"], (layout) => layout == "overview" || all(layout_panels(layout, views), (panel) => contains(views, panel)))
+
+// A layout's columns. The overview drops what is hidden; with the panels
+// in an order of your own it fills its columns in that order.
+fn layout_columns(layout: String, views: [String]) -> [[String]] = {
+    if layout != "overview" && LAYOUT_PANELS[layout] != () => return LAYOUT_PANELS[layout]
+    let panels = shown_panels(views)
+    let is_usual_order = panels == shown_panels(filter(DEFAULT_VIEWS, (name) => contains(panels, name)))
+    let columns = if is_usual_order => map(LAYOUT_PANELS.overview, (column_panels) => filter(column_panels, (panel) => contains(panels, panel))) else => {
+        let others = skip(panels, 1)
+        [take(panels, 1), take(others, len(others) / 2), skip(others, len(others) / 2)]
+    }
+    filter(columns, (column_panels) => len(column_panels) > 0)
+}
 
 /// Rows the symbol box's suggestions take under the panels: all of them
 /// when the panels keep room for a frame and two rows, else the body.
@@ -57,10 +76,10 @@ share fn body_rows(model: Model) -> Int = max(0, model.size[1] - CHROME_ROWS - s
 share fn plan_columns(model: Model) -> [ColumnPlan] = {
     let (width, height) = (model.size[0], body_rows(model))
     if model.mode == "zoom" || is_page(model.mode) => return [{ width: width, panels: [{ panel: model.focus, height: height }] }]
-    let columns = LAYOUT_PANELS[model.layout] ?? LAYOUT_PANELS.overview
+    let columns = layout_columns(model.layout, model.config.views)
     let count = if width >= THREE_COLUMNS_FROM => 3 else if width >= TWO_COLUMNS_FROM => 2 else => 1
     if count == 1 => {
-        let panels = layout_panels(model.layout)
+        let panels = layout_panels(model.layout, model.config.views)
         let shown = if contains(PANELS, model.focus) => model.focus else => first(panels) ?? "hn"
         return [{ width: width, panels: [{ panel: shown, height: max(LEAST_PANEL_ROWS, height) }] }]
     }

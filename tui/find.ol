@@ -6,6 +6,8 @@
 //! empty. Tab narrows the panel to the query instead: the panel's own
 //! filter.
 
+use tui.view_editor { open_view_editor }
+use tui.plan { layout_panels }
 use tui.page_topics { open_topics, topics_of }
 use tui.page_today { open_today }
 use heddle { task, focus, input_state, input_edit, input_value }
@@ -79,6 +81,13 @@ fn page_candidates(model: Model) -> [Candidate] = {
         place("view", "today:weather", "Weather", "today forecast rain"),
         place("view", "topics:topics", "Topics", "watched words industries industry follow"),
         place("view", "topics:saved", "Saved", "topics library reading queue later highlights"),
+        place("view", "panel:hn", "Hacker News", "front page stories comments"),
+        place("view", "panel:headlines", "Headlines", "news world"),
+        place("view", "panel:feeds", "Feeds", "blogs rss papers releases"),
+        place("view", "panel:markets", "Markets", "stocks quotes watchlist"),
+        place("view", "panel:todos", "To-dos", "todo tasks"),
+        place("view", "panel:system", "System", "cpu memory machine processes"),
+        place("view", "open:views", "Choose your views", "hide show order panels settings customize"),
     ] + map(topics_of(model), (topic) => place("topic", "topics:topic:" + topic.name, topic.name, str.join(topic.words, " ")))
 }
 
@@ -160,7 +169,13 @@ fn open_candidate(boot: Boot, model: Model, candidate: Candidate, open_item: Ope
 fn open_page(boot: Boot, model: Model, ref: String) -> (Model, [Map]) = {
     let at = str.index_of(ref, ":")
     let tab = str.substring(ref, at + 1, str.length(ref))
-    if str.starts_with(ref, "today:") => open_today(model, tab) else => open_topics(boot, model, tab)
+    if ref == "open:views" => open_view_editor(model)
+    else if str.starts_with(ref, "panel:") => {
+        // on the dashboard as it is, or on the overview when it isn't there
+        let layout = if contains(layout_panels(model.layout, model.config.views), tab) => model.layout else => "overview"
+        ({ ...model, mode: "dashboard", layout: layout, focus: tab, reader: () }, [focus(panel_key(tab))])
+    }
+    else if str.starts_with(ref, "today:") => open_today(model, tab) else => open_topics(boot, model, tab)
 }
 
 let PANEL_OF_KIND = #{ "hn": "hn", "feed": "feeds", "headline": "headlines" }

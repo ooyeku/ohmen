@@ -63,7 +63,9 @@ share fn fts_expression(words: String) -> String | () = {
 /// for a long word), 0.6; in the other words only, 0.5. The share is
 /// the mean, with a point more when the title holds the query as typed.
 share fn match_score(candidate: Candidate, words: String) -> Float = {
-    let wanted = str.words(str.to_lower(words))
+    // split as a title is, so "to-dos" finds To-dos
+    let split_words = words_of(words)
+    let wanted = if len(split_words) > 0 => split_words else => str.words(str.to_lower(words))
     if len(wanted) == 0 => return 1.0
     let title_words = words_of(candidate.title)
     let other_words = str.words(str.to_lower(candidate.words))

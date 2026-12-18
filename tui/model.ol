@@ -218,6 +218,10 @@ share type Model = {
     look: Map,
     gallery: Map | (),
     custom_themes: [Palette],
+    // the list of views while they are chosen (tui/view_editor.ol's
+    // ViewChoices), and the setup while it is open (tui/setup.ol's Setup)
+    view_choices: Map | (),
+    setup: Map | (),
     // the tab of the help on screen (tui/help.ol), or `()` while closed
     help: String | (),
     // Heddle's overlay while it is open: `"palette"`
@@ -279,7 +283,7 @@ share type Model = {
     prefetching: Map<String, String>,
 }
 
-/// The panels, in the order 1–5 and Tab reach them.
+/// The panels, in the order they start in.
 share let PANELS = ["hn", "headlines", "feeds", "markets", "todos", "system"]
 
 /// The pages that are a list over the whole window, as a panel zoomed:
@@ -383,6 +387,8 @@ share fn new_model(boot: Boot) -> Model = {
         look: look_of(theme_name, boot.themes ?? []),
         gallery: (),
         custom_themes: boot.themes ?? [],
+        view_choices: (),
+        setup: (),
         help: (),
         overlay: (),
         prefix: (),

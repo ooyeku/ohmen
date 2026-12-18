@@ -6,9 +6,10 @@
 //! it, written into config.toml as `theme = "…"`; Esc puts back the one
 //! there was.
 
-use heddle { task, focus }
+use heddle { focus }
 use core.config { config_text_with_value }
 use tui.model { Model, Boot, panel_key, home_key }
+use tui.settings { settings_effect }
 use tui.theme { Palette, PALETTES, BUILT_IN_THEMES, look_of, is_theme }
 
 /// A theme the gallery lists: its setting's name, its title and what it
@@ -57,12 +58,6 @@ share fn close_gallery(model: Model) -> (Model, [Map]) =
 share fn set_theme(boot: Boot, model: Model, name: String) -> (Model, [Map]) = {
     if !is_theme(name, model.custom_themes) => return ({ ...model, notice: `${name}? the themes are ` + str.join(map(theme_entries(model.custom_themes), (entry) => entry.name), ", ") }, [])
     let chosen = { ...model, theme_name: name, look: look_of(name, model.custom_themes), notice: "Theme: " + name }
-    let written = if boot.config_path == () => [] else => [task("config.saved", () => write_theme_setting(boot.config_path, name))]
+    let written = settings_effect(boot, (text) => config_text_with_value(text, "theme", name))
     (chosen, [focus(home_key(model))] + written)
-}
-
-fn write_theme_setting(path: String, name: String) -> Result<(), String> = {
-    let text = fs.read_file(path)?
-    let changed = config_text_with_value(text, "theme", name)
-    if changed == text => Ok(()) else => fs.write_file(path, changed)
 }

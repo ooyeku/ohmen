@@ -1,9 +1,12 @@
 //! help: what ? shows: the keys of one view at a time, under a row of
-//! tabs, opening on the view it was pressed in. The panels' tabs have
-//! the panels' own numbers. Every line comes from the key table, so the
+//! tabs, opening on the view it was pressed in. The views' tabs have
+//! the views' own numbers. Every line comes from the key table, so the
 //! help cannot name a key that isn't there. A binding the view's own keys
 //! shadow is left out, as is a list's verb the panel does nothing with.
 
+use tui.view_editor { VIEW_LIST_KEY }
+use tui.view_names { view_named, digit_of_view, hidden_views }
+use tui.common { next_in }
 use heddle { dialog, column, box, rich, text, viewport, pad_right, text_width, focus, BUILTIN_KEYS }
 use tui.frame { Span, wrap_plain }
 use tui.hints { chord_sign }
@@ -13,16 +16,12 @@ use tui.model { Model, home_key }
 /// A tab: its key, its name in the model and what it is called.
 share type HelpTab = { digit: String, name: String, label: String }
 
-/// The tabs, in the order ← and → go through them.
-share let HELP_TABS: [HelpTab] = [
-    { digit: "1", name: "hn", label: "Hacker News" },
-    { digit: "2", name: "headlines", label: "Headlines" },
-    { digit: "3", name: "feeds", label: "Feeds" },
-    { digit: "4", name: "markets", label: "Markets" },
-    { digit: "5", name: "todos", label: "To-dos" },
-    { digit: "6", name: "system", label: "System" },
-    { digit: "0", name: "today", label: "Today" },
-    { digit: "7", name: "topics", label: "Topics" },
+/// The tabs, in the order ← and → go through them: the views in their
+/// order under their digits, the hidden ones with none, then the rest.
+share fn help_tabs(views: [String]) -> [HelpTab] =
+    map(views + hidden_views(views), (name) => { digit: digit_of_view(views, name), name: name, label: view_named(name).title }) + OTHER_TABS
+
+let OTHER_TABS: [HelpTab] = [
     { digit: "r", name: "reader", label: "Reader" },
     { digit: "s", name: "symbol", label: "Symbol" },
     { digit: "c", name: "chart", label: "Chart" },
@@ -48,7 +47,7 @@ let LIST_VERBS = #{
 
 // A run of digits that do one thing is one line.
 let DIGIT_WORDS = #{
-    "focus_panel": "Focus a panel: its number is before its title",
+    "view.at": "Go to a view: the line under the clock numbers them",
     "page.tab": "The page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes, Filings",
     "reader.link": "Open that numbered link",
 }
@@ -61,7 +60,7 @@ let PAGE_GROUPS = [("financials", "On Financials"), ("peers", "On Peers"), ("not
 /// The tab for where `model` is: the dialog that is open, else the page,
 /// else the focused panel.
 share fn help_tab_of(model: Model) -> String =
-    if model.tour != () || model.gallery != () || model.find_box != () || model.market.picker != () => "dialogs"
+    if model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.market.picker != () => "dialogs"
     else => match model.mode {
         "reader" => "reader",
         "detail" => if model.market.view.tab == "chart" => "chart" else => "symbol",
@@ -80,17 +79,16 @@ fn show_help_tab(model: Model, name: String) -> (Model, [Map]) = ({ ...model, he
 fn body_key(name: String) -> String = "help:body:" + name
 
 /// A tab's key, or a click on it: that tab.
-share fn pick_help_tab(model: Model, index: Any) -> (Model, [Map]) = {
-    let tab = if typeof(index) == "Int" => HELP_TABS[index] else => ()
-    if model.help == () || tab == () => (model, []) else => show_help_tab(model, tab.name)
-}
+share fn pick_help_tab(model: Model, name: String) -> (Model, [Map]) =
+    if model.help == () || !any(help_tabs(model.config.views), (tab) => tab.name == name) => (model, []) else => show_help_tab(model, name)
+
+/// A digit: the tab of the view that has it.
+share fn pick_help_view(model: Model, place: Int) -> (Model, [Map]) =
+    if place >= len(model.config.views) => (model, []) else => pick_help_tab(model, model.config.views[place])
 
 /// ← and →, or Tab: the tab before or after, around the ends.
-share fn step_help_tab(model: Model, step: Int) -> (Model, [Map]) = {
-    if model.help == () => return (model, [])
-    let at = first(filter(0..len(HELP_TABS), (index) => HELP_TABS[index].name == model.help)) ?? 0
-    pick_help_tab(model, (at + step + len(HELP_TABS)) % len(HELP_TABS))
-}
+share fn step_help_tab(model: Model, step: Int) -> (Model, [Map]) =
+    if model.help == () => (model, []) else => pick_help_tab(model, next_in(map(help_tabs(model.config.views), (tab) => tab.name), model.help, step))
 
 /// Esc or ?: the help closed, and the focus back where it was.
 share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [focus(focus_under(model))])
@@ -98,6 +96,7 @@ share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [
 // What has the focus under the help.
 fn focus_under(model: Model) -> String =
     if model.tour != () => "tour:next"
+    else if model.view_choices != () => VIEW_LIST_KEY
     else if model.gallery != () => "gallery:list"
     else if model.menu != () => "menu:entry:0"
     else if model.market.is_explaining => "explain:action:0"
@@ -113,7 +112,7 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
     "general" => [group("", general_bindings())],
     "dialogs" => [
         group("Search", keys_in("find")), group("The command line and filters", keys_in("input")), group("Comparing, and picking peers", keys_in("picker")),
-        group("Themes", keys_in("themes")), group("The tour", keys_in("tour")), group("After g, while the next key is awaited", keys_in("prefix")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
+        group("Themes", keys_in("themes")), group("Choosing your views", keys_in("views") + keys_in("views:dialog")), group("The tour", keys_in("tour")), group("After g, while the next key is awaited", keys_in("prefix")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
     ],
     "system" => [group("The System view", keys_in("system:page")), group("The panel", keys_in("system"))],
     "reader" => [group("", keys_in("reader")), group("Highlighting (v)", keys_in("reader:mark"))],
@@ -193,27 +192,28 @@ let HEADING = { fg: "heading", bold: true }
 share fn draw_help(model: Model, width: Int, height: Int) -> [Map] = {
     if model.help == () => return []
     let room = min(WIDEST, width - 4) - SIDE_CELLS
-    let tabs = tab_rows(room)
+    let every_tab = help_tabs(model.config.views)
+    let tabs = tab_rows(every_tab, room)
     let rows = clamp(height - ROWS_AROUND - len(tabs), 3, MOST_ROWS)
     let lines = map(enumerate(help_lines(help_groups(model.help, if model.mode == "work" => "work" else => model.market.view.tab), room)), ((index, spans)) => rich(spans, { key: "help:line:" + to_string(index), truncate: "end" }))
     let body = box({ key: "help:lines", height: rows, context: "help" }, [viewport(body_key(model.help), column(lines, { key: "help:column" }), (), { label: "Keys" })])
     [dialog("Keys", column(map(enumerate(tabs), ((index, row)) => draw_tab_row(row, index, model.help)) + [text("help:gap", ""), body], { key: "help:page" }), [], { key: "help", width: min(WIDEST, width - 4), modal: true })]
 }
 
-// The tabs' places in rows that fit `room`.
-fn tab_rows(room: Int) -> [[Int]] = fold(0..len(HELP_TABS), [[]], (rows, index) => {
+// The tabs in rows that fit `room`.
+fn tab_rows(tabs: [HelpTab], room: Int) -> [[HelpTab]] = fold(tabs, [[]], (rows, tab) => {
     let current = last(rows)
-    let taken = sum([0] + map(current, (place) => tab_width(place) + TAB_GAP))
-    if len(current) > 0 && taken + tab_width(index) > room => rows + [[index]] else => take(rows, len(rows) - 1) + [current + [index]]
+    let taken = sum([0] + map(current, (earlier) => tab_width(earlier) + TAB_GAP))
+    if len(current) > 0 && taken + tab_width(tab) > room => rows + [[tab]] else => take(rows, len(rows) - 1) + [current + [tab]]
 })
 
-fn tab_width(index: Int) -> Int = text_width(HELP_TABS[index].digit + " " + HELP_TABS[index].label)
+fn tab_key_words(tab: HelpTab) -> String = if tab.digit == "" => "" else => tab.digit + " "
+fn tab_width(tab: HelpTab) -> Int = text_width(tab_key_words(tab) + tab.label)
 
-fn draw_tab_row(places: [Int], row_index: Int, shown: String) -> Map =
-    box({ key: "help:tabs:" + to_string(row_index), dir: "row", gap: TAB_GAP, height: 1 }, map(places, (place) => {
-        let tab = HELP_TABS[place]
+fn draw_tab_row(tabs: [HelpTab], row_index: Int, shown: String) -> Map =
+    box({ key: "help:tabs:" + to_string(row_index), dir: "row", gap: TAB_GAP, height: 1 }, map(tabs, (tab) => {
         let is_shown = tab.name == shown
-        rich([(tab.digit + " ", if is_shown => "accent" else => "muted"), (tab.label, if is_shown => { fg: "fg", bold: true, underline: true } else => "muted")], { key: "help:tab:" + tab.name, width: tab_width(place), on_click: "help.tab:" + to_string(place) })
+        rich([(tab_key_words(tab), if is_shown => "accent" else => "muted"), (tab.label, if is_shown => { fg: "fg", bold: true, underline: true } else => "muted")], { key: "help:tab:" + tab.name, width: tab_width(tab), on_click: "help.tab:" + tab.name })
     }))
 
 /// Groups as lines `width` cells wide: the keys in a column, what they

@@ -12,6 +12,7 @@ share type Clock = { label: String, zone: String }
 share type Config = {
     theme: String,
     layout: String,
+    views: [String],
     open_command: String,
     hn: { tabs: [String], stories: Int, refresh_minutes: Int },
     feeds: { refresh_minutes: Int },
@@ -31,6 +32,9 @@ share let THEMES = ["auto", "ink", "paper", "terminal"]
 
 /// The layouts the dashboard can take.
 share let LAYOUTS = ["overview", "reading", "markets", "focus", "today"]
+
+/// Every view, in the order they start in: the first is 0.
+share let DEFAULT_VIEWS = ["today", "hn", "headlines", "feeds", "markets", "todos", "system", "topics"]
 
 /// The feeds a first run follows, so the Feeds panel is not empty; the
 /// reader replaces them with `ohmen import feeds.opml` or `:feed`.
@@ -71,6 +75,10 @@ theme = \"auto\"
 
 # The layout ohmen opens in: overview, reading, markets, focus or today.
 layout = \"overview\"
+
+# The views, in order: the first is 0 on the keyboard, the next 1. One
+# left out is hidden; / still finds it. g v changes this inside ohmen.
+views = [\"today\", \"hn\", \"headlines\", \"feeds\", \"markets\", \"todos\", \"system\", \"topics\"]
 
 # The command that opens a link. Empty: `open` on macOS, `xdg-open` elsewhere.
 open_command = \"\"
@@ -154,33 +162,51 @@ share let DEFAULT_TABLE_COLUMNS = ["last", "percent", "week", "month", "ytd", "p
 let MOST_CLOCKS = 3
 
 /// `text` (a config.toml) with `key` in `[section]` set to the list of
-/// `values`: the line replaced where it is, else added under the
-/// section's header, else a new section at the end. Every other line,
-/// comment and blank is kept as it was.
-share fn config_text_with_list(text: String, section: String, key: String, values: [String]) -> String = {
-    let setting = key + " = [" + str.join(map(values, (value) => "\"" + value + "\""), ", ") + "]"
+/// `values`.
+share fn config_text_with_list(text: String, section: String, key: String, values: [String]) -> String = config_text_with(text, section, key, toml_list(values))
+
+/// `text` with the top-level `key` set to the string `value`.
+share fn config_text_with_value(text: String, key: String, value: String) -> String = config_text_with(text, "", key, toml_text(value))
+
+/// `text` with the views shown, in order.
+share fn config_text_with_views(text: String, views: [String]) -> String = config_text_with(text, "", "views", toml_list(views))
+
+/// A string and a list of them as TOML writes them.
+share fn toml_text(value: String) -> String = "\"" + (value |> str.replace("\\", "\\\\") |> str.replace("\"", "\\\"")) + "\""
+share fn toml_list(values: [String]) -> String = "[" + str.join(map(values, toml_text), ", ") + "]"
+
+/// `text` with `key` in `[section]` (`""`: above every section) set to
+/// `value`, written as TOML. The setting is replaced where it is, over
+/// all its lines when it is a list of several; else it is added under
+/// the section's header, in a new section at the end, or above the first
+/// one. Every other line, comment and blank is kept as it was.
+share fn config_text_with(text: String, section: String, key: String, value: String) -> String = {
+    let setting = key + " = " + value
     let lines = str.split(text, "\n")
     let header = "[" + section + "]"
-    let header_at = first(filter(0..len(lines), (index) => str.trim(lines[index]) == header))
+    let header_at = if section == "" => -1 else => first(filter(0..len(lines), (index) => str.trim(lines[index]) == header))
     if header_at == () => return str.trim_end(text) + "\n\n" + header + "\n" + setting + "\n"
-    let section_end = first(filter((header_at + 1)..len(lines), (index) => str.starts_with(str.trim(lines[index]), "["))) ?? len(lines)
-    let key_at = first(filter((header_at + 1)..section_end, (index) => is_setting_line(lines[index], key)))
-    let changed = if key_at != () => col.set(lines, key_at, setting)
-        else => take(lines, header_at + 1) + [setting] + skip(lines, header_at + 1)
+    let section_start = header_at + 1
+    let section_end = first(filter(section_start..len(lines), (index) => is_header_line(lines, section_start, index))) ?? len(lines)
+    let key_at = first(filter(section_start..section_end, (index) => is_setting_line(lines[index], key)))
+    let changed = if key_at != () => take(lines, key_at) + [setting] + skip(lines, setting_end(lines, key_at))
+        else if section == "" => {
+            // above the first section and the comment that goes with it
+            let mut place = section_end
+            while place > 0 && str.starts_with(str.trim(lines[place - 1]), "#") { place = place - 1 }
+            take(lines, place) + [setting, ""] + skip(lines, place)
+        } else => take(lines, section_start) + [setting] + skip(lines, section_start)
     str.join(changed, "\n")
 }
 
-/// `text` with the top-level `key` set to the string `value`: the line
-/// replaced where it is, else added before the first section. Every
-/// other line is kept as it was.
-share fn config_text_with_value(text: String, key: String, value: String) -> String = {
-    let setting = key + " = \"" + value + "\""
-    let lines = str.split(text, "\n")
-    let first_section = first(filter(0..len(lines), (index) => str.starts_with(str.trim(lines[index]), "["))) ?? len(lines)
-    let key_at = first(filter(0..first_section, (index) => is_setting_line(lines[index], key)))
-    let changed = if key_at != () => col.set(lines, key_at, setting)
-        else => take(lines, first_section) + [setting, ""] + skip(lines, first_section)
-    str.join(changed, "\n")
+// A line that starts a section: not one of a list written over several.
+fn is_header_line(lines: [String], from: Int, index: Int) -> Bool = str.starts_with(lines[index], "[") && len(filter(from..index, (earlier) => str.contains(lines[earlier], "=") && setting_end(lines, earlier) > index)) == 0
+
+// The line after a setting: past the closing bracket of its list.
+fn setting_end(lines: [String], start: Int) -> Int = {
+    let value = str.trim(str.join(skip(str.split(lines[start], "="), 1), "="))
+    if !str.starts_with(value, "[") || str.starts_with(str.trim(lines[start]), "#") || str.contains(value, "]") => return start + 1
+    (first(filter((start + 1)..len(lines), (index) => str.contains(lines[index], "]"))) ?? start) + 1
 }
 
 fn is_setting_line(line: String, key: String) -> Bool = {
@@ -212,6 +238,7 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
     Ok({
         theme: theme,
         layout: layout,
+        views: views_setting(table.views)?,
         open_command: string_setting(table.open_command, "open_command", "")?,
         hn: {
             tabs: string_list_setting(hn.tabs, "hn.tabs", ["top", "best", "new", "ask", "show"])?,
@@ -252,6 +279,14 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
 
 /// Does the config ask for weather (a place set)?
 share fn wants_weather(config: Config) -> Bool = config.weather.latitude != 0.0 || config.weather.longitude != 0.0
+
+fn views_setting(value: Any) -> Result<[String], String> = {
+    let views = col.unique(string_list_setting(value, "views", DEFAULT_VIEWS)?)
+    let unknown = filter(views, (name) => !contains(DEFAULT_VIEWS, name))
+    if len(unknown) > 0 => Err(`views has ${unknown[0]}: use ${str.join(DEFAULT_VIEWS, ", ")}`)
+    else if len(views) == 0 => Err("views is empty: one view has to stay")
+    else => Ok(views)
+}
 
 fn clocks_setting(value: Any) -> Result<[Clock], String> = {
     if value == () => return Ok([{ label: "Local", zone: "local" }])

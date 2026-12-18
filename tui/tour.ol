@@ -3,6 +3,7 @@
 //! Enter on Next moves on, ← goes back a card, Esc closes it; once
 //! closed it is not shown again. g t (or :tour) shows it again.
 
+use tui.view_names { view_named, digit_of_view }
 use heddle { dialog, text, column, box, button, focus }
 use core.store { save_meta }
 use tui.model { Boot, Model, panel_key }
@@ -11,12 +12,12 @@ use tui.common { store_effect }
 /// A card: its title and its lines.
 share type TourCard = { title: String, lines: [String] }
 
-/// The cards, in order.
-share let TOUR_CARDS = [
+/// The cards, in order, with the keys `views` gives.
+share fn tour_cards(views: [String]) -> [TourCard] = [
     { title: "The panels", lines: [
-        "The line under the clock has every view and its key: 0 to 7.",
+        "The line under the clock has every view and its key.", `0 is ${view_named(views[0]).title}.`,
         "Tab walks the panels; a click on a name works too.",
-        "z zooms the panel you are on, L changes the layout.",
+        "z zooms a panel, L changes the layout, g v picks your views.",
     ] },
     { title: "In and back", lines: [
         "Enter opens what is selected: a story, an article, a symbol.",
@@ -24,8 +25,8 @@ share let TOUR_CARDS = [
         "Esc never quits. g r lists the places you have been.",
     ] },
     { title: "Today and Topics", lines: [
-        "0 is Today: the brief, the agenda and the weather.",
-        "7 is Topics: the words and industries you follow, and what you saved.",
+        key_to(views, "today", "g d") + " is Today: the brief, the agenda and the weather.",
+        key_to(views, "topics", "g w") + " is Topics: the words and industries you follow, and what you saved.",
         "[ and ] go through their tabs. W on a story or symbol opens its topic.",
     ] },
     { title: "A symbol's page", lines: [
@@ -34,7 +35,7 @@ share let TOUR_CARDS = [
         "↑ and ↓ step to the next symbol; , and . move a cursor on the chart.",
     ] },
     { title: "System", lines: [
-        "6 is the machine: CPU, memory, network, disk, battery.",
+        key_to(views, "system", "g s") + " is the machine: CPU, memory, network, disk, battery.",
         "Enter, z or g s open the System view: graphs, then the processes.",
         "Enter shows one's command, folder and ports; x asks it to stop.",
     ] },
@@ -48,14 +49,21 @@ share let TOUR_CARDS = [
 let TOUR_WIDTH = 64
 let NEXT_ACTION_KEY = "tour:next"
 
+// The digit of a view, or the other way to it when it is hidden.
+fn key_to(views: [String], name: String, other_way: String) -> String = {
+    let digit = digit_of_view(views, name)
+    if digit == "" => other_way else => digit
+}
+
 /// The tour's card over the screen, or nothing when it is closed.
 share fn draw_tour(model: Model) -> [Map] = {
     if model.tour == () => return []
-    let at = clamp(model.tour, 0, len(TOUR_CARDS) - 1)
-    let card = TOUR_CARDS[at]
-    let is_last = at == len(TOUR_CARDS) - 1
+    let cards = tour_cards(model.config.views)
+    let at = clamp(model.tour, 0, len(cards) - 1)
+    let card = cards[at]
+    let is_last = at == len(cards) - 1
     let lines = map(enumerate(card.lines), ((index, line)) => text("tour:line:" + to_string(index), line, { wrap: true }))
-    let counter = text("tour:counter", `${at + 1} of ${len(TOUR_CARDS)}   ← → move   esc closes`, { style: "muted" })
+    let counter = text("tour:counter", `${at + 1} of ${len(cards)}   ← → move   esc closes`, { style: "muted" })
     // The buttons sit in the tour's own key context, so its keys work
     // while either has the focus.
     let buttons = if is_last => [button(NEXT_ACTION_KEY, "Done", "tour.close")] else => [button(NEXT_ACTION_KEY, "Next", "tour.next"), button("tour:skip", "Skip", "tour.close")]
@@ -68,7 +76,7 @@ share fn open_tour(model: Model) -> (Model, [Map]) = ({ ...model, tour: 0 }, [fo
 
 /// The next card, or the end of the tour after the last.
 share fn next_card(boot: Boot, model: Model) -> (Model, [Map]) =
-    if (model.tour ?? 0) + 1 >= len(TOUR_CARDS) => close_tour(boot, model)
+    if (model.tour ?? 0) + 1 >= len(tour_cards(model.config.views)) => close_tour(boot, model)
     else => ({ ...model, tour: model.tour + 1 }, [focus(NEXT_ACTION_KEY)])
 
 /// The card before.

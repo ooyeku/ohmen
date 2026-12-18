@@ -5,6 +5,8 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.view_editor { draw_view_editor }
+use tui.view_names { digit_of_view }
 use tui.prefix { with_prefix_panel, listening_for_key }
 use tui.view_strip { draw_view_strip }
 use tui.highlights { marked_lines, picked_note }
@@ -30,7 +32,6 @@ use tui.market_lists { market_tabs, market_tab_row }
 use tui.market_page { draw_market_page }
 use tui.help { draw_help }
 use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
-use tui.keys { PANEL_DIGITS }
 use tui.tour { draw_tour }
 use tui.work_timer { draw_work, work_todo, is_todo_note, seconds_left }
 use tui.system_page { draw_system_page, system_panel_lines }
@@ -112,7 +113,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -213,10 +214,18 @@ fn found_facts(model: Model, found: Map) -> [(String, Any)] = {
     let words = match candidate.kind {
         "todo" => if candidate.state == "done" => "done" else => "to-do",
         "symbol" => candidate.words,
+        "view" => view_facts(model, candidate.ref),
+        "topic" => "topic",
         _ => (if item == () || item.source == "" => (if candidate.kind == "hn" => "Hacker News" else => "") else => item.source)
             + (if candidate.time > 0 => "  " + age_words(candidate.time, model.now) else => ""),
     }
     [(words, "muted")]
+}
+
+// A view found: its digit, or that it is hidden.
+fn view_facts(model: Model, ref: String) -> String = {
+    let name = if str.starts_with(ref, "panel:") => str.replace(ref, "panel:", "") else => str.substring(ref, 0, str.index_of(ref, ":") ?? 0)
+    if name == "open" => "" else if contains(model.config.views, name) => digit_of_view(model.config.views, name) else => "hidden"
 }
 
 fn found_line(index: Int, selected: Bool, left: [(String, Any)], right: [(String, Any)], width: Int) -> Map = {
@@ -396,10 +405,10 @@ fn quiet_style(style: Any) -> Any =
 /// its name; the focused one's lit, the digit in the same light. Cut
 /// short, the title loses its end, never the digit.
 share fn panel_title(model: Model, panel: String, focused: Bool) -> [(String, Any)] = {
-    let digit = PANEL_DIGITS[panel]
+    let digit = digit_of_view(model.config.views, panel)
     let words = PANEL_TITLES[panel]
-    if focused => if digit == () => focused_title(words) else => [(" " + digit + " ", { fg: "focus", reverse: true }), (words + " ", { fg: "focus", reverse: true, bold: true })]
-    else => (if digit == () => [] else => [(digit + " ", "muted")]) + [(words, { fg: "heading", bold: true })]
+    if focused => if digit == "" => focused_title(words) else => [(" " + digit + " ", { fg: "focus", reverse: true }), (words + " ", { fg: "focus", reverse: true, bold: true })]
+    else => (if digit == "" => [] else => [(digit + " ", "muted")]) + [(words, { fg: "heading", bold: true })]
 }
 
 /// A panel's tabs in its top edge, `width` cells of it, each span with
@@ -588,7 +597,7 @@ fn build_bottom_line(model: Model, width: Int) -> Map = {
     let hints_shown = shown_hints(model, hints, width)
     let keys_width = spans_width(hint_spans(hints_shown, width))
     let status_room = max(0, width - keys_width - 1)
-    let status = rich(truncate_spans(status_spans(model), max(0, status_room - STATUS_GAP)), { key: "status", truncate: "end", width: status_room })
+    let status = rich(if status_room < LEAST_STATUS => [] else => truncate_spans(status_spans(model), status_room - STATUS_GAP), { key: "status", truncate: "end", width: status_room })
     row([status] + hint_nodes(hints_shown) + [text("status:end", " ", { width: 1 })], { key: "bottom", height: 1, width: "fill" })
 }
 
@@ -603,11 +612,14 @@ fn hint_nodes(hints: [Hint]) -> [Map] = flatten(map(enumerate(hints), ((index, h
 
 // The hints the bottom line has room for beside the status.
 fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
-    let key_room = max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
+    // the keys of a list that has its own matter more than the status
+    let key_room = if model.view_choices != () => width else => max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
     kept_hints(hints, key_room - 1)
 }
 
 let STATUS_GAP = 3
+// Less room than this says nothing of the status.
+let LEAST_STATUS = 12
 
 fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else if is_todo_note(model.command_purpose) => "Note " else if is_topic_purpose(model.command_purpose) => topic_prompt(model) else => match model.command_purpose {
     "symbol" => "Add symbol ",

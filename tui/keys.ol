@@ -3,8 +3,8 @@
 //! the link, m marks read or unread, a adds what the panel holds (a
 //! symbol, a to-do, a feed). Everywhere: / searches everything (Tab
 //! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
-//! r refreshes, u undoes, z zooms, L changes the layout, 0 is Today, 1–6
-//! reach the panels, 7 is Topics, h or Backspace goes back and l forward, g r lists
+//! r refreshes, u undoes, z zooms, L changes the layout, the digits reach
+//! the views in the order of the settings, h or Backspace goes back and l forward, g r lists
 //! the recent places, ? shows the keys of the view you are in (tui/help.ol),
 //! q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
@@ -17,6 +17,7 @@
 //! narrows). tui/hints.ol picks, for what is on screen, the hinted keys
 //! that really fire there, so the line cannot name a key that does not.
 
+use core.config { DEFAULT_VIEWS }
 use heddle { key }
 use tui.model { is_page }
 
@@ -180,20 +181,11 @@ let BOUND_KEYS = [
     key(["pageup", "ctrl+u", "b"], "Page up", "heddle.scroll:page-", { when: "help" }),
     key(["pagedown", "ctrl+d", "space"], "Page down", "heddle.scroll:page+", { when: "help" }),
     hinted(key(["esc", "?", "q"], "Close the help", "help.close", { when: "help" }), "close", 2),
-    // a view's number, which for a panel is the one it has everywhere
-    key(["1"], "Hacker News' keys", "help.tab:0", { when: "help", hidden: true }),
-    key(["2"], "Headlines' keys", "help.tab:1", { when: "help", hidden: true }),
-    key(["3"], "Feeds' keys", "help.tab:2", { when: "help", hidden: true }),
-    key(["4"], "Markets' keys", "help.tab:3", { when: "help", hidden: true }),
-    key(["5"], "To-dos' keys", "help.tab:4", { when: "help", hidden: true }),
-    key(["6"], "System's keys", "help.tab:5", { when: "help", hidden: true }),
-    key(["0"], "Today's keys", "help.tab:6", { when: "help", hidden: true }),
-    key(["7"], "Topics' keys", "help.tab:7", { when: "help", hidden: true }),
-    key(["r"], "The reader's keys", "help.tab:8", { when: "help", hidden: true }),
-    key(["s"], "A symbol page's keys", "help.tab:9", { when: "help", hidden: true }),
-    key(["c"], "The chart's keys", "help.tab:10", { when: "help", hidden: true }),
-    key(["e"], "The keys that work everywhere", "help.tab:11", { when: "help", hidden: true }),
-    key(["i"], "The dialogs' keys", "help.tab:12", { when: "help", hidden: true }),
+    key(["r"], "The reader's keys", "help.tab:reader", { when: "help", hidden: true }),
+    key(["s"], "A symbol page's keys", "help.tab:symbol", { when: "help", hidden: true }),
+    key(["c"], "The chart's keys", "help.tab:chart", { when: "help", hidden: true }),
+    key(["e"], "The keys that work everywhere", "help.tab:general", { when: "help", hidden: true }),
+    key(["i"], "The dialogs' keys", "help.tab:dialogs", { when: "help", hidden: true }),
 
     hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
     hinted(key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }), "choose", 2),
@@ -262,13 +254,6 @@ let BOUND_KEYS = [
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
-    // ? lists the six as one line: each panel shows its own number
-    key(["1"], "Hacker News", "focus_panel:hn", { hidden: true }),
-    key(["2"], "Headlines", "focus_panel:headlines", { hidden: true }),
-    key(["3"], "Feeds", "focus_panel:feeds", { hidden: true }),
-    key(["4"], "Markets", "focus_panel:markets", { hidden: true }),
-    key(["5"], "To-dos", "focus_panel:todos", { hidden: true }),
-    key(["6"], "System", "focus_panel:system", { hidden: true }),
     hinted(key(["/"], "Search everything: stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
     key(["ctrl+f"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),
@@ -284,20 +269,36 @@ let BOUND_KEYS = [
     key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
     key(["g t"], "Take the tour again", "tour.open"),
-    key(["0", "g d"], "Go to Today: the brief, the agenda, the weather", "go:today"),
-    key(["7", "g w"], "Go to Topics: the words and industries you follow", "go:topics"),
+    key(["g d"], "Go to Today: the brief, the agenda, the weather", "go:today"),
+    key(["g w"], "Go to Topics: the words and industries you follow", "go:topics"),
     key(["g l"], "Go to Saved, your library: what you kept to read", "topics.open:saved"),
     key(["W"], "Open the topic this story or symbol belongs to", "topics.of_this"),
     key(["g s"], "The System view", "system.open"),
+    key(["g v"], "Choose your views: show, hide, order and number them", "views.open"),
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     hinted(key(["?"], "The keys of the view you are in", "help.open"), "keys", 0),
     key(["q"], "Quit", "quit"),
+
+    hinted(key(["j", "down"], "Next view", "views.move:1", { when: "views" }), "select", 4),
+    hinted(key(["k", "up"], "Previous view", "views.move:-1", { when: "views" }), "select", 4),
+    hinted(key(["space"], "Show or hide the view (or click its box)", "views.toggle", { when: "views" }), "show or hide", 2),
+    hinted(key(["J", "shift+down"], "Move the view down (or drag it)", "views.shift:1", { when: "views" }), "move", 3),
+    hinted(key(["K", "shift+up"], "Move the view up", "views.shift:-1", { when: "views" }), "move", 3),
+    hinted(key(["enter"], "Keep the views", "views.keep", { when: "views:dialog" }), "keep", 1),
+    hinted(key(["esc", "q"], "Leave the views as they were", "views.close", { when: "views:dialog" }), "cancel", 1),
 
     // Esc, and the keys that type nothing, end the wait for a sequence's
     // second key; one that types is `prefix.key`
     hinted(key(["esc"], "Stop waiting for the next key", "prefix.close", { when: "prefix" }), "cancel", 1),
     key(["enter", "tab", "shift+tab", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown"], "Stop waiting for the next key", "prefix.close", { when: "prefix", hidden: true }),
 ]
+
+// A digit for each view: which one it opens is the settings' order, so
+// the line under the clock names it. In the help it is that view's tab.
+let DIGIT_KEYS = flatten(map(0..len(DEFAULT_VIEWS), (place) => [
+    key([to_string(place)], `Go to view ${place}, as the line of views numbers them`, "view.at:" + to_string(place), { hidden: true }),
+    key([to_string(place)], `The keys of view ${place}`, "help.view:" + to_string(place), { when: "help", hidden: true }),
+]))
 
 // The keys that start a sequence in the table above: `g`.
 let PREFIX_CHORDS = col.unique(flatten(map(BOUND_KEYS, (binding) => map(filter(binding.keys, (chord) => str.contains(chord, " ")), (chord) => first(str.split(chord, " "))))))
@@ -307,17 +308,4 @@ let IS_NOT_WAITING = (model) => model.prefix == ()
 
 /// The key table. Each key that starts a sequence is also bound by
 /// itself, so ohmen hears it and can show what may follow (tui/prefix.ol).
-share let OHMEN_KEYS = BOUND_KEYS + map(PREFIX_CHORDS, (chord) => key([chord], `What can follow ${chord}`, "prefix.start:" + chord, { when: IS_NOT_WAITING, hidden: true }))
-
-/// The digit that focuses each panel, read from the bindings above so a
-/// panel's title can never show a number that does something else. A
-/// panel with no digit of its own has no entry.
-share let PANEL_DIGITS: Map<String, String> = fold(OHMEN_KEYS, #{}, (digits, binding) =>
-    if binding.when == () && binding.msg.tag == "focus_panel" && len(binding.keys) == 1 && str.length(binding.keys[0]) == 1 && str.contains("123456789", binding.keys[0])
-        => map_set(digits, binding.msg.arg, binding.keys[0])
-    else => digits)
-
-/// The digit of every view, the panels' with Today's and Topics', read
-/// from the bindings too.
-share let VIEW_DIGITS: Map<String, String> = fold(OHMEN_KEYS, PANEL_DIGITS, (digits, binding) =>
-    if binding.when == () && binding.msg.tag == "go" => map_set(digits, binding.msg.arg, binding.keys[0]) else => digits)
+share let OHMEN_KEYS = BOUND_KEYS + DIGIT_KEYS + map(PREFIX_CHORDS, (chord) => key([chord], `What can follow ${chord}`, "prefix.start:" + chord, { when: IS_NOT_WAITING, hidden: true }))

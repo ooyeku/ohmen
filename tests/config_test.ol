@@ -65,3 +65,14 @@ test "OPML: feeds in folders read in, and written back the same" {
     assert_eq(feeds, [{ url: "https://ars.example/rss", title: "Ars", folder: "Tech" }, { url: "https://loose.example/feed", title: "Loose & Free", folder: "" }])
     assert_eq(parse_opml(feeds_to_opml(feeds)), feeds)
 }
+
+test "views are known names, once each, and one stays; a setting is replaced over all its lines" {
+    use core.config { DEFAULT_VIEWS, config_text_with_views, config_text_with }
+    assert_eq(default_config().views, DEFAULT_VIEWS)
+    assert_eq(unwrap(config_from_text("views = [\"feeds\", \"hn\", \"feeds\"]")).views, ["feeds", "hn"])
+    for wrong in ["views = []", "views = [\"mail\"]"] { assert(is_err(config_from_text(wrong)), wrong) }
+    let written = "# mine\nviews = [\n  \"hn\",\n  \"feeds\",\n]\n\n# news\n[hn]\nstories = 9\n"
+    assert_eq(config_text_with_views(written, ["today"]), "# mine\nviews = [\"today\"]\n\n# news\n[hn]\nstories = 9\n")
+    assert_eq(config_text_with_views("theme = \"ink\"\n\n# news\n[hn]\nstories = 9\n", ["hn"]), "theme = \"ink\"\n\nviews = [\"hn\"]\n\n# news\n[hn]\nstories = 9\n")
+    assert_eq(unwrap(config_from_text(config_text_with(DEFAULT_CONFIG_TEXT, "weather", "latitude", "42.5"))).weather.latitude, 42.5)
+}

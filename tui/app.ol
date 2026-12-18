@@ -10,6 +10,7 @@
 //! store in `boot` (a test) nothing is written, and a test answers the
 //! fetchers' tags itself.
 
+use tui.view_editor { open_view_editor, close_view_editor, keep_views, move_in_views, toggle_view, shift_view, drag_view, click_view }
 use tui.prefix { start_prefix, show_prefix, close_prefix, message_after_prefix, begin_pause }
 use core.topics { title_text }
 use core.library { entry_of }
@@ -29,7 +30,7 @@ use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selecte
 use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
 use tui.frame { TITLE_COLUMN, framed_row_width }
 use heddle { text_width }
-use tui.plan { layout_panels, with_tops, body_rows }
+use tui.plan { layout_panels, with_tops, body_rows, offered_layouts }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
@@ -46,7 +47,7 @@ use tui.market_table { column_at, is_table_shown }
 use core.providers.filings { Filing }
 use fetch.net { with_access }
 use tui.market_page { page_title, with_tab_lines }
-use tui.help { open_help, pick_help_tab, step_help_tab, close_help }
+use tui.help { open_help, pick_help_tab, step_help_tab, close_help, pick_help_view }
 use tui.market_export { export_page, on_exported }
 use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
 use tui.market_tabs { pick_page_tab, scroll_page }
@@ -98,10 +99,10 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
-    "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
+    "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
@@ -115,11 +116,16 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let first_run = boot.store != () && (boot.meta ?? #{}).tour_seen != true
     let fresh = { ...new_model(boot), tour: if first_run => 0 else => () }
     // Today is a page of its own, with the overview behind it.
-    let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => fresh
+    let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => on_a_shown_panel(boot, fresh)
     let (scheduled, effects) = due_effects(boot, model)
     if boot.animate != true => return (scheduled, effects + [focus(first_focus(model))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
+
+// The layout's own first panel when Hacker News isn't in it, or with
+// every panel hidden the first view.
+fn on_a_shown_panel(boot: Boot, model: Model) -> Model =
+    if contains(layout_panels(model.layout, model.config.views), model.focus) => model else => switch_layout(boot, model, model.layout)[0]
 
 // Enter on a note: the command line with its words.
 fn change_note(model: Model) -> (Model, [Map]) = {
@@ -207,7 +213,7 @@ fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if mod
     "history.recent" => open_recent(model),
     _ => {
         let (changed, effects) = if model.mode == "recent" => in_recent(boot, model, message) else => route(boot, model, message)
-        (with_place_recorded(changed), effects)
+        (with_place_recorded(with_hidden_zoomed(changed)), effects)
     },
 }
 
@@ -273,6 +279,19 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "prefix.key" => (model, []),
     "prefix.close" => close_prefix(model),
     "go" => go_to_view(boot, model, message.arg),
+    "view.at" => if message.arg >= len(model.config.views) => (model, []) else => go_to_view(boot, model, model.config.views[message.arg]),
+    "views.open" => open_view_editor(model),
+    "views.move" => (move_in_views(model, message.arg), []),
+    "views.toggle" => (toggle_view(model), []),
+    "views.shift" => (shift_view(model, message.arg), []),
+    "views.drag" => (drag_view(model, message.arg), []),
+    "views.pick" => (click_view(model, message), []),
+    "views.keep" => {
+        let (kept, effects) = keep_views(boot, model)
+        let (moved, move_effects) = off_hidden_panel(boot, kept)
+        (moved, effects + move_effects)
+    },
+    "views.close" => close_view_editor(model),
     "topics.of_this" => open_topic_of_this(boot, model),
     "topics.open" => open_topics(boot, model, message.arg),
     "topics.step" => step_topic(boot, model, message.arg),
@@ -294,7 +313,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "today.add" => open_command_line(model, if model.today_tab == "weather" => "weather " else => "add todo ", ()),
     "today.drop" => drop_place(boot, model),
     "agenda.span" => next_agenda_span(model),
-    "agenda.shift" => shift_agenda(model, message.arg),
+    "agenda.shift" => if message.arg == 0 && model.config.views[0] != "today" && (model.today_tab != "agenda" || model.agenda_day == ()) => go_to_view(boot, model, model.config.views[0]) else => shift_agenda(model, message.arg),
     "feed.star" => star_feed(boot, model),
     "table.reverse" => reverse_table(boot, model),
     "table.columns" => open_command_line(model, columns_command(model), ()),
@@ -322,6 +341,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "tour.open" => open_tour(model),
     "help.open" => open_help(model),
     "help.tab" => pick_help_tab(model, message.arg),
+    "help.view" => pick_help_view(model, message.arg),
     "help.step" => step_help_tab(model, message.arg),
     "help.close" => close_help(model),
     "system.open" => open_system_view(boot, model),
@@ -383,7 +403,6 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "input.escape" => if model.command_purpose == "symbol" => (close_symbol_box(model), [focus(panel_key(model.focus))])
         else if model.command != () => close_command_line(model)
         else => clear_filter(model),
-    "focus_panel" => focus_panel(model, message.arg),
     "filter.start" => start_filter(model),
     "filter.edit" => edit_filter(model, message.arg),
     "command.open" => open_command_line(model, "", ()),
@@ -411,8 +430,9 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     // The System panel zooms to the System view, and z there comes back.
     "zoom" => if model.mode == "system" || is_page(model.mode) => go_back(boot, model)
         else if model.focus == "system" && model.mode != "zoom" => open_system_view(boot, model)
+        else if model.mode == "zoom" && !contains(model.config.views, model.focus) => switch_layout(boot, model, model.layout)
         else => ({ ...model, mode: if model.mode == "zoom" => "dashboard" else => "zoom" }, [focus(panel_key(model.focus))]),
-    "layout.next" => switch_layout(model, next_in(["overview", "reading", "markets", "focus"], model.layout)),
+    "layout.next" => switch_layout(boot, model, next_in(offered_layouts(model.config.views), model.layout)),
     "quit" => quit_after_saving(boot, model),
     "quit.saved" => (model, [quit()]),
     "tick" => (model, [task("now", read_clock)]),
@@ -445,7 +465,11 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "copied" => with_notice(model, if message.error == () => "Copied the link" else => "Could not copy: " + show(message.error)),
     "notice.clear" => ({ ...model, notice: "" }, []),
     "config.changed" => (model, if boot.config_path == () => [] else => [read_file("config.read", boot.config_path)]),
-    "config.read" => on_config_read(boot, model, message),
+    "config.read" => {
+        let (read, effects) = on_config_read(boot, model, message)
+        let (moved, move_effects) = if read.config.views == model.config.views => (read, []) else => off_hidden_panel(boot, read)
+        (moved, effects + move_effects)
+    },
     "heddle.resize" => (with_reader_lines({ ...model, size: message.arg }), []),
     "heddle.focused" => on_focus_moved(boot, model, message.key),
     _ => (model, []),
@@ -702,23 +726,38 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
 fn go_to_view(boot: Boot, model: Model, name: String) -> (Model, [Map]) = match name {
     "today" => open_today(model, "brief"),
     "topics" => open_topics(boot, model, "topics"),
-    _ => if contains(PANELS, name) => focus_panel({ ...model, reader: (), command: (), filter: () }, name) else => (model, []),
+    _ => if contains(PANELS, name) => focus_panel(boot, { ...model, reader: (), command: (), filter: () }, name) else => (model, []),
 }
 
-fn focus_panel(model: Model, panel: String) -> (Model, [Map]) = {
-    let shown = if model.mode == "zoom" || model.size[0] < 100 => PANELS else => layout_panels(model.layout)
-    if !contains(shown, panel) => return switch_layout({ ...model, focus: panel }, "overview")
+// A hidden panel has the window to itself.
+fn focus_panel(boot: Boot, model: Model, panel: String) -> (Model, [Map]) = {
+    let views = model.config.views
+    if !contains(views, panel) => return ({ ...model, focus: panel, mode: "zoom" }, [focus(panel_key(panel))])
+    let shown = if model.mode == "zoom" || model.size[0] < 100 => PANELS else => layout_panels(model.layout, views)
+    if !contains(shown, panel) => return switch_layout(boot, { ...model, focus: panel }, "overview")
     ({ ...model, focus: panel, mode: if model.mode == "zoom" => "zoom" else => "dashboard" }, [focus(panel_key(panel))])
 }
 
-fn switch_layout(model: Model, layout: String) -> (Model, [Map]) = {
-    let panels = layout_panels(layout)
-    let panel = if contains(panels, model.focus) => model.focus else => first(panels) ?? "hn"
+// The dashboard in a layout. With every panel hidden there is none: the
+// first view stands for it.
+fn switch_layout(boot: Boot, model: Model, layout: String) -> (Model, [Map]) = {
+    let panels = layout_panels(layout, model.config.views)
+    if len(panels) == 0 => return go_to_view(boot, { ...model, layout: layout }, model.config.views[0])
+    let panel = if contains(panels, model.focus) => model.focus else => panels[0]
     // The Markets layout opens on the pinned chart.
     let pinned = layout == "markets" && model.chart_symbol != () && contains(model.watchlist, model.chart_symbol)
     let selected = if pinned => map_set(model.selected, "markets", model.chart_symbol) else => model.selected
     (with_rows({ ...model, layout: layout, mode: "dashboard", focus: panel, selected: selected }), [focus(panel_key(panel))])
 }
+
+// The panel in hand was just hidden: the dashboard, on one that shows.
+fn off_hidden_panel(boot: Boot, model: Model) -> (Model, [Map]) =
+    if (model.mode == "dashboard" || model.mode == "zoom") && !contains(model.config.views, model.focus) => switch_layout(boot, model, model.layout) else => (model, [])
+
+// A hidden panel opened from elsewhere (a search, a to-do, a place gone
+// back to) has no room on the dashboard, so it shows zoomed.
+fn with_hidden_zoomed(model: Model) -> Model =
+    if model.mode != "dashboard" || contains(model.config.views, model.focus) || contains(layout_panels(model.layout, model.config.views), model.focus) => model else => { ...model, mode: "zoom" }
 
 fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
     let panel = panel_of_key(key)
@@ -744,7 +783,7 @@ fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     match model.mode {
         "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
         "dashboard" => (model, []),
-        _ => switch_layout({ ...model, reader: () }, model.layout),
+        _ => switch_layout(boot, { ...model, reader: () }, model.layout),
     }
 }
 
@@ -961,16 +1000,17 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "screen" => change_screens(boot, model, rest),
         "quote" => change_watchlist(boot, model, skip(words, 1)),
         "feed" => change_feeds(boot, model, skip(words, 1)),
-        "layout" => if rest == "today" => open_today(model, "brief") else if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus, today"),
+        "layout" => if rest == "today" => open_today(model, "brief") else if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(boot, model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus, today"),
         "weather" => change_places(boot, model, rest),
         "today" => open_today(model, "brief"),
         "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
         "tour" => open_tour(model),
+        "views" => open_view_editor(model),
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, quit`),
     }
 }
 

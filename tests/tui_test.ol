@@ -641,14 +641,14 @@ test "? opens the help on the view you are in, and closing it goes back there" {
 }
 
 test "the help shows one view at a time, and its keys stay in it" {
-    use tui.help { HELP_TABS }
+    use tui.help { help_tabs }
     let chart = market_page(started((180, 45))) |> press("?")
     assert(str.contains(chart.text(), "Measure from the cursor") && !str.contains(chart.text(), "Sort by CPU"))
     let system = chart |> press("6")
     assert(str.contains(system.text(), "Sort by CPU") && !str.contains(system.text(), "Measure from the cursor"))
-    for tab in HELP_TABS { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
+    for tab in help_tabs(default_config().views) { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
     assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["general", "general", "symbol", "symbol"])
-    assert_eq((chart |> press("i") |> press("right")).model().help, "hn", "around the end")
+    assert_eq((chart |> press("i") |> press("right")).model().help, "today", "around the end")
     let (x, y) = find(chart, "r Reader")
     assert_eq((chart |> click((x + 3, y))).model().help, "reader")
     // x, n and enter do something on the page under it
@@ -657,9 +657,9 @@ test "the help shows one view at a time, and its keys stay in it" {
 }
 
 test "every key is on some tab of the help, and a long tab scrolls to its end" {
-    use tui.help { HELP_TABS, help_groups }
+    use tui.help { help_tabs, help_groups }
     use tui.keys { OHMEN_KEYS }
-    let listed = flatten(map(HELP_TABS, (tab) => flatten(map(help_groups(tab.name), (group) => map(group.rows, (entry) => entry[1])))))
+    let listed = flatten(map(help_tabs(default_config().views), (tab) => flatten(map(help_groups(tab.name), (group) => map(group.rows, (entry) => entry[1])))))
     let missing = filter(OHMEN_KEYS, (binding) => !binding.hidden && !contains(["page.tab", "reader.link", "toggle", "todo.edit"], binding.msg.tag) && !contains(listed, binding.desc))
     assert_eq(map(missing, (binding) => binding.desc), [])
     let chart = market_page(started((80, 24))) |> press("?")
@@ -858,14 +858,14 @@ test "s sorts the list by move, by name, then back to your order, and remembers"
 }
 
 test "the tour steps with arrows, closes with Esc, and g t brings it back" {
-    use tui.tour { TOUR_CARDS }
+    use tui.tour { tour_cards }
     let tour = started() |> press("g t")
     assert_eq(tour.model().tour, 0)
     assert(str.contains(tour.text(), "The panels"))
     let second = tour |> press("right")
     assert_eq(second.model().tour, 1)
     assert_eq((second |> press("left")).model().tour, 0)
-    let done = fold(TOUR_CARDS, tour, (screen, unused) => screen |> press("enter"))
+    let done = fold(tour_cards(default_config().views), tour, (screen, unused) => screen |> press("enter"))
     assert_eq(done.model().tour, ())
     let closed = second |> press("esc")
     assert_eq(closed.model().tour, ())
@@ -935,15 +935,15 @@ test "hover lights a row and draws only when the row changes; a hint click does 
 }
 
 test "each panel's title starts with the digit that focuses it, at every width; the focused one's digit is lit with it" {
-    use tui.keys { PANEL_DIGITS }
-    use tui.model { PANEL_TITLES }
+    use tui.model { PANELS, PANEL_TITLES }
+    use tui.view_names { digit_of_view }
     use heddle.lib.theme { style_attrs, BOLD }
     for size in [(180, 45), (120, 35), (80, 24)] {
         let screen = started(size)
-        let shown = filter(map_keys(PANEL_DIGITS), (panel) => find(screen, PANEL_TITLES[panel]) != ())
+        let shown = filter(PANELS, (panel) => find(screen, PANEL_TITLES[panel]) != ())
         assert(contains(shown, "hn"), `${show(size)}: Hacker News is on screen`)
         for panel in shown {
-            let digit = PANEL_DIGITS[panel]
+            let digit = digit_of_view(default_config().views, panel)
             assert(find(screen, digit + " " + PANEL_TITLES[panel]) != (), `${show(size)}: ${panel} shows ${digit}`)
             assert_eq((screen |> press(digit)).model().focus, panel)
         }
@@ -1381,17 +1381,18 @@ test "v in the reader highlights a paragraph, with a note, and Saved lists it" {
 }
 
 test "every view is on the line under the top bar, a click or its digit away, at every width" {
-    use tui.view_strip { VIEWS }
-    use tui.keys { VIEW_DIGITS }
+    use tui.view_names { digit_of_view }
+    let views = default_config().views
     let place_of_screen = (screen) => if contains(["today", "topics"], screen.model().mode) => screen.model().mode else => screen.model().focus
     for size in [(160, 45), (120, 40), (80, 24), (60, 20)] {
         let screen = started(size)
         let strip = screen_line(screen, 1)
-        for view in VIEWS {
-            assert(str.contains(strip, VIEW_DIGITS[view.name]), `${show(size)}: ${view.name} in ${strip}`)
-            assert_eq(place_of_screen(screen |> press(VIEW_DIGITS[view.name])), view.name)
-            let x = str.index_of(strip, VIEW_DIGITS[view.name])
-            assert_eq(place_of_screen(screen |> click((x, 1))), view.name)
+        for name in views {
+            let digit = digit_of_view(views, name)
+            assert(str.contains(strip, digit), `${show(size)}: ${name} in ${strip}`)
+            assert_eq(place_of_screen(screen |> press(digit)), name)
+            let x = str.index_of(strip, digit)
+            assert_eq(place_of_screen(screen |> click((x, 1))), name)
         }
         if size[0] >= 80 => { assert(str.contains(strip, "7 Topics"), strip) }
     }
@@ -1457,4 +1458,61 @@ test "after g a panel lists what can follow, once the pause is over; a key typed
     assert_eq((read |> press("esc")).model().mode, "reader")
     // where you type, g is a letter
     for chord in [":", "/", "ctrl+f"] { assert_eq((chord, (screen |> press(chord) |> type("g") |> advance(PREFIX_PAUSE_MS + 1)).model().prefix), (chord, ())) }
+}
+
+test "views are hidden, ordered and numbered in a list, and the whole program follows" {
+    let editing = started() |> press("g v")
+    assert_eq(focused(editing), "views:list")
+    for words in ["[x] 0  Today", "[x] 7  Topics", "space show or hide", "enter", "esc cancel"] { assert(str.contains(str.replace(editing.text(), "↵", "enter"), words), words + editing.text()) }
+    let asked = editing |> press("?")
+    assert_eq((asked.model().help, focused(asked |> press("esc"))), ("dialogs", "views:list"))
+    // Markets first, To-dos and System hidden
+    let moved = fold(0..4, editing, (screen, unused) => screen |> press("j")) |> press("K K K K") |> press("j j j j j") |> press("space") |> press("j") |> press("space")
+    assert(str.contains(screen_line(moved, 1), "0 Markets  1 Today  2 Hacker News  3 Headlines  4 Feeds  5 Topics"), "the line shows the result as you go: " + screen_line(moved, 1))
+    assert_eq((moved |> press("esc")).model().config.views, default_config().views)
+    let kept = moved |> press("enter")
+    assert_eq(kept.model().config.views, ["markets", "today", "hn", "headlines", "feeds", "topics"])
+    assert_eq((focused(kept), (kept |> press("0")).model().focus, (kept |> press("1")).model().mode, (kept |> press("5")).model().mode), ("panel:hn", "markets", "today", "topics"))
+    assert_eq((kept |> press("6")).model(), kept.model(), "no view has 6 now")
+    for words in ["0 Markets", "2 Hacker News", "3 Headlines", "4 Feeds"] { assert(str.contains(kept.text(), words), words) }
+    assert(!str.contains(kept.text(), "To-dos") && !str.contains(kept.text(), "System"), kept.text())
+    let helped = kept |> press("?")
+    assert_eq((helped.model().help, (helped |> press("0")).model().help, (helped |> press("5")).model().help), ("hn", "markets", "topics"))
+    assert(str.contains((kept |> press("g t")).text(), "0 is Markets"))
+    // a hidden view is still found, marked, and shows on its own; Esc comes back
+    let searching = kept |> press("/") |> type("to-dos") |> settle()
+    assert(str.contains(searching.text(), "hidden"), searching.text())
+    let todos = searching |> press("enter")
+    assert_eq((todos.model().mode, todos.model().focus, focused(todos)), ("zoom", "todos", "panel:todos"))
+    assert(str.contains(screen_line(todos, 1), "5 Topics  To-dos"), screen_line(todos, 1))
+    assert_eq((todos |> press("esc")).model().mode, "dashboard")
+    assert(contains(["hn", "markets"], (todos |> press("z")).model().focus))
+    // L passes over a layout with a hidden panel: focus has the to-dos
+    assert_eq(fold(0..3, kept, (screen, unused) => screen |> press("L")).model().layout, "overview")
+}
+
+test "the mouse shows, hides and drags views; one always stays" {
+    let editing = started((80, 24)) |> press(":") |> type("views") |> press("enter")
+    let (x, y) = find(editing, "[x] 2")
+    let hidden = editing |> click((x + 1, y))
+    assert(str.contains(hidden.text(), "[ ]    Headlines"), hidden.text())
+    let dragged = editing |> drag((x + 8, y), (x + 8, y - 2))
+    assert_eq(map(take(dragged.model().view_choices.entries, 3), (entry) => entry.name), ["headlines", "today", "hn"])
+    let one = fold(0..8, editing, (screen, unused) => screen |> press("space") |> press("j")) |> press("space")
+    assert(str.contains(one.text(), "One view has to stay."), one.text())
+    assert_eq((one |> press("enter")).model().config.views, ["topics"])
+}
+
+test "ohmen starts where the views allow, and with no panels the first page is home" {
+    let with_views = (views, size = (120, 40)) => drive(ohmen_program({ ...TEST_BOOT, config: { ...default_config(), views: views } }), #{ "size": size, "effects": STUBS }) |> settle()
+    let no_hn = with_views(["today", "feeds", "markets"])
+    assert_eq((no_hn.model().mode, no_hn.model().focus, focused(no_hn)), ("dashboard", "feeds", "panel:feeds"))
+    assert(!str.contains(no_hn.text(), "Hacker News"))
+    let pages = with_views(["topics", "today"])
+    assert_eq((pages.model().mode, (pages |> press("1")).model().mode, (pages |> press("1") |> press("esc")).model().mode, (pages |> press("L")).model().mode), ("topics", "today", "topics", "topics"))
+    for size in [(160, 45), (80, 24)] {
+        let found = with_views(["topics"], size) |> press("/") |> type("markets") |> settle() |> press("enter")
+        assert_eq((found.model().mode, found.model().focus), ("zoom", "markets"))
+        assert_eq((found |> press("esc")).model().mode, "topics")
+    }
 }

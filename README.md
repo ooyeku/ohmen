@@ -57,9 +57,11 @@ The width decides the layout:
 - 100 to 159: two columns.
 - Under 100: one panel at a time.
 
-The line under the clock has every view and its key: `0 Today`, the six panels as `1` to `6`, and `7 Topics`. The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
+The line under the clock has every view and its key: `0 Today`, the six panels as `1` to `6`, and `7 Topics`, until you choose others (below). The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
 
 Feeds has a tab for each folder. Two come filled in: `Research` has the day's new papers from arXiv (AI, language and human-computer interaction), the abstract opening in the reader, and `Releases` has the new versions of a few projects on GitHub. Papers only show on their own tab, since a day brings a couple of hundred, and they are dropped after a week unless saved. `:feed add arxiv cs.LG` follows another category, `:feed add arxiv agent memory` follows new papers with those words, `:feed add ziglang/zig` follows a project's releases, and `:feed remove` stops following the feed of the selected entry.
+
+`g v` (or `:views`) chooses your views. Each has a box: `space` or a click on the box shows or hides it, and `J`, `K` or a drag move it. The first is `0`, the next `1`, and the line under the clock shows the result as you go. `Enter` keeps it and `Esc` leaves things as they were. The panels, the help's tabs, the tour and the layouts follow. A hidden view is still found with `/`, marked `hidden`, and opens with the window to itself. One view always stays.
 
 A column too short for all its panels shows the focused one first, and the rest stay a digit away.
 
@@ -124,17 +126,18 @@ In a panel:
 | `F` | work on the to-do: a timer and its notes (below) |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
-`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `0` is Today, `7` Topics, `r` the reader, `s` a symbol's page, `c` its chart, `e` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
+`?` opens on the view you are in and shows only its keys. The other views are tabs above them: the views have the numbers the line under the clock gives them, `r` is the reader, `s` a symbol's page, `c` its chart, `e` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
 
 Everywhere:
 
 | key | does |
 |---|---|
-| `0` | Today: the brief, the agenda, the weather (`g d` too) |
-| `7` | Topics: the words and industries you follow (`g w` too) |
+| `0` to `7` | go to a view, as the line under the clock numbers them |
+| `g v` | choose your views |
+| `g d` | Today: the brief, the agenda, the weather |
+| `g w` | Topics: the words and industries you follow |
 | `g l` | Saved, your library |
 | `W` | the topic the selected story or symbol belongs to |
-| `1` to `6` | focus a panel: each shows its number before its title (1 Hacker News … 6 System) |
 | `Tab` `Shift+Tab` | the next or previous panel |
 | `/` | search everything (below) |
 | `ctrl+f` | filter the panel |
@@ -308,6 +311,7 @@ After `:`:
 | `screen cheap pe < 20 and month > 0` / `screen remove cheap` | a saved screen of the table |
 | `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
 | `layout reading` | switch layout |
+| `views` | choose your views |
 | `weather Berlin` / `weather remove Berlin` | a place on Today's weather |
 | `refresh` | refresh everything |
 | `open 3` | open link 3 in the reader |
@@ -362,6 +366,7 @@ Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the
 ```toml
 theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes
 layout = "overview"     # or "reading", "markets", "focus", "today"
+views = ["today", "hn", "headlines", "feeds", "markets", "todos", "system", "topics"]  # in order, the first is 0; leave one out to hide it
 open_command = ""       # empty: open on macOS, xdg-open elsewhere
 
 [hn]
