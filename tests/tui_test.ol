@@ -37,6 +37,8 @@ fn fixture_get(url, headers) =
     else if str.contains(url, "efts.sec.gov") => ok_response(if str.ends_with(url, "=AAPL") => "{\"hits\": {\"hits\": [{\"_id\": \"1108524\", \"_source\": {\"tickers\": \"AAPL\"}}]}}" else => "{\"hits\": {\"hits\": []}}")
     else if str.contains(url, "data.sec.gov/submissions") => ok_response(fixture("sec_filings_crm.json"))
     else if str.contains(url, "www.sec.gov/Archives") => if str.contains(headers["user-agent"] ?? "", "@") => ok_response("<html><body><p>The quarterly report itself.</p></body></html>") else => Ok({ status: 403, body: "", headers: #{} })
+    else if str.contains(url, "geocoding-api.open-meteo.com") => ok_response(if str.contains(url, "name=Boston") => "{\"results\": [{\"name\": \"Boston\", \"latitude\": 42.36, \"longitude\": -71.06, \"timezone\": \"America/New_York\"}]}" else => "{}")
+    else if str.contains(url, "api.open-meteo.com") && str.contains(url, "hourly=") => ok_response(fixture("open_meteo_place.json"))
     else if str.contains(url, "api.open-meteo.com") => ok_response(fixture("open_meteo.json"))
     else => Ok({ status: 404, body: "", headers: #{} })
 
@@ -644,8 +646,8 @@ test "the help shows one view at a time, and its keys stay in it" {
     let system = chart |> press("6")
     assert(str.contains(system.text(), "Sort by CPU") && !str.contains(system.text(), "Measure from the cursor"))
     for tab in HELP_TABS { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
-    assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["general", "general", "symbol", "symbol"])
-    assert_eq((chart |> press("d") |> press("right")).model().help, "hn", "around the end")
+    assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["today", "today", "symbol", "symbol"])
+    assert_eq((chart |> press("i") |> press("right")).model().help, "hn", "around the end")
     let (x, y) = find(chart, "7 Reader")
     assert_eq((chart |> click((x + 3, y))).model().help, "reader")
     // x, s, n and enter do something on the page under it
@@ -1243,4 +1245,65 @@ test "F gives a to-do the window: its time counts down, also from elsewhere, and
     assert(str.contains(over.text(), "25 minutes are up"), over.text())
     let done = changed |> press("d")
     assert_eq((done.model().mode, done.model().todos[0].done_at > 0, done.model().work), ("dashboard", true, ()))
+}
+
+// Today's rows of one kind.
+fn today_rows_of(screen, kind) = filter(screen.model().rows.today, (entry) => entry.kind == kind)
+
+// Down the page to its first row of a kind.
+fn at_today(screen, kind) = {
+    let rows = filter(screen.model().rows.today, (entry) => entry.id != ())
+    let steps = col.index_of(map(rows, (entry) => entry.kind), kind)
+    fold(0..steps, screen |> press("g") |> press("g"), (moved, unused) => moved |> press("j"))
+}
+
+test "g d is the day's brief, each line opening what it is about, Esc coming back to it" {
+    let brief = started() |> press("5") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> settle()
+    let text = brief.text()
+    for words in ["To-dos due", "write the report", "Biggest moves on your list", "Hacker News, the last day", "Starred feeds"] { assert(str.contains(text, words), words + " in " + text) }
+    let symbol = brief |> at_today("quote") |> press("enter") |> settle()
+    assert_eq(symbol.model().mode, "detail")
+    assert_eq((symbol |> press("esc")).model().mode, "today", "back to the brief")
+    let story = brief |> at_today("item") |> press("enter") |> settle()
+    assert_eq((story.model().mode, (story |> press("esc")).model().mode), ("reader", "today"))
+    let done = brief |> at_today("todo") |> press("space")
+    assert(done.model().todos[0].done_at > 0)
+    assert_eq(len((brief |> at_today("item") |> press("t")).model().todos), 2)
+    assert_eq((brief |> press("esc")).model().mode, "dashboard")
+    assert_eq((brief |> press("4")).model().mode, "dashboard", "a digit goes to its panel")
+    assert_eq((brief |> press("?")).model().help, "today")
+}
+
+test "the Agenda has what is dated by week, month and day" {
+    let agenda = started() |> press("5") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> press("]") |> settle()
+    assert(str.contains(agenda.text(), "14 Dec to 20 Dec 2026") && str.contains(agenda.text(), "Tue 15 Dec, today"), agenda.text())
+    assert_eq(len(today_rows_of(agenda, "todo")), 1)
+    assert_eq(len(today_rows_of(agenda |> press("right"), "todo")), 0)
+    assert_eq(len(today_rows_of(agenda |> press("right") |> press("0"), "todo")), 1)
+    let month = agenda |> press("v") |> settle()
+    assert(str.contains(month.text(), "Dec 2026") && str.contains(month.text(), "Mon    Tue    Wed"), month.text())
+    assert_eq(len(today_rows_of(month, "week")), 5)
+    assert(str.contains((month |> press("right")).text(), "Jan 2027"))
+    assert(str.contains((month |> press("v")).text(), "Tue 15 Dec 2026"))
+}
+
+test "a place added to Today's weather has its hours and its week, and d drops it" {
+    let weather = started() |> press("g") |> press("d") |> press("[") |> press("a") |> type("Boston") |> press("enter") |> settle()
+    assert_eq((weather.model().today_tab, weather.model().weather_places), ("weather", ["Boston"]))
+    let text = weather.text()
+    assert(str.contains(text, "Boston, the next 24 hours") && str.contains(text, "Rain %") && str.contains(text, "The week"), text)
+    assert_eq(len(today_rows_of(weather, "weather_day")), 7)
+    assert_eq((weather |> press("d")).model().weather_places, [])
+    let unknown = weather |> press("a") |> type("Nowhereville") |> press("enter") |> settle()
+    assert(str.contains(unknown.text(), "no such place"), unknown.text())
+}
+
+test "an alert that went off is on Today, f in Feeds stars a feed for it, and ohmen can open on it" {
+    let alerted = started() |> press(":") |> type("watch AAPL above 1") |> press("enter") |> send({ tag: "quotes.fetched", result: Ok({ quotes: map_values(started().model().quotes), failures: [], range: "1d" }) })
+    assert_eq(map(alerted.model().alerts_fired, (fired) => fired.symbol), ["AAPL"])
+    assert_eq(len(today_rows_of(alerted |> press("g") |> press("d") |> settle(), "alert")), 1)
+    let starred = started() |> press("3") |> press("f")
+    assert_eq(starred.model().starred_feeds, [FEED_URL])
+    let on_today = drive(ohmen_program({ ...TEST_BOOT, config: { ...default_config(), layout: "today" } }), #{ "size": (80, 24), "effects": STUBS }) |> settle()
+    assert_eq((on_today.model().mode, (on_today |> press("esc")).model().mode), ("today", "dashboard"))
 }

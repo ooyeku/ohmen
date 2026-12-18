@@ -96,6 +96,9 @@ let ACTIONS = [
     ("open a symbol's page", ["enter", "esc"], 6),
     ("symbol page cursor", ["enter", ".", ",", ".", ",", ".", ",", ".", ",", "esc"], 3),
     ("symbol page j and up", ["enter", "j", "up", "j", "up", "esc"], 3),
+    ("open Today", ["g", "d", "esc"], 6),
+    ("today j and k", ["g", "d", "j", "j", "j", "k", "k", "k"], 5),
+    ("today's tabs", ["]"], 12),
 ]
 
 // In the System view, with the machine sampled.

@@ -11,7 +11,7 @@ use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.store { save_meta }
 use core.config { config_text_with_list }
 use fetch.markets { fetch_symbol_search }
-use tui.model { Boot, Model, Message, with_rows, selected_row }
+use tui.model { Boot, Model, Message, with_rows, selected_row, market_row }
 use tui.common { with_undo, with_notice, store_effect, fetched_value }
 use tui.fetching { quotes_effect }
 
@@ -56,7 +56,7 @@ fn remove_symbols(boot: Boot, model: Model, symbols: [String]) -> (Model, [Map])
 
 /// d: remove the symbol under the cursor.
 share fn remove_selected_symbol(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let row = selected_row(model, "markets")
+    let row = market_row(model)
     if row == () || row.kind != "quote" => (model, [])
     else if !contains(model.watchlist, row.id) => with_notice(model, `${row.id} is not on your list`)
     else => remove_symbols(boot, model, [row.id])
@@ -64,7 +64,7 @@ share fn remove_selected_symbol(boot: Boot, model: Model) -> (Model, [Map]) = {
 
 /// f: star the symbol under the cursor, or take its star away.
 share fn toggle_favourite(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let row = selected_row(model, "markets")
+    let row = market_row(model)
     if row == () => return (model, [])
     if row.kind != "quote" => return (model, [])
     // a symbol of the Overview's joins the list when it is starred
@@ -76,7 +76,7 @@ share fn toggle_favourite(boot: Boot, model: Model) -> (Model, [Map]) = {
 
 /// J and K: move a starred symbol down or up among the stars.
 share fn move_favourite(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = {
-    let row = selected_row(model, "markets")
+    let row = market_row(model)
     if row == () || !contains(model.favourites, row.id) => return with_notice(model, "Star a symbol with f to move it")
     let at = first(filter(0..len(model.favourites), (index) => model.favourites[index] == row.id))
     let other = at + step
@@ -88,7 +88,7 @@ share fn move_favourite(boot: Boot, model: Model, step: Int) -> (Model, [Map]) =
 
 /// p: the chart the Markets layout opens on.
 share fn pin_chart(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let row = selected_row(model, "markets")
+    let row = market_row(model)
     if row == () || row.kind != "quote" => return (model, [])
     let (noticed, effects) = with_notice({ ...model, chart_symbol: row.id }, `The Markets layout opens on ${row.id}`)
     (noticed, effects + store_effect(boot, (store) => save_meta(store, "chart_symbol", row.id)))

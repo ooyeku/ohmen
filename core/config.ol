@@ -30,7 +30,7 @@ share type Config = {
 share let THEMES = ["auto", "ink", "paper", "terminal"]
 
 /// The layouts the dashboard can take.
-share let LAYOUTS = ["overview", "reading", "markets", "focus"]
+share let LAYOUTS = ["overview", "reading", "markets", "focus", "today"]
 
 /// The feeds a first run follows, so the Feeds panel is not empty; the
 /// reader replaces them with `ohmen import feeds.opml` or `:feed`.
@@ -69,7 +69,7 @@ share let DEFAULT_CONFIG_TEXT = "# ohmen settings. Saved changes apply while ohm
 # the terminal's own sixteen colours, so your colour scheme shows through.
 theme = \"auto\"
 
-# The layout ohmen opens in: overview, reading, markets or focus.
+# The layout ohmen opens in: overview, reading, markets, focus or today.
 layout = \"overview\"
 
 # The command that opens a link. Empty: `open` on macOS, `xdg-open` elsewhere.
@@ -117,7 +117,8 @@ fred_key = \"\"
 focus_minutes = 25
 
 [weather]
-# Leave latitude and longitude at 0 for no weather.
+# Leave latitude and longitude at 0 for no weather in the top bar.
+# :weather and a town's name adds others to Today.
 place = \"\"
 latitude = 0.0
 longitude = 0.0

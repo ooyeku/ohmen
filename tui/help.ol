@@ -24,8 +24,9 @@ share let HELP_TABS: [HelpTab] = [
     { digit: "7", name: "reader", label: "Reader" },
     { digit: "8", name: "symbol", label: "Symbol" },
     { digit: "9", name: "chart", label: "Chart" },
+    { digit: "d", name: "today", label: "Today" },
     { digit: "0", name: "general", label: "General" },
-    { digit: "d", name: "dialogs", label: "Dialogs" },
+    { digit: "i", name: "dialogs", label: "Dialogs" },
 ]
 
 /// Keys under a title (`""` for none): `(keys, what they do)`.
@@ -39,6 +40,7 @@ let LIST_VERBS = #{
     "headlines": STORY_VERBS,
     "feeds": STORY_VERBS + ["tab"],
     "markets": ["move", "page", "open", "copy", "menu.open", "tab"],
+    "today": STORY_VERBS + ["tab"],
     "todos": ["move", "page", "open", "dismiss", "copy", "menu.open"],
 }
 

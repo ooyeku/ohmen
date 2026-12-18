@@ -4,7 +4,7 @@
 //! Three columns from 160 wide, two from 100, one panel with a strip of
 //! the panels above it below that.
 
-use tui.model { Model, PANELS }
+use tui.model { Model, PANELS, is_page }
 
 /// The widest the dashboard is drawn at three columns, and at two.
 share let THREE_COLUMNS_FROM = 160
@@ -57,7 +57,7 @@ share fn body_rows(model: Model) -> Int = max(0, model.size[1] - CHROME_ROWS - s
 /// One column holding one panel when the window is narrow or zoomed.
 share fn plan_columns(model: Model) -> [ColumnPlan] = {
     let (width, height) = (model.size[0], body_rows(model))
-    if model.mode == "zoom" => return [{ width: width, panels: [{ panel: model.focus, height: height }] }]
+    if model.mode == "zoom" || is_page(model.mode) => return [{ width: width, panels: [{ panel: model.focus, height: height }] }]
     let columns = LAYOUT_PANELS[model.layout] ?? LAYOUT_PANELS.overview
     let count = if width >= THREE_COLUMNS_FROM => 3 else if width >= TWO_COLUMNS_FROM => 2 else => 1
     if count == 1 => {

@@ -10,6 +10,7 @@
 //! store in `boot` (a test) nothing is written, and a test answers the
 //! fetchers' tags itself.
 
+use tui.page_today { open_today, pick_today_tab, step_today_tab, next_agenda_span, shift_agenda, change_places, drop_place, with_today_rows, dated_item }
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
 use core.feed { feed_asked_for }
 use core.store { Todo, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
@@ -18,7 +19,7 @@ use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
 use core.providers.quotes { parse_alert, alert_words }
 use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
-use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders, home_key }
+use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders, home_key, is_page, market_row }
 use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
 use tui.frame { TITLE_COLUMN, framed_row_width }
 use heddle { text_width }
@@ -31,7 +32,7 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.work_timer { work_todo, open_work, toggle_work, change_minutes, finish_work, with_time_passed, move_in_todo_notes, delete_todo_note, keep_todo_note, note_to_change, is_todo_note, NEW_TODO_NOTE }
-use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
+use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent, restore_place }
 use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, alert_started, open_explanation, close_explanation }
 use tui.market_filings { move_in_filings, selected_filing }
 use tui.market_lists { pick_market_tab, step_market_tab, with_market_rows, sort_table, reverse_table, columns_command, choose_columns, change_screens, filing_item, with_filing_known, is_readable_filing, browse_filing }
@@ -91,7 +92,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -106,7 +107,9 @@ let HANDLED_TAGS = [
 // A first run with a store opens the tour once the mark is over.
 fn start(boot: Boot) -> (Model, [Map]) = {
     let first_run = boot.store != () && (boot.meta ?? #{}).tour_seen != true
-    let model = { ...new_model(boot), tour: if first_run => 0 else => () }
+    let fresh = { ...new_model(boot), tour: if first_run => 0 else => () }
+    // Today is a page of its own, with the overview behind it.
+    let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => fresh
     let (scheduled, effects) = due_effects(boot, model)
     if boot.animate != true => return (scheduled, effects + [focus(first_focus(model))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
@@ -169,7 +172,7 @@ fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let boot = { ...opened, get: with_access(opened.get, model.config.markets.sec_contact, model.config.markets.fred_key) }
     let (answered, effects) = answer(boot, model, message)
     let (wanting, needed) = with_needs_asked(boot, answered)
-    let changed = with_market_rows(with_tab_lines(with_drawing(with_charts_loading(wanting, effects + needed))))
+    let changed = with_today_rows(with_market_rows(with_tab_lines(with_drawing(with_charts_loading(wanting, effects + needed)))))
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
@@ -216,7 +219,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "make_todo" => make_todo_from_current(boot, model),
     "copy" => copy_current(model),
     "mark" => toggle_read(boot, model),
-    "toggle" => if model.focus == "todos" => toggle_todo_done(boot, model) else => (with_selection_moved(model, model.focus, page_rows(model)), []),
+    "toggle" => if is_on_todo(model) => toggle_todo_done(boot, model) else => (with_selection_moved(model, model.focus, page_rows(model)), []),
     "tab" => step_tab(boot, model, message.arg),
     "market.favourite" => toggle_favourite(boot, model),
     "market.move" => move_favourite(boot, model, message.arg),
@@ -240,6 +243,12 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "peers.sort" => cycle_peer_sort(boot, model),
     "page.export" => export_page(boot, model),
     "page.exported" => on_exported(model, message),
+    "today.open" => open_today(model, message.arg),
+    "today.add" => open_command_line(model, if model.today_tab == "weather" => "weather " else => "add todo ", ()),
+    "today.drop" => drop_place(boot, model),
+    "agenda.span" => next_agenda_span(model),
+    "agenda.shift" => shift_agenda(model, message.arg),
+    "feed.star" => star_feed(boot, model),
     "table.reverse" => reverse_table(boot, model),
     "table.columns" => open_command_line(model, columns_command(model), ()),
     "screen.new" => open_command_line(model, "screen ", ()),
@@ -353,7 +362,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
     "undo" => undo_last(boot, model),
     // The System panel zooms to the System view, and z there comes back.
-    "zoom" => if model.mode == "system" => go_back(boot, model)
+    "zoom" => if model.mode == "system" || is_page(model.mode) => go_back(boot, model)
         else if model.focus == "system" && model.mode != "zoom" => open_system_view(boot, model)
         else => ({ ...model, mode: if model.mode == "zoom" => "dashboard" else => "zoom" }, [focus(panel_key(model.focus))]),
     "layout.next" => switch_layout(model, next_in(["overview", "reading", "markets", "focus"], model.layout)),
@@ -368,7 +377,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     },
     "hn.fetched" => on_hn_fetched(boot, model, message),
     "feeds.fetched" => on_feeds_fetched(model, message),
-    "quotes.fetched" => on_quotes_fetched(model, message),
+    "quotes.fetched" => on_quotes_fetched(boot, model, message),
     "weather.fetched" => on_weather_fetched(boot, model, message),
     "zones.fetched" => on_zones_fetched(model, message),
     "reading.stored" => on_reading_stored(boot, model, message),
@@ -409,20 +418,42 @@ fn read_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus
         if row != () && row.kind == "filing" => open_filing(boot, model, row.text, row.data) else => open_market_page(boot, model)
     },
     "system" => open_system_view(boot, model),
-    _ => {
-        let item = selected_item(model, model.focus)
-        if item == () => (model, []) else => open_reader(boot, model, item)
-    },
+    _ => open_row(boot, model, selected_row(model, model.focus)),
+}
+
+// Enter on a row of a panel or a page: what it is about.
+fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
+    if row == () => return (model, [])
+    match row.kind {
+        "todo" => read_selected(boot, { ...model, focus: "todos", selected: map_set(model.selected, "todos", row.id) }),
+        "filing" => open_filing(boot, model, row.text, row.data),
+        "quote" => open_symbol(model, row.id),
+        "alert" => open_symbol(model, row.id),
+        "event" => if row.data.symbol == "" => (model, []) else => open_symbol(model, row.data.symbol),
+        "place" => if model.today_tab == "weather" => (model, []) else => open_today(model, "weather"),
+        _ => {
+            let item = model.items[row.id]
+            if item == () => (model, []) else => open_reader(boot, model, item)
+        },
+    }
+}
+
+// A symbol's page from a page that is no list of symbols.
+fn open_symbol(model: Model, symbol: String) -> (Model, [Map]) =
+    (with_symbol_shown({ ...model, focus: "markets", selected: map_set(model.selected, "markets", symbol) }, symbol), [focus("detail")])
+
+// The to-do verbs work in the panel and on a page's to-dos.
+fn is_on_todo(model: Model) -> Bool = {
+    let row = if is_page(model.focus) => selected_row(model, model.focus) else => ()
+    model.focus == "todos" || row != () && row.kind == "todo"
 }
 
 fn open_current(boot: Boot, model: Model) -> (Model, [Map]) = {
-    if model.focus == "markets" && model.mode != "reader" => {
-        let row = selected_row(model, "markets")
-        return if row == () => (model, []) else => (model, [open_url_effect(model, market_link(row))])
-    }
+    let linked = linked_row(model)
+    if linked != () => return (model, [open_url_effect(model, market_link(linked))])
     let item = current_item(model)
     if item == () => return (model, [])
-    let url = if model.focus == "todos" && model.mode != "reader" => (selected_todo(model) ?? { url: "" }).url else => item.url
+    let url = if is_on_todo(model) && model.mode != "reader" => (selected_todo(model) ?? { url: "" }).url else => item.url
     if url == "" => return (model, [])
     let (read_model, effects) = with_states(boot, model, [item.id], (known) => if known.state == "unread" => "read" else => known.state, false)
     (read_model, effects + [open_url_effect(model, url)])
@@ -431,6 +462,12 @@ fn open_current(boot: Boot, model: Model) -> (Model, [Map]) = {
 // Where a row of Markets leads: a filing's own page, else the symbol's on
 // Yahoo.
 fn market_link(row: Row) -> String = if row.kind == "filing" => row.data.url else => YAHOO_QUOTE_PAGE + row.id
+
+// The row of a symbol or a filing the verbs are on, or `()`.
+fn linked_row(model: Model) -> Row | () = {
+    let row = if model.mode == "reader" => () else if model.focus == "markets" => market_row(model) else if is_page(model.focus) => selected_row(model, model.focus) else => ()
+    if row != () && contains(["quote", "alert", "filing"], row.kind) => row else => ()
+}
 
 // A filing in the reader, or in the browser when the SEC would not give
 // it to the reader.
@@ -448,9 +485,8 @@ fn make_todo_of_filing(boot: Boot, model: Model) -> (Model, [Map]) = {
 
 fn copy_current(model: Model) -> (Model, [Map]) = {
     let item = current_item(model)
-    let url = if item != () => item.url
-        else if model.focus == "markets" && selected_row(model, "markets") != () => market_link(selected_row(model, "markets"))
-        else => ""
+    let linked = linked_row(model)
+    let url = if linked != () => market_link(linked) else if item != () => item.url else => ""
     if url == "" => (model, []) else => (model, [clipboard(url, "copied")])
 }
 
@@ -458,7 +494,7 @@ fn copy_current(model: Model) -> (Model, [Map]) = {
 // focused panel's selection (a to-do's linked item).
 fn current_item(model: Model) -> Item | () = {
     if model.mode == "reader" && model.reader != () => return model.items[model.reader.item_id] ?? model.reader.item
-    if model.focus == "todos" => {
+    if is_on_todo(model) => {
         let todo = selected_todo(model)
         return if todo == () => () else => (model.items[todo.link] ?? (if todo.url == "" => () else => { id: todo.id, url: todo.url, title: todo.title, state: "read" }))
     }
@@ -502,6 +538,7 @@ fn dismiss_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.fo
         }
     },
     _ => {
+        if is_on_todo(model) => return toggle_todo_done(boot, model)
         let ids = selected_ids(model)
         if len(ids) == 0 => (model, [])
         else => {
@@ -514,7 +551,7 @@ fn dismiss_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.fo
 
 fn selected_todo(model: Model) -> Todo | () = {
     if model.mode == "work" => return work_todo(model)
-    let row = selected_row(model, "todos")
+    let row = selected_row(model, if is_page(model.focus) => model.focus else => "todos")
     if row == () => () else => first(filter(model.todos, (todo) => todo.id == row.id))
 }
 
@@ -529,12 +566,17 @@ fn toggle_todo_done(boot: Boot, model: Model) -> (Model, [Map]) = {
 }
 
 fn make_todo_from_current(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let row = if model.mode == "reader" => () else => selected_row(model, model.focus)
+    if row != () && contains(["event", "alert"], row.kind) => {
+        let (dated, due) = dated_item(row, model.now)
+        return add_todo_of(boot, model, dated, due)
+    }
     let item = current_item(model)
-    if item == () || model.focus == "todos" && model.mode != "reader" => (model, []) else => add_todo_of(boot, model, item)
+    if item == () || is_on_todo(model) && model.mode != "reader" => (model, []) else => add_todo_of(boot, model, item)
 }
 
-fn add_todo_of(boot: Boot, model: Model, item: Item) -> (Model, [Map]) = {
-    let todo = todo_from_item(item, 0, model.now * 1000 + len(model.todos))
+fn add_todo_of(boot: Boot, model: Model, item: Item, due: String = "") -> (Model, [Map]) = {
+    let todo = { ...todo_from_item(item, 0, model.now * 1000 + len(model.todos)), due: due }
     let remembered = with_undo(model, { kind: "todos", before: model.todos })
     let changed = with_rows({ ...remembered, todos: model.todos + [todo] })
     let (noticed, effects) = with_notice(changed, "Made a to-do · u to undo")
@@ -542,7 +584,7 @@ fn add_todo_of(boot: Boot, model: Model, item: Item) -> (Model, [Map]) = {
 }
 
 fn edit_selected_todo(model: Model) -> (Model, [Map]) = {
-    if model.focus != "todos" => return (model, [])
+    if !is_on_todo(model) => return (model, [])
     let todo = selected_todo(model)
     if todo == () => (model, []) else => open_command_line(model, "edit " + todo_to_typed(todo), todo.id)
 }
@@ -587,13 +629,14 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
         (with_rows({ ...model, feed_folder: next_in(folders, model.feed_folder, step) }), [])
     },
     "markets" => step_market_tab(model, step),
+    "today" => step_today_tab(model, step),
     _ => (model, []),
 }
 
 fn focus_panel(model: Model, panel: String) -> (Model, [Map]) = {
     let shown = if model.mode == "zoom" || model.size[0] < 100 => PANELS else => layout_panels(model.layout)
     if !contains(shown, panel) => return switch_layout({ ...model, focus: panel }, "overview")
-    ({ ...model, focus: panel }, [focus(panel_key(panel))])
+    ({ ...model, focus: panel, mode: if model.mode == "zoom" => "zoom" else => "dashboard" }, [focus(panel_key(panel))])
 }
 
 fn switch_layout(model: Model, layout: String) -> (Model, [Map]) = {
@@ -619,13 +662,17 @@ fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
 // symbol's page goes back to the list, wherever it was opened from.
 fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.mode == "dashboard" && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
-    if model.mode == "detail" => return leave_market_page(model)
+    if model.mode == "detail" => {
+        // to the page it was opened from, else to the list
+        let origin = last(filter(model.history.back, (place) => place.view != "detail"))
+        return if origin != () && is_page(origin.view) => restore_place(boot, model, origin) else => leave_market_page(model)
+    }
     if model.mode == "system" && len(model.filters.system ?? "") > 0 => return clear_filter(model)
     if has_back(model) => return step_history(boot, model, -1)
     match model.mode {
         "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
         "dashboard" => (model, []),
-        _ => ({ ...model, mode: "dashboard", reader: () }, [focus(panel_key(model.focus))]),
+        _ => switch_layout({ ...model, reader: () }, model.layout),
     }
 }
 
@@ -687,6 +734,7 @@ fn pick_tab(boot: Boot, model: Model, panel: String, tab: String) -> (Model, [Ma
     },
     "feeds" => (with_rows({ ...model, feed_folder: tab }), []),
     "markets" => pick_market_tab(model, tab),
+    "today" => pick_today_tab(model, tab),
     _ => (model, []),
 }
 
@@ -835,14 +883,16 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "screen" => change_screens(boot, model, rest),
         "quote" => change_watchlist(boot, model, skip(words, 1)),
         "feed" => change_feeds(boot, model, skip(words, 1)),
-        "layout" => if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus"),
+        "layout" => if rest == "today" => open_today(model, "brief") else if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus, today"),
+        "weather" => change_places(boot, model, rest),
+        "today" => open_today(model, "brief"),
         "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
         "tour" => open_tour(model),
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, columns, screen, feed, layout, refresh, open, tour, theme, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, quit`),
     }
 }
 
@@ -909,6 +959,17 @@ fn change_feeds(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = {
         },
         _ => with_notice(model, ":feed add <url> [folder]  or  :feed remove [url]"),
     }
+}
+
+// f in Feeds: the selected post's feed starred, or not any more.
+fn star_feed(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let item = selected_item(model, "feeds")
+    if item == () => return (model, [])
+    let url = feed_url_of(item.id)
+    let is_starred = contains(model.starred_feeds, url)
+    let starred = if is_starred => filter(model.starred_feeds, (each) => each != url) else => model.starred_feeds + [url]
+    let (noticed, effects) = with_notice({ ...model, starred_feeds: starred }, if is_starred => `${item.source} is no longer starred` else => `Starred ${item.source}: its new posts are in Today`)
+    (noticed, effects + store_effect(boot, (store) => save_meta(store, "starred_feeds", starred)))
 }
 
 fn feed_url_of(item_id: String) -> String = {

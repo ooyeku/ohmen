@@ -11,7 +11,9 @@ use core.market_data { data_key, kept_seconds, currency_pair, whole_currency }
 use core.store { save_meta }
 use fetch.market_source { fetch_market_data, fetch_chart }
 use tui.market_state { data_of, view_of, peers_of }
-use tui.market_table { table_kinds, is_company_symbol }
+use core.places { key_of_place }
+use tui.page_today { places_of }
+use tui.market_table { REPORTED, table_kinds, is_company_symbol }
 use tui.plan { panel_sizes }
 use tui.model { Boot, Model, Message, chart_key, chart_quote }
 use tui.common { fetched_value, store_effect }
@@ -23,7 +25,7 @@ let CHART_KIND = "chart:"
 let MARKET_TASK = "market:"
 
 /// What is on screen wants: a symbol's page, or the Markets panel.
-share fn needs_of(model: Model) -> [Need] = if model.mode == "detail" => page_needs(model) else if is_markets_shown(model) => panel_needs(model) else => []
+share fn needs_of(model: Model) -> [Need] = if model.mode == "detail" => page_needs(model) else if model.mode == "today" => today_needs(model) else if is_markets_shown(model) => panel_needs(model) else => []
 
 fn is_markets_shown(model: Model) -> Bool = model.market_tab != "list" && (model.mode == "dashboard" || model.mode == "zoom") && panel_sizes(model).markets != ()
 
@@ -33,6 +35,16 @@ fn panel_needs(model: Model) -> [Need] = match model.market_tab {
         + map(MOVER_LISTS, (list) => { kind: "movers", symbol: list[0] }) + release_needs(model),
     "filings" => filing_needs(model),
     _ => flatten(map(table_kinds(model), (kind) => map(filter(model.watchlist, (symbol) => kind == "history" || is_company_symbol(symbol)), (symbol) => { kind: kind, symbol: symbol }))),
+}
+
+// Today: the Weather's forecasts; else what is dated about the companies
+// on the list, and on the Brief the weather where you are.
+fn today_needs(model: Model) -> [Need] = {
+    let forecasts = map(places_of(model), (place) => { kind: "forecast", symbol: key_of_place(place) })
+    if model.today_tab == "weather" => return forecasts
+    let companies = filter(model.watchlist, is_company_symbol)
+    let reported = flatten(map(REPORTED + ["earnings"], (kind) => map(companies, (symbol) => { kind: kind, symbol: symbol })))
+    (if model.today_tab == "brief" => take(forecasts, 1) else => []) + reported + filing_needs(model) + release_needs(model)
 }
 
 /// The economic figures due, with FRED's key set.

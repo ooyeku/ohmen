@@ -37,7 +37,8 @@ fn percent_tenths(value: Float) -> String = str.fixed(value, 1) + "%"
 fn days_words(value: Float) -> String = `${to_int(value)}d`
 fn volume_of(value: Float) -> String = volume_words(to_int(value))
 
-let REPORTED = ["profile", "financials", "history"]
+/// What a company's ratios are read from.
+share let REPORTED = ["profile", "financials", "history"]
 
 /// Every column, in the order the help and the settings list them.
 share let TABLE_COLUMNS: [TableColumn] = [

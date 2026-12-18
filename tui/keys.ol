@@ -18,12 +18,13 @@
 //! that really fire there, so the line cannot name a key that does not.
 
 use heddle { key }
+use tui.model { is_page }
 
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
 // The System panel is a summary, so they don't work there.
 let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.menu == () && model.gallery == ()
-    && (model.mode == "recent" || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
+    && (model.mode == "recent" || is_page(model.mode) || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
 // the dashboard does nothing (and never quits).
@@ -184,14 +185,27 @@ share let OHMEN_KEYS = [
     key(["7"], "The reader's keys", "help.tab:6", { when: "help", hidden: true }),
     key(["8"], "A symbol page's keys", "help.tab:7", { when: "help", hidden: true }),
     key(["9"], "The chart's keys", "help.tab:8", { when: "help", hidden: true }),
-    key(["0"], "The keys that work everywhere", "help.tab:9", { when: "help", hidden: true }),
-    key(["d"], "The dialogs' keys", "help.tab:10", { when: "help", hidden: true }),
+    key(["0"], "The keys that work everywhere", "help.tab:10", { when: "help", hidden: true }),
+    key(["d"], "Today's keys", "help.tab:9", { when: "help", hidden: true }),
+    key(["i"], "The dialogs' keys", "help.tab:11", { when: "help", hidden: true }),
 
     hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
     hinted(key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }), "choose", 2),
     hinted(key(["a"], "Add a to-do", "todo.add", { when: "todos" }), "add", 3),
     hinted(key(["space"], "Done or not", "toggle", { when: "todos" }), "done", 4),
     hinted(key(["e"], "Edit the to-do", "todo.edit", { when: "todos" }), "edit", 5),
+    hinted(key(["f"], "Star its feed: its new posts come to Today", "feed.star", { when: "feeds" }), "star", 7),
+
+    hinted(key(["]"], "Next tab: Brief, Agenda, Weather", "tab:1", { when: "today" }), "tab", 3),
+    hinted(key(["enter"], "Open it: the story, the symbol, the filing, the to-do", "read", { when: "today" }), "open", 2),
+    hinted(key(["v"], "The Agenda by week, month or day", "agenda.span", { when: "today" }), "week month day", 4),
+    key(["left"], "On the Agenda, the week, month or day before", "agenda.shift:-1", { when: "today" }),
+    key(["right"], "The one after", "agenda.shift:1", { when: "today" }),
+    key(["0"], "Back to today's", "agenda.shift:0", { when: "today" }),
+    hinted(key(["a"], "Add a to-do; on Weather, a place", "today.add", { when: "today" }), "add", 5),
+    key(["d"], "On Weather, drop a place you added", "today.drop", { when: "today" }),
+    hinted(key(["space"], "A to-do done or not", "toggle", { when: "today" }), "done", 6),
+    key(["F"], "Work on the to-do", "work.open", { when: "today" }),
     hinted(key(["F"], "Work on it: a timer, its notes and nothing else", "work.open", { when: "todos" }), "focus", 4),
 
     hinted(key(["space"], "Stop the time, or go on", "work.toggle", { when: "work" }), "stop or go on", 1),
@@ -252,6 +266,7 @@ share let OHMEN_KEYS = [
     key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
     key(["g t"], "Take the tour again", "tour.open"),
+    key(["g d"], "Today: the brief, the agenda, the weather", "today.open:brief"),
     key(["g s"], "The System view", "system.open"),
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     hinted(key(["?"], "The keys of the view you are in", "help.open"), "keys", 0),

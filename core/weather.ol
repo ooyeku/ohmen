@@ -67,3 +67,64 @@ share fn weather_words(weather: Weather) -> String = {
         today => `${now_part} · ${math.round(today.high) |> to_int}°/${math.round(today.low) |> to_int}°`,
     }
 }
+
+// ── a place's forecast in full ──────────────────────────────────────
+
+/// An hour of a forecast, and a day.
+share type ForecastHour = { time: Int, temperature: Float, rain_chance: Int, rain: Float, wind: Float, code: Int }
+share type ForecastDay = { time: Int, high: Float, low: Float, rain: Float, rain_chance: Int, wind: Float, sunrise: Int, sunset: Int, code: Int }
+
+/// A place's weather: what it is called, its offset from UTC, now, the
+/// hours and the seven days.
+share type PlaceForecast = { name: String, offset: Int, temperature: Float, wind: Float, code: Int, hours: [ForecastHour], days: [ForecastDay] }
+
+/// Where a place is.
+share type PlaceFound = { name: String, latitude: Float, longitude: Float }
+
+let PLACE_API = "https://geocoding-api.open-meteo.com/v1/search"
+let PLACE_DAYS = 7
+
+/// The search for places called `name`.
+share fn place_search_url(name: String) -> String = PLACE_API + "?" + http.encode_query({ name: name, count: 10, format: "json" })
+
+/// The place meant in a search's answer: the first in `zone`, or with
+/// no zone to go by the first. `Err` when there is none.
+share fn parse_place_search(text: String, zone: String) -> Result<PlaceFound, String> = {
+    let places = (json.parse(text)?).results ?? []
+    let found = first(filter(places, (place) => zone == "" || place.timezone == zone))
+    if found == () => Err("no such place") else => Ok({ name: show(found.name), latitude: to_float(found.latitude), longitude: to_float(found.longitude) })
+}
+
+/// The forecast of a place in full.
+share fn place_forecast_url(latitude: Float, longitude: Float, units: String) -> String = OPEN_METEO_API + "?" + http.encode_query({
+    latitude: latitude, longitude: longitude,
+    current: "temperature_2m,weather_code,wind_speed_10m",
+    hourly: "temperature_2m,precipitation_probability,precipitation,wind_speed_10m,weather_code",
+    daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset,weather_code",
+    timezone: "auto", forecast_days: PLACE_DAYS, timeformat: "unixtime", temperature_unit: units,
+})
+
+/// The answer to `place_forecast_url`.
+share fn parse_place_forecast(text: String, name: String) -> Result<PlaceForecast, String> = {
+    let document = json.parse(text)?
+    let (now, hourly, daily) = (document.current, document.hourly, document.daily)
+    if now == () || hourly == () || daily == () => return Err(show(document.reason ?? "no forecast in the answer"))
+    let number = (values, index) => to_float((values ?? [])[index] ?? 0)
+    Ok({
+        name: name, offset: document.utc_offset_seconds ?? 0,
+        temperature: to_float(now.temperature_2m ?? 0), wind: to_float(now.wind_speed_10m ?? 0), code: now.weather_code ?? 0,
+        hours: map(enumerate(hourly.time), ((index, moment)) => {
+            time: moment, temperature: number(hourly.temperature_2m, index), rain_chance: to_int(number(hourly.precipitation_probability, index)),
+            rain: number(hourly.precipitation, index), wind: number(hourly.wind_speed_10m, index), code: to_int(number(hourly.weather_code, index)),
+        }),
+        days: map(enumerate(daily.time), ((index, moment)) => {
+            time: moment, high: number(daily.temperature_2m_max, index), low: number(daily.temperature_2m_min, index),
+            rain: number(daily.precipitation_sum, index), rain_chance: to_int(number(daily.precipitation_probability_max, index)),
+            wind: number(daily.wind_speed_10m_max, index), sunrise: to_int(number(daily.sunrise, index)), sunset: to_int(number(daily.sunset, index)),
+            code: to_int(number(daily.weather_code, index)),
+        }),
+    })
+}
+
+/// A temperature as it is said: `16°`.
+share fn degrees(temperature: Float) -> String = `${to_int(math.round(temperature))}°`

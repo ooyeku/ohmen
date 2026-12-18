@@ -15,6 +15,8 @@ use fetch.markets { fetch_quotes, fetch_weather, zone_offsets }
 use tui.model { Boot, Model, Message, with_rows, panel_key }
 use tui.common { SECONDS_A_MINUTE, SECONDS_AN_HOUR, fetched_value, with_notice, store_effect, filter_failures }
 
+let MOST_FIRED_KEPT = 50
+
 share fn read_clock() -> Int = time.now_ms() / 1000
 
 /// The clock read: whatever is due starts. The model moves only when
@@ -125,7 +127,7 @@ share fn on_feeds_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     }
 }
 
-share fn on_quotes_fetched(model: Model, message: Message) -> (Model, [Map]) = {
+share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "quotes")
     match fetched_value(message, ["quotes"]) {
         Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "quotes", slot_after_failure(model.slots.quotes, "quotes", model.now)), failures: map_set(model.failures, "Markets", why) }, []),
@@ -150,7 +152,11 @@ share fn on_quotes_fetched(model: Model, message: Message) -> (Model, [Map]) = {
                 alerts_met: model.alerts_met + map(newly_met, alert_words),
                 refreshed: map_set(model.refreshed, "quotes", model.now),
             })
-            if len(newly_met) == 0 => (changed, []) else => with_notice(changed, "Alert: " + str.join(map(newly_met, alert_words), "; "))
+            if len(newly_met) == 0 => return (changed, [])
+            let fired = map(newly_met, (alert) => { words: alert_words(alert), symbol: alert.symbol, price: quotes[alert.symbol].price, time: model.now })
+            let all_fired = take(fired + model.alerts_fired, MOST_FIRED_KEPT)
+            let (noticed, effects) = with_notice({ ...changed, alerts_fired: all_fired }, "Alert: " + str.join(map(newly_met, alert_words), "; "))
+            (noticed, effects + store_effect(boot, (store) => save_meta(store, "alerts_fired", all_fired)))
         },
     }
 }

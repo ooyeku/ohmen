@@ -135,7 +135,9 @@ let PERCENT_WIDTH = 9
 let BAR_CELLS = 12
 let SYMBOL_FROM = 60
 
-fn overview_row(model: Model, entry: Row, width: Int) -> [Span] = {
+/// A symbol by its label: the price, the move in percent and, for a
+/// sector, its bar.
+share fn overview_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let quote = chart_quote(model, entry.id, "1d")
     let symbol = if width >= SYMBOL_FROM => [(pad_left(entry.id, 11), "muted")] else => []
     if quote == () => return spans_with_right([("  " + entry.text, "fg")], [(quote_note(model, entry.id), "muted")], width)

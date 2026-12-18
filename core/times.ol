@@ -132,6 +132,9 @@ share fn relative_day_words(day_number: Int, today: Int) -> String = {
     }
 }
 
+/// A month's short name, 1 for January.
+share fn month_name(month: Int) -> String = MONTH_NAMES[month - 1]
+
 /// Weekday names as they are written, Sunday first.
 share fn weekday_names() -> [String] = WEEKDAY_NAMES
 

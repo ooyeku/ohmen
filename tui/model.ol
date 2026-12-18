@@ -108,6 +108,9 @@ share type Reading = { item_id: String, kind: String, value: Any, fetched_at: In
 /// A step `u` takes back: what a list was before.
 share type UndoStep = { kind: String, before: Any, favourites_before: [String] | () }
 
+/// An alert that went off: its words, the symbol, the price and when.
+share type FiredAlert = { words: String, symbol: String, price: Float, time: Int }
+
 /// The time given to a to-do: its minutes, the seconds passed, when the
 /// clock was last read (`()` while it waits for the first reading), and
 /// the note selected.
@@ -159,6 +162,17 @@ share type Model = {
     table_sort: { column: String, is_reversed: Bool },
     screens: [Screen],
     market_rows_key: Any,
+    // Today: its tab ("brief", "agenda" or "weather"), the Agenda's span
+    // and a day in it (`()`: today), and what its rows were worked out from
+    today_tab: String,
+    agenda_span: String,
+    agenda_day: Int | (),
+    page_rows_key: Any,
+    // the places added with :weather, the feeds starred, and the alerts
+    // that went off, the latest first
+    weather_places: [String],
+    starred_feeds: [String],
+    alerts_fired: [FiredAlert],
     // the System view's samples, history, table and dialogs
     system: SystemState,
     // the columns' shares (thousandths) where a gutter was dragged, by
@@ -242,8 +256,15 @@ share type Model = {
 /// The panels, in the order 1–5 and Tab reach them.
 share let PANELS = ["hn", "headlines", "feeds", "markets", "todos", "system"]
 
+/// The pages that are a list over the whole window, as a panel zoomed:
+/// the mode, the focus and the key of their rows are all the page's name.
+share let PAGES = ["today"]
+
+/// Is `mode` one of them?
+share fn is_page(mode: String) -> Bool = contains(PAGES, mode)
+
 /// Each panel's title.
-share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System" }
+share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System", "today": "Today" }
 
 /// The view key of a panel's list: what takes the focus.
 share fn panel_key(panel: String) -> String = "panel:" + panel
@@ -262,13 +283,14 @@ share fn home_key(model: Model) -> String = match model.mode {
 share fn panel_of_key(key: Any) -> String | () = {
     if key == () || !str.starts_with(show(key), "panel:") => return ()
     let name = str.substring(show(key), 6, str.length(show(key)))
-    if contains(PANELS, name) => name else => ()
+    if contains(PANELS + PAGES, name) => name else => ()
 }
 
 // Row kinds a selection can rest on; the others (a group's heading, a
 // divider) are skipped over.
-let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing"]
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place"]
 let SECONDS_A_MINUTE = 60
+let SECONDS_A_DAY = 86400
 
 /// The first model, from what main.ol read before the first frame:
 /// `boot` has `config`, `now`, `items`, `lists`, `feeds`, `quotes`,
@@ -293,7 +315,8 @@ share fn new_model(boot: Boot) -> Model = {
         quotes: fold(map_keys(boot.quotes ?? #{}), #{}, (kept, symbol) => map_set(kept, symbol, with_quote_defaults(boot.quotes[symbol]))),
         watchlist: meta.watchlist ?? config.markets.watchlist,
         alerts: meta.alerts ?? [],
-        alerts_met: [],
+        // one that went off lately does not go off again as ohmen starts
+        alerts_met: map(filter(meta.alerts_fired ?? [], (fired) => fired.time > boot.now - SECONDS_A_DAY), (fired) => fired.words),
         quote_range: "1d",
         charts: #{},
         chart_loading: [],
@@ -305,6 +328,13 @@ share fn new_model(boot: Boot) -> Model = {
         table_sort: meta.table_sort ?? { column: "", is_reversed: false },
         screens: meta.screens ?? [],
         market_rows_key: (),
+        today_tab: "brief",
+        agenda_span: "week",
+        agenda_day: (),
+        page_rows_key: (),
+        weather_places: meta.weather_places ?? [],
+        starred_feeds: meta.starred_feeds ?? [],
+        alerts_fired: meta.alerts_fired ?? [],
         system: new_system_state(meta.process_sort ?? "cpu"),
         splits: meta.splits ?? #{},
         resizing: (),
@@ -402,9 +432,11 @@ share fn with_rows(unworded: Model) -> Model = {
         "todos": todo_rows(model),
         // The System panel is a summary, not a list; its view has its own table.
         "system": [],
+        // a page's are worked out by its own file
+        "today": model.rows.today ?? [],
     }
     let mut at = #{}
-    for panel in PANELS {
+    for panel in PANELS + PAGES {
         at = map_set(at, panel, index_of_selection(rows[panel], model.selected[panel]))
     }
     let unread = #{
@@ -439,6 +471,10 @@ share fn selected_symbol(model: Model) -> String | () = {
     let row = selected_row(model, "markets")
     if row == () => () else if row.kind == "filing" => row.text else => row.id
 }
+
+/// The row the Markets verbs act on: the symbol whose page is open, else
+/// the selected one.
+share fn market_row(model: Model) -> Row | () = if model.mode == "detail" => { kind: "quote", id: model.detail_symbol } else => selected_row(model, "markets")
 
 /// The item a panel's selection is on (an HN story, a feed's entry, a
 /// headline's lead), or `()`.

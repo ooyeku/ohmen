@@ -9,6 +9,8 @@ use core.overview { movers_url, parse_movers }
 use core.providers.filings { Earnings, CompanyFilings, InsiderTrades, NO_FILINGS, NOTHING_FILED, NO_TRADES, company_search_url, parse_company_number, earnings_url, filings_url, parse_quarters, parse_reports, parse_filings, with_insider_report }
 use core.providers.fundamentals { financials_url, parse_financials, reporting_currency_url, parse_reporting_currency }
 use core.providers.releases { EconomicRelease, MAIN_RELEASES, release_days_url, parse_release_days, last_reading_url, parse_last_reading }
+use core.places { WeatherPlace, place_of_key, city_of_zone }
+use core.weather { PlaceForecast, PlaceFound, place_search_url, parse_place_search, place_forecast_url, parse_place_forecast }
 use core.store { save_market_data, load_market_data }
 use fetch.markets { QuotesFetched, fetch_quotes }
 use fetch.net { Response, body_of }
@@ -60,6 +62,7 @@ fn fetch_kind(get: Getter, kind: String, symbol: String, currency: String, now: 
     "insiders" => fetch_insiders(get, symbol, now),
     "movers" => parse_movers(text_at(get, movers_url(symbol))?, now),
     "releases" => fetch_releases(get, now),
+    "forecast" => fetch_forecast(get, symbol),
     _ => Err("no source for " + kind),
 }
 
@@ -96,6 +99,21 @@ fn fetch_insiders(get: Getter, symbol: String, now: Int) -> Result<InsiderTrades
 /// How far back the insiders' trades go.
 share let INSIDER_SECONDS = 90 * 86400
 let SEC_PAUSE_MS = 120
+
+// A place's forecast. `place` is its key (core/places.ol): where it is,
+// or what it is called and the zone it is in.
+fn fetch_forecast(get: Getter, place: String) -> Result<PlaceForecast, String> = {
+    let wanted = place_of_key(place)
+    let found = if wanted.latitude != () => { name: wanted.name, latitude: wanted.latitude, longitude: wanted.longitude } else => found_place(get, wanted)?
+    parse_place_forecast(text_at(get, place_forecast_url(found.latitude, found.longitude, wanted.units))?, found.name)
+}
+
+// The place by its name, or for a clock called something of one's own by
+// its zone's city.
+fn found_place(get: Getter, wanted: WeatherPlace) -> Result<PlaceFound, String> = match parse_place_search(text_at(get, place_search_url(wanted.name))?, wanted.zone) {
+    Err(why) if wanted.zone != "" => parse_place_search(text_at(get, place_search_url(city_of_zone(wanted.zone)))?, wanted.zone),
+    answer => answer,
+}
 
 // The main releases ahead, each with its last figure. A figure that does
 // not come leaves its day.

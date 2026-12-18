@@ -5,6 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.page_today { TODAY_TABS, today_row, today_facts }
 use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
 use core.search { SEARCH_GROUPS, group_of }
@@ -15,7 +16,7 @@ use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.market_notes { is_note_purpose, note_prompt }
-use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol }
+use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol, is_page }
 use tui.frame { lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
@@ -79,6 +80,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     "zoom" => [PANEL_TITLES[model.focus] ?? "", "Zoomed"],
     "detail" => ["Markets", model.detail_symbol ?? ""],
     "system" => ["System"],
+    "today" => ["Today", (first(filter(TODAY_TABS, (tab) => tab[0] == model.today_tab)) ?? ("", ""))[1]],
     "work" => ["To-dos", (work_todo(model) ?? { title: "" }).title],
     "recent" => ["Recent"],
     _ => {
@@ -127,7 +129,7 @@ fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     let planned = plan_columns(model)
     let drawn = map(planned, (placed) => column(map(placed.panels, (spot) => draw_panel(model, spot.panel, placed.width, spot.height)), { width: placed.width, height: height }))
     if len(planned) > 1 => return row(with_gutters(drawn, height), { width: "fill", height: height })
-    if model.mode == "zoom" || width >= TWO_COLUMNS_FROM => return row(drawn, { width: "fill", height: height })
+    if model.mode == "zoom" || is_page(model.mode) || width >= TWO_COLUMNS_FROM => return row(drawn, { width: "fill", height: height })
     // Under 100 columns: one panel at a time, a strip of the panels above.
     let strip = flatten(map(PANELS, (panel) => {
         let chosen = panel == model.focus
@@ -315,7 +317,7 @@ share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) ->
     panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else => (), if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 // The row the pointer lights in `panel`: none on the selected row, which
@@ -349,7 +351,8 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
 }
 
 fn panel_row(model: Model, panel: String, entry: Row, width: Int) -> [(String, Any)] =
-    if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width) else => row_content(model, panel, entry, width)
+    if panel == "today" => today_row(model, entry, width)
+    else if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width) else => row_content(model, panel, entry, width)
 
 // The columns a list's marker takes: "› " on the selected row.
 let MARKER_WIDTH = 2
@@ -424,6 +427,7 @@ let EARLIER_TABS_WIDTH = 2
 fn chosen_tab(model: Model, panel: String) -> String = match panel {
     "hn" => model.hn_tab,
     "markets" => model.market_tab,
+    "today" => model.today_tab,
     _ => model.feed_folder,
 }
 
@@ -442,9 +446,13 @@ fn panel_tabs(model: Model, panel: String) -> [[TabEntry]] = match panel {
             [(("  ", ()), ()), ((if folder == "" => "All" else => folder, style), folder)] + count
         })
     },
-    "markets" => map(market_tabs(model), ((tab, label)) => [(("  ", ()), ()), ((label, if tab == model.market_tab => { fg: "fg", underline: true } else => "muted"), tab)]),
+    "markets" => plain_tabs(market_tabs(model), model.market_tab),
+    "today" => plain_tabs(TODAY_TABS, model.today_tab),
     _ => [],
 }
+
+fn plain_tabs(tabs: [(String, String)], chosen: String) -> [[TabEntry]] =
+    map(tabs, ((tab, label)) => [(("  ", ()), ()), ((label, if tab == chosen => { fg: "fg", underline: true } else => "muted"), tab)])
 
 fn panel_facts(model: Model, panel: String, width: Int) -> [(String, Any)] = {
     let filter_text = model.filters[panel] ?? ""
@@ -454,6 +462,7 @@ fn panel_facts(model: Model, panel: String, width: Int) -> [(String, Any)] = {
         "feeds" => unread_words(unread_count(model, panel)),
         "markets" => market_words(model, width),
         "todos" => late_words(model),
+        "today" => today_facts(model),
         _ => [],
     }
     filtered + facts
@@ -540,10 +549,19 @@ fn build_top_bar(model: Model, width: Int) -> Map = {
         [("   " + place, "muted"), (weather_words(model.weather), "fg")]
     }
     let mark = [(" " + MARK_SIGN + " ", { fg: "accent", bold: true }), (MARK_NAME, { fg: "heading", bold: true })]
-    let left = mark + [("    " + day_words(model.now, local), "muted")] + clocks + weather
+    let before_weather = mark + [("    " + day_words(model.now, local), "muted")] + clocks
+    let left = before_weather + weather
     let room = max(0, width - spans_width(left) - 4)
     let crumbs = crumb_spans(place_words(model), min(room, width / 2), { fg: "fg", bold: true })
-    rich(spans_with_right(left, crumbs + [(" ", ())], width), { key: "top", truncate: "end", width: width })
+    let left_width = spans_width(left)
+    let whole = spans_with_right(left, crumbs + [(" ", ())], width)
+    if len(weather) == 0 || left_width + 4 > width => return rich(whole, { key: "top", truncate: "end", width: width })
+    // the weather is a piece of its own, so a click on it opens its page
+    row([
+        rich(before_weather, { key: "top:left", width: spans_width(before_weather) }),
+        rich(weather, { key: "top:weather", width: spans_width(weather), on_click: "today.open:weather" }),
+        rich(spans_with_right([], crumbs + [(" ", ())], width - left_width), { key: "top:right", width: width - left_width, truncate: "end" }),
+    ], { key: "top", height: 1, width: width })
 }
 
 // The last line: what is going on at the left, the keys that work where

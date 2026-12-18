@@ -36,6 +36,7 @@ let KEPT_SECONDS = #{
     "filings": 2 * SECONDS_AN_HOUR,
     "insiders": 12 * SECONDS_AN_HOUR,
     "movers": 300,
+    "forecast": 1800,
     "releases": 12 * SECONDS_AN_HOUR,
     // a chart by its range: a day's for a symbol off the watchlist
     "chart:1d": 240,

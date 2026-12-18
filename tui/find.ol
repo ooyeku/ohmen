@@ -9,7 +9,7 @@
 use heddle { task, focus, input_state, input_edit, input_value }
 use core.search { Candidate, Found, SearchQuery, SEARCH_SCOPES, parse_search, fts_expression, ranked, in_scope, grouped }
 use core.store { search_candidates, save_meta }
-use tui.model { Boot, Model, Message, panel_key, with_rows, with_selected_index }
+use tui.model { Boot, Model, Message, panel_key, with_rows, with_selected_index, home_key }
 use tui.common { store_effect }
 
 /// The search box: what is typed, the answer for it, the recent
@@ -34,9 +34,7 @@ share fn open_find(model: Model) -> (Model, [Map]) =
     ({ ...model, find_box: { input: input_state(""), query: "", found: [], recent: model.searches ?? [], at: 0, waiting: false } }, [focus("find")])
 
 /// The search box closed, the focus back where it was.
-share fn close_find(model: Model) -> (Model, [Map]) = ({ ...model, find_box: () }, [focus(home_of(model))])
-
-fn home_of(model: Model) -> String = if model.mode == "system" => "system:page" else if model.mode == "reader" => "reader" else => panel_key(model.focus)
+share fn close_find(model: Model) -> (Model, [Map]) = ({ ...model, find_box: () }, [focus(home_key(model))])
 
 /// A keystroke in the search box: the line changes now, the answer
 /// follows from a task.
@@ -145,7 +143,9 @@ let PANEL_OF_KIND = #{ "hn": "hn", "feed": "feeds", "headline": "headlines" }
 // The row with `id` in `panel` selected, the panel focused; the panel's
 // filter cleared when it hid the row.
 fn selected_in(model: Model, panel: String, id: String) -> (Model, [Map]) = {
-    let focused = { ...model, focus: panel, mode: "dashboard" }
+    let in_dashboard = { ...model, focus: panel, mode: "dashboard" }
+    // the list has every symbol; the panel's other tabs may not
+    let focused = if panel == "markets" && model.market_tab != "list" => with_rows({ ...in_dashboard, market_tab: "list", market_rows_key: () }) else => in_dashboard
     let index = row_index(focused, panel, id)
     let shown = if index == () => with_rows({ ...focused, filters: map_set(focused.filters, panel, "") }) else => focused
     let found_at = row_index(shown, panel, id)

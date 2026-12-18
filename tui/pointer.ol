@@ -5,7 +5,7 @@
 
 use heddle { focus }
 use core.store { save_meta }
-use tui.model { Boot, Model, Message, PANELS, panel_key, panel_of_key, selected_row, selected_item }
+use tui.model { Boot, Model, Message, PANELS, panel_key, panel_of_key, selected_row, selected_item, home_key }
 use tui.plan { ColumnPlan, plan_columns, column_starts, split_key, LEAST_COLUMN_WIDTH, COLUMN_GAP }
 use tui.hints { binding_fired }
 use tui.common { store_effect }
@@ -108,6 +108,7 @@ let MENU_CHORDS = #{
     "markets": ["enter", "f", "p", "d"],
     "todos": ["space", "F", "e", "x"],
     "system": ["enter"],
+    "today": ["enter", "space", "F", "o", "s", "t", "y", "m"],
     "system:page": ["enter", "x"],
 }
 
@@ -140,7 +141,7 @@ fn menu_title(model: Model) -> String = {
 
 /// The menu closed, the focus back where it was.
 share fn close_menu(model: Model) -> (Model, [Map]) =
-    ({ ...model, menu: () }, [focus(if model.mode == "system" => "system:page" else => panel_key(model.focus))])
+    ({ ...model, menu: () }, [focus(home_key(model))])
 
 /// The entry at `index`, or `()`.
 share fn menu_entry(model: Model, index: Any) -> MenuEntry | () = {

@@ -8,7 +8,7 @@
 
 use heddle { task, focus }
 use core.config { config_text_with_value }
-use tui.model { Model, Boot, panel_key }
+use tui.model { Model, Boot, panel_key, home_key }
 use tui.theme { Palette, PALETTES, BUILT_IN_THEMES, look_of, is_theme }
 
 /// A theme the gallery lists: its setting's name, its title and what it
@@ -51,14 +51,14 @@ share fn choose_theme(boot: Boot, model: Model, index: Any) -> (Model, [Map]) = 
 
 /// Esc: the gallery closed, the theme there was put back.
 share fn close_gallery(model: Model) -> (Model, [Map]) =
-    ({ ...model, gallery: (), look: look_of(model.theme_name, model.custom_themes) }, [focus(home_of(model))])
+    ({ ...model, gallery: (), look: look_of(model.theme_name, model.custom_themes) }, [focus(home_key(model))])
 
 /// `:theme NAME`: the theme set straight away, or why not.
 share fn set_theme(boot: Boot, model: Model, name: String) -> (Model, [Map]) = {
     if !is_theme(name, model.custom_themes) => return ({ ...model, notice: `${name}? the themes are ` + str.join(map(theme_entries(model.custom_themes), (entry) => entry.name), ", ") }, [])
     let chosen = { ...model, theme_name: name, look: look_of(name, model.custom_themes), notice: "Theme: " + name }
     let written = if boot.config_path == () => [] else => [task("config.saved", () => write_theme_setting(boot.config_path, name))]
-    (chosen, [focus(home_of(model))] + written)
+    (chosen, [focus(home_key(model))] + written)
 }
 
 fn write_theme_setting(path: String, name: String) -> Result<(), String> = {
@@ -66,5 +66,3 @@ fn write_theme_setting(path: String, name: String) -> Result<(), String> = {
     let changed = config_text_with_value(text, "theme", name)
     if changed == text => Ok(()) else => fs.write_file(path, changed)
 }
-
-fn home_of(model: Model) -> String = if model.mode == "system" => "system:page" else if model.mode == "reader" => "reader" else if model.mode == "detail" => "detail" else => panel_key(model.focus)

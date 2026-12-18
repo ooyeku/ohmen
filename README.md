@@ -63,6 +63,14 @@ A column too short for all its panels shows the focused one first, and the rest 
 
 A link is shown once. A feed entry whose link is on the Hacker News list only appears there, beside its discussion. A story several publishers carry is one headline, ranked by how many carry it, and it appears in one group only.
 
+`g d` opens Today, the day on one page with three tabs.
+
+- Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
+- Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one.
+- Weather has the next 24 hours and seven days for the place in the settings, one for each clock in another zone, and any you add with `a` or `:weather Berlin`. A click on the weather in the top bar opens it.
+
+With `layout = "today"` in the settings ohmen opens on it.
+
 There are four layouts, and `L` cycles through them:
 
 - `overview`: everything.
@@ -102,10 +110,11 @@ In a panel:
 | `m` | mark read or unread |
 | `space` | a to-do done or not |
 | `e` | edit the to-do |
+| `f` | in Feeds, star the post's feed: its new posts come to Today |
 | `F` | work on the to-do: a timer and its notes (below) |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
-`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `0` the keys that work everywhere and `d` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
+`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `d` Today, `0` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
 
 Everywhere:
 
@@ -129,6 +138,7 @@ Everywhere:
 | `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
 | `l` `alt+Right` | go forward |
 | the mouse's back and forward buttons | go back, forward |
+| `g d` | Today: the brief, the agenda, the weather |
 | `g r` | recent places, to jump back to one |
 | `g s` | the System view |
 | `g t` | the tour again |
@@ -279,6 +289,7 @@ After `:`:
 | `screen cheap pe < 20 and month > 0` / `screen remove cheap` | a saved screen of the table |
 | `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
 | `layout reading` | switch layout |
+| `weather Berlin` / `weather remove Berlin` | a place on Today's weather |
 | `refresh` | refresh everything |
 | `open 3` | open link 3 in the reader |
 
@@ -331,7 +342,7 @@ Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the
 
 ```toml
 theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes
-layout = "overview"
+layout = "overview"     # or "reading", "markets", "focus", "today"
 open_command = ""       # empty: open on macOS, xdg-open elsewhere
 
 [hn]
@@ -361,7 +372,7 @@ focus_minutes = 25      # what F gives a to-do
 
 [weather]
 place = ""
-latitude = 0.0          # leave at 0 for no weather
+latitude = 0.0          # leave at 0 for no weather in the top bar
 longitude = 0.0
 units = "celsius"
 refresh_minutes = 30
