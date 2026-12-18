@@ -1,4 +1,4 @@
-//! tour: four cards the first time ohmen opens, over the dashboard: the
+//! tour: six cards the first time ohmen opens, over the dashboard: the
 //! panels, going in and back, a symbol's page, and the keys line. → or
 //! Enter on Next moves on, ← goes back a card, Esc closes it; once
 //! closed it is not shown again. g t (or :tour) shows it again.
@@ -22,6 +22,11 @@ share let TOUR_CARDS = [
         "Enter opens what is selected: a story, an article, a symbol.",
         "Esc, h or the mouse's back button go back; l goes forward.",
         "Esc never quits. g r lists the places you have been.",
+    ] },
+    { title: "Today and Topics", lines: [
+        "g d is the day: the brief, the agenda and the weather.",
+        "g w is the words and industries you follow, and what you saved.",
+        "[ and ] go through a page's tabs.",
     ] },
     { title: "A symbol's page", lines: [
         "Enter on a symbol in Markets opens its page.",

@@ -4,6 +4,8 @@
 //! when the data under them changes, not on every frame, so a key that
 //! only moves the selection costs a lookup. Pure: no I/O.
 
+use core.library { LibraryEntry }
+use core.topics { Topic, TopicNote, FIRST_INDUSTRIES, title_text, has_words }
 use core.feed { SET_APART_FOLDERS }
 use core.history { History, new_history }
 use core.item { Item, is_unread, newest_first }
@@ -173,6 +175,23 @@ share type Model = {
     weather_places: [String],
     starred_feeds: [String],
     alerts_fired: [FiredAlert],
+    // Topics (tui/page_topics.ol): the tab, the topic open, when it was
+    // last open before this, the industries, the notes by topic and when
+    // each was looked at
+    topics_tab: String,
+    topic_name: String | (),
+    topic_since: Int,
+    industries: [Topic],
+    topic_notes: Map<String, [TopicNote]>,
+    topic_looked: Map<String, Int>,
+    // Saved (tui/page_saved.ol): what is kept about each item, the part
+    // shown, and the articles being counted and tried already
+    library: Map<String, LibraryEntry>,
+    saved_show: String,
+    measuring: [String],
+    measure_tried: [String],
+    // the paragraph picked in the reader to highlight
+    marking: Int | (),
     // the System view's samples, history, table and dialogs
     system: SystemState,
     // the columns' shares (thousandths) where a gutter was dragged, by
@@ -258,13 +277,13 @@ share let PANELS = ["hn", "headlines", "feeds", "markets", "todos", "system"]
 
 /// The pages that are a list over the whole window, as a panel zoomed:
 /// the mode, the focus and the key of their rows are all the page's name.
-share let PAGES = ["today"]
+share let PAGES = ["today", "topics"]
 
 /// Is `mode` one of them?
 share fn is_page(mode: String) -> Bool = contains(PAGES, mode)
 
 /// Each panel's title.
-share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System", "today": "Today" }
+share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System", "today": "Today", "topics": "Topics" }
 
 /// The view key of a panel's list: what takes the focus.
 share fn panel_key(panel: String) -> String = "panel:" + panel
@@ -288,7 +307,7 @@ share fn panel_of_key(key: Any) -> String | () = {
 
 // Row kinds a selection can rest on; the others (a group's heading, a
 // divider) are skipped over.
-let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place"]
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place", "topic", "company", "topic_note", "saved", "highlight", "symbol_note"]
 let SECONDS_A_MINUTE = 60
 let SECONDS_A_DAY = 86400
 
@@ -335,6 +354,17 @@ share fn new_model(boot: Boot) -> Model = {
         weather_places: meta.weather_places ?? [],
         starred_feeds: meta.starred_feeds ?? [],
         alerts_fired: meta.alerts_fired ?? [],
+        topics_tab: "topics",
+        topic_name: (),
+        topic_since: 0,
+        industries: meta.topics ?? FIRST_INDUSTRIES,
+        topic_notes: meta.topic_notes ?? #{},
+        topic_looked: meta.topic_looked ?? #{},
+        library: meta.library ?? #{},
+        saved_show: "all",
+        measuring: [],
+        measure_tried: [],
+        marking: (),
         system: new_system_state(meta.process_sort ?? "cpu"),
         splits: meta.splits ?? #{},
         resizing: (),
@@ -434,6 +464,7 @@ share fn with_rows(unworded: Model) -> Model = {
         "system": [],
         // a page's are worked out by its own file
         "today": model.rows.today ?? [],
+        "topics": model.rows.topics ?? [],
     }
     let mut at = #{}
     for panel in PANELS + PAGES {
@@ -520,11 +551,11 @@ fn count_unread(model: Model, rows: [Row]) -> Int =
 /// Today's day number where the reader is.
 share fn today_of(model: Model) -> Int = local_day_number(model.now, model.offsets.local ?? 0)
 
-/// Does the item's title hold one of the watched words?
+/// Does the item's title hold one of the watched words or phrases?
 share fn is_watched(model: Model, item: Item) -> Bool = {
     if len(model.keywords) == 0 => return false
-    let lowered = str.to_lower(item.title)
-    any(model.keywords, (keyword) => contains(str.words(unwrap(re.replace("[^\\p{L}\\p{N}\\s+#.-]", lowered, " "))), keyword))
+    let text = title_text(item.title)
+    any(model.keywords, (keyword) => has_words(text, keyword))
 }
 
 /// The feeds' folders, in the order the feeds were added.

@@ -5,6 +5,8 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.highlights { marked_lines, picked_note }
+use tui.page_topics { TOPICS_TABS, topics_row, is_topic_purpose, topic_prompt }
 use tui.page_today { TODAY_TABS, today_row, today_facts }
 use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
@@ -81,6 +83,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     "detail" => ["Markets", model.detail_symbol ?? ""],
     "system" => ["System"],
     "today" => ["Today", (first(filter(TODAY_TABS, (tab) => tab[0] == model.today_tab)) ?? ("", ""))[1]],
+    "topics" => if model.topics_tab == "saved" => ["Topics", "Saved"] else if model.topic_name == () => ["Topics"] else => ["Topics", model.topic_name],
     "work" => ["To-dos", (work_todo(model) ?? { title: "" }).title],
     "recent" => ["Recent"],
     _ => {
@@ -352,6 +355,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
 
 fn panel_row(model: Model, panel: String, entry: Row, width: Int) -> [(String, Any)] =
     if panel == "today" => today_row(model, entry, width)
+    else if panel == "topics" => topics_row(model, entry, width)
     else if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width) else => row_content(model, panel, entry, width)
 
 // The columns a list's marker takes: "› " on the selected row.
@@ -428,6 +432,7 @@ fn chosen_tab(model: Model, panel: String) -> String = match panel {
     "hn" => model.hn_tab,
     "markets" => model.market_tab,
     "today" => model.today_tab,
+    "topics" => model.topics_tab,
     _ => model.feed_folder,
 }
 
@@ -448,6 +453,7 @@ fn panel_tabs(model: Model, panel: String) -> [[TabEntry]] = match panel {
     },
     "markets" => plain_tabs(market_tabs(model), model.market_tab),
     "today" => plain_tabs(TODAY_TABS, model.today_tab),
+    "topics" => plain_tabs(TOPICS_TABS, model.topics_tab),
     _ => [],
 }
 
@@ -463,6 +469,7 @@ fn panel_facts(model: Model, panel: String, width: Int) -> [(String, Any)] = {
         "markets" => market_words(model, width),
         "todos" => late_words(model),
         "today" => today_facts(model),
+        "topics" => if model.topics_tab == "saved" || model.topic_name == () => [] else => [(model.topic_name, { fg: "fg", bold: true })],
         _ => [],
     }
     filtered + facts
@@ -608,8 +615,9 @@ fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
 
 let STATUS_GAP = 3
 
-fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else if is_todo_note(model.command_purpose) => "Note " else => match model.command_purpose {
+fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else if is_todo_note(model.command_purpose) => "Note " else if is_topic_purpose(model.command_purpose) => topic_prompt(model) else => match model.command_purpose {
     "symbol" => "Add symbol ",
+    "highlight-note" => "Note ",
     _ => ": ",
 }
 
@@ -644,16 +652,17 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     let lines = reader.lines ?? []
     let top = reader.top ?? 0
     let shown = take(skip(lines, top), body_rows)
+    let (highlighted, picked) = marked_lines(model)
     let body = if reader.loading && len(lines) == 0 => [text("reader:loading", "Loading…", { style: "muted", truncate: "end" })]
         else if reader.error != () && len(lines) == 0 => [text("reader:error", "Could not load: " + reader.error, { style: "warn", truncate: "end" })]
-        else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, index, measure))
+        else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, index, measure, highlighted[to_string(top + index)] == true, picked[to_string(top + index)] == true))
     let page = column(header + [text("reader:gap", "")] + body, { width: "fill" })
     let kind_words = if reader.kind == "discussion" => "Comments" else => "Article"
     let item = model.items[reader.item_id] ?? reader.item
-    let source = if item == () => [] else => [(domain_of(item.url), "muted")]
+    let source = if model.marking != () => [(picked_words(model), "accent")] else if item == () => [] else => [(domain_of(item.url), "muted")]
     let facts = source + reading_position(top, body_rows, len(lines))
     let framed_page = framed("reader", focused_title(kind_words), facts, (frame_width, max(FRAME_ROWS + 1, height - CHROME_ROWS)), true, page,
-        { context: "reader", label: "Reader" })
+        { context: if model.marking == () => "reader" else => "reader:mark", label: "Reader" })
     column([
         top_bar(model, width),
         text("gap", ""),
@@ -693,8 +702,20 @@ fn reader_header(model: Model, reader: Reader, measure: Int) -> [Map] = {
         + [rich(spans_with_right([(str.join(facts, " · "), "muted")], [(switch_hint, "muted")], measure), { key: "reader:facts", truncate: "end" })]
 }
 
-fn reader_line(reader: Reader, line: ReaderLine, index: Int, measure: Int) -> Map = {
+// The note on the paragraph picked, or that one is being picked.
+fn picked_words(model: Model) -> String = {
+    let note = picked_note(model)
+    if note == "" => "Highlighting" else => truncate(note, 50)
+}
+
+fn reader_line(reader: Reader, line: ReaderLine, index: Int, measure: Int, is_highlighted: Bool, is_picked: Bool) -> Map = {
     let key = "reader:line:" + to_string(index)
+    // Highlighted lines are underlined, the paragraph picked is on the
+    // selection's colour.
+    if is_highlighted || is_picked => {
+        let marked = if is_picked => { fg: "fg", bg: "selection", underline: is_highlighted } else => { fg: "fg", underline: true }
+        return rich([(str.repeat(" ", line.indent + (if line.comment < 0 => 0 else => 2)), ()), (line.text, marked)], { key: key, truncate: "end" })
+    }
     if line.comment < 0 => return text(key, line.text, { style: line.style, truncate: "end" })
     let indent = (str.repeat(" ", line.indent), ())
     let is_current = line.comment == reader.current

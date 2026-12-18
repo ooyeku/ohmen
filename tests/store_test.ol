@@ -138,3 +138,14 @@ test "a match lights the runs of the title the query holds" {
     assert(match_score({ kind: "hn", ref: "1", title: "A compiler", words: "", state: "", time: 0 }, "compiler") > match_score({ kind: "hn", ref: "1", title: "A complier", words: "", state: "", time: 0 }, "compiler"))
     assert_eq(match_score({ kind: "hn", ref: "1", title: "Gardening", words: "", state: "", time: 0 }, "compiler"), 0.0)
 }
+
+test "what is saved keeps its text, and is loaded before anything newer" {
+    let store = memory_store()
+    let saved = new_item({ id: "feed:a#1", title: "Kept", state: "saved", time: 10, seen_at: 10 })
+    let newer = new_item({ id: "feed:a#2", title: "Newer", state: "read", time: 900, seen_at: 900 })
+    unwrap(save_items(store, [saved, newer]))
+    for item in [saved, newer] { unwrap(save_reading(store, item.id, "article", { document: { blocks: [], links: [] } }, 1000)) }
+    unwrap(prune_readings(store, 1000 + 86400 * 400))
+    assert(load_reading(store, saved.id, "article") != () && load_reading(store, newer.id, "article") == ())
+    assert_eq(map(load_items_without_summaries(store, 1), (item) => item.id), [saved.id])
+}

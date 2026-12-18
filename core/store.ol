@@ -202,9 +202,9 @@ share fn load_items(connection: Any, limit: Int = 5000) -> [Item] = {
 
 /// The items as `load_items` answers them, each `summary` left empty: the
 /// summaries are most of the store's bytes, and only the reader needs one
-/// (`load_summary`).
+/// (`load_summary`). What you saved comes first, so it is never cut off.
 share fn load_items_without_summaries(connection: Any, limit: Int = 5000) -> [Item] = {
-    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS_WITHOUT_SUMMARY}, '' AS summary FROM items ORDER BY time DESC LIMIT ?`, [limit]), [])
+    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS_WITHOUT_SUMMARY}, '' AS summary FROM items ORDER BY state = 'saved' DESC, time DESC LIMIT ?`, [limit]), [])
     map(rows, item_from_row)
 }
 
@@ -269,9 +269,9 @@ share fn save_reading(connection: Any, id: String, kind: String, value: Any, now
     "INSERT INTO readings (id, kind, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(id, kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
     [id, kind, unwrap(json.stringify(value)), now])
 
-/// Drop what was read more than `keep_days` ago. `Ok(count dropped)`.
+/// Drop what was read more than `keep_days` ago, but for what is saved. `Ok(count dropped)`.
 share fn prune_readings(connection: Any, now: Int, keep_days: Int = KEEP_READINGS_DAYS) -> Result<Int, String> =
-    db.execute(connection, "DELETE FROM readings WHERE fetched_at < ?", [now - keep_days * SECONDS_A_DAY])
+    db.execute(connection, "DELETE FROM readings WHERE fetched_at < ? AND id NOT IN (SELECT id FROM items WHERE state = 'saved')", [now - keep_days * SECONDS_A_DAY])
 
 /// The Hacker News lists kept: a map of tab name to `{ ids, fetched_at }`.
 share fn load_lists(connection: Any) -> Map<String, StoredList> = {

@@ -99,6 +99,8 @@ let ACTIONS = [
     ("open Today", ["g", "d", "esc"], 6),
     ("today j and k", ["g", "d", "j", "j", "j", "k", "k", "k"], 5),
     ("today's tabs", ["]"], 12),
+    ("open Topics", ["g", "w", "esc"], 6),
+    ("topics j and k", ["g", "w", "enter", "j", "j", "j", "k", "k", "k"], 5),
 ]
 
 // In the System view, with the machine sampled.

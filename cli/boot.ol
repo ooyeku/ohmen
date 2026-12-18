@@ -84,7 +84,7 @@ share fn read_boot() -> Result<Boot, String> = {
 // What ohmen keeps between runs in the store's meta table, read back at
 // start: the watchlist and its stars, sorts, the pinned chart, the
 // columns' sizes, and whether the tour was seen.
-let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches", "market_views", "market_notes", "table_sort", "screens", "alerts_fired", "weather_places", "starred_feeds"]
+let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches", "market_views", "market_notes", "table_sort", "screens", "alerts_fired", "weather_places", "starred_feeds", "topics", "topic_notes", "topic_looked", "library"]
 
 // The setting names a palette that isn't there: Auto stands in.
 fn unknown_theme_problem(name: String, themes: [Palette]) -> String =

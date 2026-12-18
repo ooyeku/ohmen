@@ -10,6 +10,11 @@
 //! store in `boot` (a test) nothing is written, and a test answers the
 //! fetchers' tags itself.
 
+use core.topics { title_text }
+use core.library { entry_of }
+use tui.highlights { HIGHLIGHT_NOTE, start_marking, move_marking, stop_marking, toggle_highlight, keep_highlight_note, picked_note }
+use tui.page_saved { next_show, on_measured, selected_saved, toggle_finished, set_tags, with_end_noted, with_saved_measured, with_entry, export_saved }
+use tui.page_topics { open_topics, step_topic, step_topics_tab, keep_industry, change_selected, note_purpose, is_topic_purpose, keep_topic_words, drop_selected, drop_topic, export_topic, with_topics, with_topics_rows }
 use tui.page_today { open_today, pick_today_tab, step_today_tab, next_agenda_span, shift_agenda, change_places, drop_place, with_today_rows, dated_item }
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
 use core.feed { feed_asked_for }
@@ -92,7 +97,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -171,8 +176,10 @@ fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     // the sources that ask for a key or a name get them from the settings
     let boot = { ...opened, get: with_access(opened.get, model.config.markets.sec_contact, model.config.markets.fred_key) }
     let (answered, effects) = answer(boot, model, message)
-    let (wanting, needed) = with_needs_asked(boot, answered)
-    let changed = with_today_rows(with_market_rows(with_tab_lines(with_drawing(with_charts_loading(wanting, effects + needed)))))
+    let (asking, market_effects) = with_needs_asked(boot, answered)
+    let (wanting, saved_effects) = with_saved_measured(boot, asking)
+    let needed = market_effects + saved_effects
+    let changed = with_topics_rows(with_today_rows(with_market_rows(with_tab_lines(with_drawing(with_charts_loading(wanting, effects + needed))))))
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
@@ -218,7 +225,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "dismiss" => dismiss_selected(boot, model),
     "make_todo" => make_todo_from_current(boot, model),
     "copy" => copy_current(model),
-    "mark" => toggle_read(boot, model),
+    "mark" => {
+        let saved = selected_saved(model)
+        if saved == () => toggle_read(boot, model) else => toggle_finished(boot, model, saved)
+    },
     "toggle" => if is_on_todo(model) => toggle_todo_done(boot, model) else => (with_selection_moved(model, model.focus, page_rows(model)), []),
     "tab" => step_tab(boot, model, message.arg),
     "market.favourite" => toggle_favourite(boot, model),
@@ -241,8 +251,24 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "page.page" => scroll_tab(model, message.arg * (page_rows_shown(model) - 1)),
     "page.yearly" => toggle_yearly(boot, model),
     "peers.sort" => cycle_peer_sort(boot, model),
-    "page.export" => export_page(boot, model),
+    "page.export" => if model.mode == "topics" => (if model.topics_tab == "saved" => export_saved(model) else => export_topic(model)) else => export_page(boot, model),
     "page.exported" => on_exported(model, message),
+    "topics.open" => open_topics(boot, model, message.arg),
+    "topics.step" => step_topic(boot, model, message.arg),
+    "topics.add" => open_command_line(model, "topic ", ()),
+    "topics.change" => change_on_topics(model),
+    "topics.drop" => drop_selected(boot, model),
+    "topics.note" => {
+        let purpose = note_purpose(model)
+        if purpose == () => with_notice(model, "Select a topic to write a note on it") else => open_command_line(model, "", purpose)
+    },
+    "saved.show" => next_show(model),
+    "saved.measured" => on_measured(boot, model, message),
+    "mark.start" => start_marking(model),
+    "mark.move" => move_marking(model, message.arg, reader_body_rows(model)),
+    "mark.keep" => toggle_highlight(boot, model),
+    "mark.note" => open_command_line(model, picked_note(model), HIGHLIGHT_NOTE),
+    "mark.stop" => stop_marking(model),
     "today.open" => open_today(model, message.arg),
     "today.add" => open_command_line(model, if model.today_tab == "weather" => "weather " else => "add todo ", ()),
     "today.drop" => drop_place(boot, model),
@@ -325,9 +351,9 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "symbols.query" => search_symbol_box(boot, model, message.arg),
     "choice.move" => (move_in_choices(model, message.arg), []),
     "config.saved" => (if message.error == () => model else => with_notice_text(model, "could not write config.toml: " + show(message.error)), []),
-    "reader.move" => (move_in_reader(model, message.arg), []),
-    "reader.page" => (scroll_reader(model, message.arg * reader_body_rows(model)), []),
-    "reader.edge" => (scroll_reader(model, if message.arg == "top" => -1000000 else => 1000000), []),
+    "reader.move" => with_end_noted(boot, move_in_reader(model, message.arg), reader_body_rows(model)),
+    "reader.page" => with_end_noted(boot, scroll_reader(model, message.arg * reader_body_rows(model)), reader_body_rows(model)),
+    "reader.edge" => with_end_noted(boot, scroll_reader(model, if message.arg == "top" => -1000000 else => 1000000), reader_body_rows(model)),
     "reader.thread" => (step_thread(model, message.arg), []),
     "reader.fold" => (toggle_fold(model), []),
     "reader.switch" => switch_reader(boot, model),
@@ -428,6 +454,14 @@ fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
         "todo" => read_selected(boot, { ...model, focus: "todos", selected: map_set(model.selected, "todos", row.id) }),
         "filing" => open_filing(boot, model, row.text, row.data),
         "quote" => open_symbol(model, row.id),
+        "company" => open_symbol(model, row.id),
+        "topic" => open_topics(boot, model, "topic:" + row.text),
+        "topic_note" => change_on_topics(model),
+        "highlight" => open_row(boot, model, { kind: "item", id: row.data.item_id }),
+        "symbol_note" => {
+            let (opened, effects) = open_symbol(model, row.data.symbol)
+            ({ ...opened, market: { ...opened.market, view: { ...opened.market.view, tab: "notes" } } }, effects)
+        },
         "alert" => open_symbol(model, row.id),
         "event" => if row.data.symbol == "" => (model, []) else => open_symbol(model, row.data.symbol),
         "place" => if model.today_tab == "weather" => (model, []) else => open_today(model, "weather"),
@@ -441,6 +475,14 @@ fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
 // A symbol's page from a page that is no list of symbols.
 fn open_symbol(model: Model, symbol: String) -> (Model, [Map]) =
     (with_symbol_shown({ ...model, focus: "markets", selected: map_set(model.selected, "markets", symbol) }, symbol), [focus("detail")])
+
+// e on Topics: the note's or the industry's words, or a saved item's tags.
+fn change_on_topics(model: Model) -> (Model, [Map]) = {
+    let saved = selected_saved(model)
+    if saved != () => return open_command_line(model, "tag " + str.join(entry_of(model.library, saved.id).tags, " "), ())
+    let change = change_selected(model)
+    if change == () => with_notice(model, "A watched word has nothing to change: d drops it") else => open_command_line(model, change[1], change[0])
+}
 
 // The to-do verbs work in the panel and on a page's to-dos.
 fn is_on_todo(model: Model) -> Bool = {
@@ -466,7 +508,7 @@ fn market_link(row: Row) -> String = if row.kind == "filing" => row.data.url els
 // The row of a symbol or a filing the verbs are on, or `()`.
 fn linked_row(model: Model) -> Row | () = {
     let row = if model.mode == "reader" => () else if model.focus == "markets" => market_row(model) else if is_page(model.focus) => selected_row(model, model.focus) else => ()
-    if row != () && contains(["quote", "alert", "filing"], row.kind) => row else => ()
+    if row != () && contains(["quote", "company", "alert", "filing"], row.kind) => row else => ()
 }
 
 // A filing in the reader, or in the browser when the SEC would not give
@@ -516,8 +558,9 @@ fn toggle_saved(boot: Boot, model: Model) -> (Model, [Map]) = {
     if len(ids) == 0 => return (model, [])
     let saving = (model.items[ids[0]] ?? { state: "" }).state != "saved"
     let (changed, effects) = with_states(boot, model, ids, (known) => if saving => "saved" else => "read", true)
-    let (noticed, notice_effects) = with_notice(changed, if saving => "Saved" else => "Unsaved")
-    (noticed, effects + notice_effects)
+    let (kept, kept_effects) = if saving => with_entry(boot, changed, ids[0], { saved_at: model.now }) else => (changed, [])
+    let (noticed, notice_effects) = with_notice(kept, if saving => "Saved" else => "Unsaved")
+    (noticed, effects + kept_effects + notice_effects)
 }
 
 fn toggle_read(boot: Boot, model: Model) -> (Model, [Map]) = {
@@ -630,6 +673,7 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
     },
     "markets" => step_market_tab(model, step),
     "today" => step_today_tab(model, step),
+    "topics" => step_topics_tab(boot, model, step),
     _ => (model, []),
 }
 
@@ -735,6 +779,7 @@ fn pick_tab(boot: Boot, model: Model, panel: String, tab: String) -> (Model, [Ma
     "feeds" => (with_rows({ ...model, feed_folder: tab }), []),
     "markets" => pick_market_tab(model, tab),
     "today" => pick_today_tab(model, tab),
+    "topics" => open_topics(boot, model, tab),
     _ => (model, []),
 }
 
@@ -860,6 +905,8 @@ fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     if purpose == "symbol" => return add_from_symbol_box(boot, model)
     let (done, effects) = if is_note_purpose(purpose) => keep_note(boot, closed, purpose, typed)
         else if is_todo_note(purpose) => keep_todo_note(boot, closed, purpose, typed)
+        else if is_topic_purpose(purpose) => keep_topic_words(boot, closed, purpose, typed)
+        else if purpose == HIGHLIGHT_NOTE => keep_highlight_note(boot, closed, typed)
         else if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
         else => run_command(boot, closed, typed)
     (done, close_effects + effects)
@@ -877,6 +924,9 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "add" => add_something(boot, model, skip(words, 1)),
         "edit" => edit_selected_todo(model),
         "watch" => add_watch(boot, model, rest),
+        "topic" => change_topics(boot, model, rest),
+        "saved" => open_topics(boot, model, "saved"),
+        "tag" => set_tags(boot, model, skip(words, 1)),
         "unwatch" => remove_watch(boot, model, rest),
         "export" => export_page(boot, model),
         "columns" => choose_columns(boot, model, skip(words, 1)),
@@ -892,7 +942,7 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, quit`),
     }
 }
 
@@ -909,14 +959,32 @@ fn add_something(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = 
     }
 }
 
+// `:topic rust` or `:topic large language models` watches for it, `:topic
+// CX / CRM: crm, salesforce; SAP CRM` follows an industry, `:topic remove
+// rust` drops one; `:topic` alone opens the page.
+fn change_topics(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
+    if typed == "" => return open_topics(boot, model, "topics")
+    if str.starts_with(typed, "remove ") => return drop_topic(boot, model, str.trim(str.replace(typed, "remove ", "")))
+    if str.contains(typed, ":") => return keep_industry(boot, model, typed)
+    let (watching, effects) = add_keyword(boot, model, typed)
+    let (opened, open_effects) = open_topics(boot, watching, "topic:" + (last(watching.keywords) ?? typed))
+    (opened, effects + open_effects)
+}
+
+// The words a price alert has second.
+let ALERT_WORDS = ["move", "above", "below"]
+
+fn add_keyword(boot: Boot, model: Model, words: String) -> (Model, [Map]) = {
+    let keyword = str.trim(title_text(words))
+    if keyword == "" => return with_notice(model, "Type a word or a phrase")
+    let keywords = filter(model.keywords, (known) => known != keyword) + [keyword]
+    let (noticed, effects) = with_notice(with_rows({ ...model, keywords: keywords }), `Watching for "${words}"`)
+    (noticed, effects + store_effect(boot, (store) => save_meta(store, "keywords", keywords)))
+}
+
 fn add_watch(boot: Boot, model: Model, words: String) -> (Model, [Map]) = {
     if words == "" => return with_notice(model, "watch a word (:watch rust) or a price (:watch NVDA move 5%)")
-    if len(str.words(words)) == 1 => {
-        let keywords = col.unique(model.keywords + [str.to_lower(words)])
-        let changed = with_rows({ ...model, keywords: keywords })
-        let (noticed, effects) = with_notice(changed, `Watching for "${words}"`)
-        return (noticed, effects + store_effect(boot, (store) => save_meta(store, "keywords", keywords)))
-    }
+    if !contains(ALERT_WORDS, str.to_lower(first(skip(str.words(words), 1)) ?? "")) => return add_keyword(boot, model, words)
     match parse_alert(words) {
         Err(why) => with_notice(model, why),
         Ok(alert) => {
@@ -999,6 +1067,7 @@ fn undo_last(boot: Boot, model: Model) -> (Model, [Map]) = {
         },
         "watchlist" => set_watchlist(boot, rest, step.before, "Undone", step.favourites_before),
         "notes" => with_all_notes(boot, rest, step.before, "Undone"),
+        "topics" => with_topics(boot, rest, step.before, "Undone"),
         _ => (rest, []),
     }
 }

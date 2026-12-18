@@ -71,6 +71,14 @@ A link is shown once. A feed entry whose link is on the Hacker News list only ap
 
 With `layout = "today"` in the settings ohmen opens on it.
 
+`g w` opens Topics: the words, phrases and industries you follow, each with its mentions a day over two weeks and how many are new since you last opened it. `a` adds one: `rust`, `customer experience`, or an industry as `Chips: gpu, chip maker; NVDA AMD`, which is a name, its words and its companies. Mentions are found in titles.
+
+A topic's page has what is new by source, what came before, the symbols on your list named with it, and your notes (`n`). An industry's page also has a board of its companies: price and move, the days to the next report, the last filing and the newest headline, with the group's average move beside the S&P 500 over a day, a month and a year. Its news puts the stories most sources carry first. ohmen starts with one industry, CX / CRM: SAP, CRM, NOW, ORCL, MSFT, HUBS and FRSH (Zendesk is no longer listed). `e` changes it and `d` drops it.
+
+Saved, the second tab, has everything you saved: what is to read, with how long each article takes, what you finished, and your notes on symbols. `v` picks one part, or the highlights, or what you opened by source and by topic with the feeds you never open. `ctrl+f` filters by title, source and `#tag`; `e` sets tags. An article read to its end counts as finished, and `m` changes that by hand. The text of what you saved is kept for good.
+
+In the reader `v` picks a paragraph: `j` and `k` go to others, `Enter` highlights it and `n` highlights it with a note. Highlighting saves the article. `E` on a topic or on Saved writes it as Markdown in `exports`.
+
 There are four layouts, and `L` cycles through them:
 
 - `overview`: everything.
@@ -88,7 +96,7 @@ Each panel sits in a frame with its title in the top edge and its counts at the 
 
 The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists every key of the view. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
 
-The first time ohmen opens with a store it shows a short tour of five cards: the panels, going in and back, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
+The first time ohmen opens with a store it shows a short tour of six cards: the panels, going in and back, Today and Topics, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
 
 The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
 
@@ -114,7 +122,7 @@ In a panel:
 | `F` | work on the to-do: a timer and its notes (below) |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
-`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `d` Today, `0` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
+`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `d` Today, `w` Topics, `0` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
 
 Everywhere:
 
@@ -139,6 +147,7 @@ Everywhere:
 | `l` `alt+Right` | go forward |
 | the mouse's back and forward buttons | go back, forward |
 | `g d` | Today: the brief, the agenda, the weather |
+| `g w` | Topics: the words and industries you follow, and what you saved |
 | `g r` | recent places, to jump back to one |
 | `g s` | the System view |
 | `g t` | the tour again |
@@ -267,6 +276,7 @@ In the reader:
 | `c` | switch between the comments and the article |
 | `1` to `9` | open a numbered link |
 | `o` `y` `s` `t` | as in a panel |
+| `v` | pick a paragraph to highlight |
 | `[` `]` | back, forward |
 
 A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it. The reader's frame shows how far down you are.
@@ -281,7 +291,10 @@ After `:`:
 | `add symbol NVDA` | add a symbol to the watchlist (`add symbol` alone opens the search box) |
 | `add todo <to-do>` | add a to-do (`add <to-do>` works too) |
 | `add feed <url> [folder]` | follow a feed |
-| `watch rust` | mark stories and entries with that word |
+| `watch rust` | mark stories and entries with that word or phrase, and follow it in Topics |
+| `topic Chips: gpu; NVDA AMD` / `topic remove Chips` | follow or drop an industry |
+| `saved` | what you saved |
+| `tag later ai` | the tags of the saved item selected |
 | `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
 | `unwatch <word or symbol>` | stop watching |
 | `quote add AAPL` / `quote remove AAPL` | the watchlist |

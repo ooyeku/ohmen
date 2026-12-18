@@ -25,6 +25,7 @@ share let HELP_TABS: [HelpTab] = [
     { digit: "8", name: "symbol", label: "Symbol" },
     { digit: "9", name: "chart", label: "Chart" },
     { digit: "d", name: "today", label: "Today" },
+    { digit: "w", name: "topics", label: "Topics" },
     { digit: "0", name: "general", label: "General" },
     { digit: "i", name: "dialogs", label: "Dialogs" },
 ]
@@ -41,6 +42,7 @@ let LIST_VERBS = #{
     "feeds": STORY_VERBS + ["tab"],
     "markets": ["move", "page", "open", "copy", "menu.open", "tab"],
     "today": STORY_VERBS + ["tab"],
+    "topics": filter(STORY_VERBS, (verb) => verb != "mark") + ["tab"],
     "todos": ["move", "page", "open", "dismiss", "copy", "menu.open"],
 }
 
@@ -114,7 +116,7 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
         group("Themes", keys_in("themes")), group("The tour", keys_in("tour")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
     ],
     "system" => [group("The System view", keys_in("system:page")), group("The panel", keys_in("system"))],
-    "reader" => [group("", keys_in("reader"))],
+    "reader" => [group("", keys_in("reader")), group("Highlighting (v)", keys_in("reader:mark"))],
     "chart" => [group("On the chart", keys_in("detail:chart")), group("On every tab of the page", keys_in("detail"))],
     "symbol" => symbol_groups(page_tab),
     "todos" => {

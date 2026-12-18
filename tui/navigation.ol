@@ -12,6 +12,7 @@ use tui.market_needs { with_symbol_shown }
 use tui.reader { open_reader }
 use tui.common { with_notice }
 use tui.page_today { open_today }
+use tui.page_topics { open_topics, topics_page }
 use tui.work_timer { open_work }
 
 /// What the window shows now, as a place history keeps.
@@ -27,7 +28,7 @@ share fn place_of(model: Model) -> Place = {
         search: model.search,
         search_query: if model.search == () => () else => model.search.query,
         symbol: model.detail_symbol,
-        page: if model.mode == "work" => model.work.todo_id else if model.mode == "today" => model.today_tab else => (),
+        page: if model.mode == "work" => model.work.todo_id else if model.mode == "today" => model.today_tab else if model.mode == "topics" => topics_page(model) else => (),
         reader: if reader == () => () else => { item_id: reader.item_id, item: reader.item, kind: reader.kind, top: reader.top, current: reader.current, folded: reader.folded },
         words: place_words(model),
     }
@@ -88,6 +89,7 @@ share fn restore_place(boot: Boot, model: Model, place: Place) -> (Model, [Map])
         },
         "detail" => (with_symbol_shown({ ...base, reader: () }, place.symbol), [focus("detail")]),
         "today" => open_today(base, place.page),
+        "topics" => open_topics(boot, base, place.page),
         "work" => open_work({ ...base, reader: () }, first(filter(base.todos, (todo) => todo.id == place.page))),
         "recent" => open_recent({ ...base, reader: () }),
         "system" => ({ ...base, mode: "system", focus: "system", reader: () }, [focus("system:page")]),

@@ -108,6 +108,7 @@ let MENU_CHORDS = #{
     "markets": ["enter", "f", "p", "d"],
     "todos": ["space", "F", "e", "x"],
     "system": ["enter"],
+    "topics": ["enter", "m", "o", "s", "t", "y", "e", "n", "d"],
     "today": ["enter", "space", "F", "o", "s", "t", "y", "m"],
     "system:page": ["enter", "x"],
 }

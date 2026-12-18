@@ -91,6 +91,7 @@ let STUBS = #{
     "feeds.fetched": run_task,
     "quotes.fetched": run_task,
     "weather.fetched": run_task,
+    "saved.measured": run_task,
     "reading.stored": run_task,
     "reading.fetched": run_task,
     "reading.prefetched": run_task,
@@ -857,13 +858,14 @@ test "s sorts the list by move, by name, then back to your order, and remembers"
 }
 
 test "the tour steps with arrows, closes with Esc, and g t brings it back" {
+    use tui.tour { TOUR_CARDS }
     let tour = started() |> press("g t")
     assert_eq(tour.model().tour, 0)
     assert(str.contains(tour.text(), "The panels"))
     let second = tour |> press("right")
     assert_eq(second.model().tour, 1)
     assert_eq((second |> press("left")).model().tour, 0)
-    let done = tour |> press("enter") |> press("enter") |> press("enter") |> press("enter") |> press("enter")
+    let done = fold(TOUR_CARDS, tour, (screen, unused) => screen |> press("enter"))
     assert_eq(done.model().tour, ())
     let closed = second |> press("esc")
     assert_eq(closed.model().tour, ())
@@ -1306,4 +1308,69 @@ test "an alert that went off is on Today, f in Feeds stars a feed for it, and oh
     assert_eq(starred.model().starred_feeds, [FEED_URL])
     let on_today = drive(ohmen_program({ ...TEST_BOOT, config: { ...default_config(), layout: "today" } }), #{ "size": (80, 24), "effects": STUBS }) |> settle()
     assert_eq((on_today.model().mode, (on_today |> press("esc")).model().mode), ("today", "dashboard"))
+}
+
+fn topics_rows_of(screen, kind) = filter(screen.model().rows.topics, (entry) => entry.kind == kind)
+
+test "g w lists the topics; a word, a phrase or an industry is followed, changed and dropped" {
+    let topics = started() |> press("g") |> press("w") |> settle()
+    assert_eq(map(topics_rows_of(topics, "topic"), (entry) => entry.text), ["CX / CRM"])
+    let followed = topics |> press("a") |> type("Second story") |> press("enter") |> settle()
+    assert_eq((followed.model().keywords, followed.model().topic_name), (["second story"], "second story"))
+    assert(str.contains(followed.text(), "Second story") && str.contains(followed.text(), "Mentions a day"), followed.text())
+    assert_eq(len(topics_rows_of(followed, "item")), 1, "the one that mentions it")
+    let noted = followed |> press("n") |> type("ask who wrote it") |> press("enter")
+    assert_eq(map(noted.model().topic_notes["second story"], (note) => note.words), ["ask who wrote it"])
+    let list = noted |> press("esc")
+    assert_eq((list.model().mode, list.model().topic_name, len(topics_rows_of(list, "topic"))), ("topics", (), 2))
+    let dropped = followed |> press("g") |> press("g") |> press("d")
+    assert_eq(dropped.model().keywords, [])
+    assert_eq((dropped |> press("u")).model().keywords, ["second story"])
+    let industry = topics |> press("a") |> type("Chips: gpu, chip maker; NVDA aapl") |> press("enter") |> settle()
+    assert_eq(last(industry.model().industries), { name: "Chips", words: ["gpu", "chip maker"], symbols: ["NVDA", "AAPL"] })
+    assert_eq((industry |> press("right")).model().topic_name, "CX / CRM")
+    assert_eq((topics |> press("?")).model().help, "topics")
+}
+
+test "an industry's page has its companies, set against the S&P 500; Enter opens one and Esc comes back" {
+    let page = started() |> press("g") |> press("w") |> settle() |> press("enter") |> settle()
+    let text = page.text()
+    for words in ["Companies", "HUBS", "FRSH", "The group", "S&P 500", "a month"] { assert(str.contains(text, words), words + " in " + text) }
+    assert_eq(len(topics_rows_of(page, "company")), 7)
+    let company = page |> press("enter") |> settle()
+    assert_eq((company.model().mode, company.model().detail_symbol), ("detail", "SAP"))
+    let back = company |> press("esc")
+    assert_eq((back.model().mode, back.model().topic_name), ("topics", "CX / CRM"))
+}
+
+test "Saved has what you saved with its time, tags and whether it is finished" {
+    let saved = started() |> press("s") |> press("g") |> press("w") |> press("]") |> settle()
+    assert_eq((saved.model().topics_tab, len(topics_rows_of(saved, "saved"))), ("saved", 1))
+    let id = topics_rows_of(saved, "saved")[0].id
+    let tagged = saved |> press("e") |> type("later #AI") |> press("enter")
+    assert_eq(tagged.model().library[id].tags, ["later", "ai"])
+    assert(str.contains(tagged.text(), "#later #ai"), tagged.text())
+    let finished = tagged |> press("m")
+    assert(finished.model().library[id].finished_at > 0 && finished.model().items[id].state == "saved", "still saved")
+    assert_eq((finished |> press("m")).model().library[id].finished_at, 0)
+    let to_read = finished |> press("v")
+    assert_eq((to_read.model().saved_show, len(topics_rows_of(to_read, "saved"))), ("to_read", 0))
+    assert(str.contains((fold(0..5, saved, (screen, unused) => screen |> press("v"))).text(), "Opened, by source"))
+}
+
+test "v in the reader highlights a paragraph, with a note, and Saved lists it" {
+    let reader = started() |> press("3") |> press("enter") |> settle()
+    let marking = reader |> press("v")
+    assert_eq(marking.model().marking, 0)
+    let id = reader.model().reader.item_id
+    let highlighted = marking |> press("enter")
+    let kept = highlighted.model().library[id].highlights
+    assert_eq((len(kept), highlighted.model().items[id].state), (1, "saved"))
+    assert_eq(len((highlighted |> press("enter")).model().library[id].highlights), 0, "Enter again takes it back")
+    let noted = marking |> press("n") |> type("worth quoting") |> press("enter")
+    assert_eq(map(noted.model().library[id].highlights, (highlight) => highlight.words), ["worth quoting"])
+    let stopped = noted |> press("esc")
+    assert_eq((stopped.model().marking, stopped.model().mode), ((), "reader"))
+    let listed = fold(0..3, stopped |> press("g") |> press("w") |> press("]"), (screen, unused) => screen |> press("v"))
+    assert(str.contains(listed.text(), "worth quoting"), listed.text())
 }

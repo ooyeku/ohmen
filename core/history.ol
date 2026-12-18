@@ -42,6 +42,7 @@ share fn place_identity(place: Place) -> [String | ()] = match place.view {
     "system" => ["system"],
     "work" => ["work", place.page],
     "today" => ["today", place.page],
+    "topics" => ["topics", place.page],
     _ => ["dashboard", place.layout, place.search_query ?? ""],
 }
 

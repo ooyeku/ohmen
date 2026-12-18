@@ -23,7 +23,7 @@ share fn open_reader(boot: Boot, model: Model, item: Item, kind: String | () = (
         top: (resume ?? {}).top ?? 0, current: (resume ?? {}).current ?? 0, folded: (resume ?? {}).folded ?? [],
         comments: [], document: (), loading: true, error: (), return_mode: if model.mode == "reader" => "dashboard" else => model.mode,
     }
-    let opened = { ...read_model, mode: "reader", reader: reader, command: (), filter: () }
+    let opened = { ...read_model, mode: "reader", reader: reader, command: (), filter: (), marking: () }
     let (loaded, load_effects) = load_reader(boot, opened)
     (loaded, effects + load_effects + [focus("reader")])
 }
@@ -122,7 +122,7 @@ share fn switch_reader(boot: Boot, model: Model) -> (Model, [Map]) = {
     let item = model.items[reader.item_id] ?? reader.item
     if item.kind != "hn" => return (model, [])
     let kind = if reader.kind == "discussion" => "article" else => "discussion"
-    load_reader(boot, { ...model, reader: { ...reader, kind: kind, document: (), comments: [], top: 0, current: 0, folded: [], lines: [], loading: true, error: () } })
+    load_reader(boot, { ...model, marking: (), reader: { ...reader, kind: kind, document: (), comments: [], top: 0, current: 0, folded: [], lines: [], loading: true, error: () } })
 }
 
 // `model` with the reader's lines laid out again at the window's width.

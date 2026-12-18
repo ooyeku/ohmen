@@ -32,7 +32,8 @@ fn exported(model: Model, symbol: String) -> (String, String) = {
     (model.quote_range, if quote == () => "" else => prices_csv(quote, model.offsets.local ?? 0))
 }
 
-fn write_export(name: String, text: String) -> Result<String, String> = {
+/// A file written in `exports`: its name and folder.
+share fn write_export(name: String, text: String) -> Result<String, String> = {
     let folder = fs.join(data_folder(), "exports")
     let path = fs.join(folder, name)
     match fs.create_dir_all(folder) {
