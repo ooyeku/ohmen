@@ -21,7 +21,7 @@ use tui.model { Model, chart_quote, chart_key }
 use tui.common { SECONDS_A_MINUTE }
 use tui.frame { Span, framed, spans_with_right, truncate_spans }
 use tui.market_chart { PageLayout, page_layout, event_words, ROWS_UNDER_CHART, SIDE_GAP, FIGURE_ROWS_UNDER }
-use tui.chart_drawing { ChartDrawing, chart_nodes, move_style, direction_style, period_change, range_start }
+use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
 use tui.market_state { data_of }
 use tui.rows { range_bar }
 
@@ -71,14 +71,32 @@ fn page_body(model: Model, symbol: String, day_quote: Quote, layout: PageLayout)
             column(chart, { width: layout.chart_width }),
             column(figures + [text("detail:gap:news", "")] + news_rows(model, symbol, day_quote, layout.side_width), { width: layout.side_width }),
         ], { gap: SIDE_GAP, width: "fill" })]
-    [price_line(model, day_quote, layout.inner_width), text("detail:gap:1", ""), range_tabs(model, quote, layout.inner_width), drawn_as(model, layout.chart_width)] + main
+    [price_line(model, day_quote, layout.inner_width), text("detail:gap:1", ""), range_tabs(model, quote, layout.inner_width), legend(model, layout.chart_width)] + main
 }
 
-// How the chart is drawn, when it is not the plain line it starts as.
-fn drawn_as(model: Model, width: Int) -> Map = {
+// What is drawn over the plain line, read at the cursor, or at the end:
+// what each compared symbol did and how far this one is ahead, or the
+// studies' values; then how the chart is drawn when not as it starts.
+fn legend(model: Model, width: Int) -> Map = {
     let view = model.market.view
-    let words = (if view.style == "line" => [] else => [view.style]) + (if view.is_log => ["log scale"] else => []) + (if view.shows_events => [] else => ["events hidden"])
-    rich(truncate_spans([(str.join(words, "   "), "muted")], width), { key: "detail:drawn" })
+    let drawing = model.market.drawing
+    let read = if drawing == () => [] else => {
+        let at = clamp(model.chart_cursor ?? len(drawing.quote.points) - 1, 0, len(drawing.quote.points) - 1)
+        compared_spans(drawing.compares, at) + flatten(map(drawing.studied, (line) => value_spans(line, at, price_words)))
+    }
+    let is_compared = drawing != () && len(drawing.compares) > 0
+    let words = (if view.style == "line" || is_compared => [] else => [view.style]) + (if view.is_log && !is_compared => ["log scale"] else => []) + (if view.shows_events => [] else => ["events hidden"])
+    rich(truncate_spans(read + [(str.join(words, "   "), "muted")], width), { key: "detail:legend" })
+}
+
+fn value_spans(line: ChartLine, at: Int, worded: (Float) -> String) -> [Span] =
+    [(line.name + " ", line.style), ((if line.values[at] == () => "none yet" else => worded(line.values[at])) + "   ", "fg")]
+
+fn compared_spans(lines: [ChartLine], at: Int) -> [Span] = {
+    if len(lines) < 2 => return []
+    let (own, other) = (lines[0].values[at], lines[1].values[at])
+    let ahead = if own == () || other == () => [] else => [(`${if own >= other => "ahead of" else => "behind"} ${lines[1].name} by ${str.fixed(math.abs(own - other), 1)} points   `, "muted")]
+    flatten(map(lines, (line) => value_spans(line, at, signed_percent_words))) + ahead
 }
 
 fn price_line(model: Model, quote: Quote, width: Int) -> Map = {

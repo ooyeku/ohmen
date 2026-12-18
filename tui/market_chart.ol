@@ -8,7 +8,9 @@ use core.providers.quotes { Quote, MarketEvent, day_shown, price_words }
 use core.times { local_day_number }
 use tui.chart_drawing { ChartInput, ChartDrawing, ChartMarker, draw_chart, plain_input }
 use tui.frame { framed_row_width }
+use tui.market_compare { compared_lines }
 use tui.market_state { data_of }
+use tui.market_studies { study_drawing }
 use tui.model { Model, chart_quote }
 use tui.plan { FRAME_ROWS, CHROME_ROWS }
 
@@ -59,6 +61,7 @@ share fn with_drawing(model: Model) -> Model = {
 fn drawing_key(model: Model, symbol: String | (), quote: Quote | ()) -> [Any] = [
     symbol, model.quote_range, if quote == () => () else => (quote.fetched_at, len(quote.points), quote.price), page_layout(model), model.market.view, model.offsets.local,
     (model.market.data["history " + (symbol ?? "")] ?? { fetched_at: 0 }).fetched_at,
+    map(model.market.view.compares, (other) => (chart_quote(model, other, model.quote_range) ?? { fetched_at: 0 }).fetched_at),
 ]
 
 // The chart as the page's view asks for it.
@@ -66,7 +69,10 @@ fn chart_input(model: Model, symbol: String, quote: Quote) -> ChartInput = {
     let layout = page_layout(model)
     let view = model.market.view
     let plain = plain_input(quote, layout.chart_width, layout.chart_rows, model.offsets.local ?? 0)
-    { ...plain, style: view.style, is_log: view.is_log, markers: if view.shows_events => event_markers(model, symbol, plain.quote) else => [] }
+    let studied = study_drawing(view.study, plain.quote, data_of(model.market, "history", symbol))
+    let turns = placed_markers(studied.turns, plain.quote, model.offsets.local ?? 0, (turn) => ("×", turn.words))
+    let events = if view.shows_events => event_markers(model, symbol, plain.quote) else => []
+    { ...plain, style: view.style, is_log: view.is_log, overlays: studied.overlays, pane: studied.pane, compares: compared_lines(model, symbol, plain.quote), markers: events + turns }
 }
 
 let EVENT_SIGNS = #{ "dividend": "D", "split": "S" }

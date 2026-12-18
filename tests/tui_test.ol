@@ -91,6 +91,7 @@ let STUBS = #{
     "search.fetched": run_task,
     "detail.fetched": run_task,
     "market.fetched": run_task,
+    "picker.found": run_task,
     "symbols.found": run_task,
     "find.found": run_task,
     "opened": Ok(""),
@@ -653,6 +654,42 @@ test "k, l and e change how the chart is drawn, and the symbol keeps it" {
     let again = other |> press("up") |> press("esc") |> press("enter") |> settle()
     let view = again.model().market.view
     assert_eq((view.style, view.is_log, view.shows_events), ("candles", true, false))
+}
+
+test "i goes through the studies and back to none" {
+    let page = market_page(started((180, 45)))
+    let trend = page |> press("i")
+    assert(str.contains(trend.text(), "VWAP"))
+    let momentum = trend |> press("i")
+    assert(str.contains(momentum.text(), "RSI 14"))
+    let none = fold(0..3, momentum, (screen, unused) => screen |> press("i"))
+    assert_eq(none.model().market.view.study, "")
+}
+
+test "c compares: the picker suggests, Enter adds and takes off, and the lines are percentages" {
+    // The first on the list may be the index itself, which is not offered.
+    let first_page = market_page(started((180, 45)))
+    let page = if first_page.model().detail_symbol == "^GSPC" => first_page |> press("j") |> settle() else => first_page
+    let open = page |> press("c") |> settle()
+    assert_eq(open.focused(), "picker")
+    assert(str.contains(open.text(), "S&P 500") && str.contains(open.text(), "the market"), open.text())
+    let one = open |> press("enter") |> settle()
+    assert_eq(one.model().market.view.compares, ["^GSPC"])
+    let compared = one |> press("esc") |> settle()
+    assert(str.contains(compared.text(), "ahead of ^GSPC by 0.0 points"), compared.text())
+    assert_eq((compared |> press("c") |> press("enter")).model().market.view.compares, [])
+    let typed = open |> type("apple") |> advance(300) |> settle()
+    assert(any(typed.model().market.picker.found, (choice) => choice.symbol == "AAPL"), "the search answered")
+    assert_eq((open |> press("esc")).focused(), "detail")
+}
+
+test "w says why it moved, and Esc goes back to the chart" {
+    let page = market_page(started((180, 45)))
+    let why = page |> press("w") |> settle()
+    assert(str.contains(why.text(), "Why " + page.model().detail_symbol + " moved"))
+    assert(str.contains(why.text(), "What happened") || str.contains(why.text(), "daily prices"))
+    let back = why |> press("esc")
+    assert_eq((back.model().market.is_explaining, back.focused(), back.model().mode), (false, "detail", "detail"))
 }
 
 test "m measures from the cursor to where it goes next, either way, and m ends it" {

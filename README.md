@@ -158,6 +158,9 @@ On the page:
 | `↑` `↓` `j` | the previous or next symbol in the list |
 | `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
 | the mouse wheel over the chart | move the cursor |
+| `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
+| `i` | the next study: trend (50 and 200-day averages, or the day's volume-weighted price on 1D), momentum (RSI 14), volatility (Bollinger bands and the average true range), MACD, then none |
+| `w` | why it moved: the part its market gives (beta times the index), what its sector did beyond that, and the rest, which is its own, with the dividends, splits and headlines of that time. It answers for the day under the cursor, a measure, or the whole range |
 | `m` | measure from the cursor to where it goes next: the change, the days and, from 30 days, what it comes to a year; `m` again ends it |
 | `k` | the price as a line, candles or bars |
 | `l` | a logarithmic scale, or the plain one |
@@ -167,7 +170,9 @@ On the page:
 | `o` | open it on Yahoo Finance |
 | `Esc` | back to the list |
 
-ohmen remembers the range and the way the chart is drawn for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
+The row over the chart reads out the studies, or what each compared symbol did, at the cursor. A `×` on the axis is where the 50-day average crosses the 200-day.
+
+ohmen remembers the range, the way the chart is drawn, the study and the comparisons for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 

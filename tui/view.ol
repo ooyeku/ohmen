@@ -19,6 +19,7 @@ use tui.frame { lit_if, framed, framed_row_width, spans_with_right, truncate_spa
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
+use tui.market_dialogs { draw_market_dialogs }
 use tui.market_page { draw_market_page }
 use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
 use tui.keys { PANEL_DIGITS }
@@ -98,7 +99,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,

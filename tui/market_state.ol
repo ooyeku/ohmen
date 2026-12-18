@@ -6,15 +6,15 @@ use core.market_data { KeptData, data_key }
 use tui.chart_drawing { ChartDrawing }
 
 /// How a symbol's chart is drawn, remembered a symbol: the price's
-/// style, whether the scale is logarithmic, and whether the axis marks
-/// what happened.
-share type MarketView = { style: String, is_log: Bool, shows_events: Bool }
+/// style, whether the scale is logarithmic, whether the axis marks what
+/// happened, the study drawn (`""` for none) and the symbols beside it.
+share type MarketView = { style: String, is_log: Bool, shows_events: Bool, study: String, compares: [String] }
 
 /// The price's styles, in the order k goes through them.
 share let CHART_STYLES = ["line", "candles", "bars"]
 
 /// A chart as first seen.
-share let FIRST_VIEW: MarketView = { style: "line", is_log: false, shows_events: true }
+share let FIRST_VIEW: MarketView = { style: "line", is_log: false, shows_events: true, study: "", compares: [] }
 
 /// The page's state. `views` are the symbols' remembered views, each with
 /// the `range` it was left on;
@@ -29,13 +29,17 @@ share type MarketPage = {
     errors: Map<String, String>,
     asked: Map<String, Int>,
     anchor: Int | (),
+    // the compare picker while it is open (tui/market_compare.ol), and
+    // whether w's answer shows
+    picker: Map | (),
+    is_explaining: Bool,
     drawing: ChartDrawing | (),
     drawing_key: Any,
 }
 
 /// The page before any symbol is opened.
 share fn new_market_page(views: Map<String, Map>) -> MarketPage =
-    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), drawing: (), drawing_key: () }
+    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, drawing: (), drawing_key: () }
 
 /// The view `symbol` was left in, over the one a symbol starts with.
 share fn view_of(page: MarketPage, symbol: String) -> MarketView = { ...FIRST_VIEW, ...(page.views[symbol] ?? {}) }

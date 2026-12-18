@@ -22,15 +22,25 @@ let EIGHTHS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
 let DECADE_TICKS_FROM = 4.0
 let DECADE_STEPS = [1.0, 2.0, 5.0]
 
-/// A scale that holds `low` to `high` with about `count` ticks.
+/// A scale from `low` to `high`, which fill its height, with about
+/// `count` round ticks between them.
 share fn scale_over(low: Float, high: Float, count: Int, is_log: Bool = false) -> Scale = {
     let logs = is_log && low > 0.0
+    if logs && high / low >= DECADE_TICKS_FROM => {
+        let ticks = filter(decade_ticks(low, high), (tick) => tick >= low && tick <= high)
+        return { bottom: low, top: high, ticks: ticks, step: first(ticks) ?? 1.0, is_log: true }
+    }
     let round = nice_ticks(low, high, count)
-    let step = round[1] - round[0]
-    if !logs => return { bottom: first(round), top: last(round), ticks: round, step: step, is_log: false }
-    let ticks = if high / low >= DECADE_TICKS_FROM => decade_ticks(low, high) else => filter(round, (tick) => tick > 0.0)
-    { bottom: math.min(low, first(ticks) ?? low), top: math.max(high, last(ticks) ?? high), ticks: ticks, step: if high / low >= DECADE_TICKS_FROM => first(ticks) ?? 1.0 else => step, is_log: true }
+    let inside = ticks_inside(round, low, high)
+    // Few round amounts fall between two close prices: look for finer ones.
+    let ticks = if len(inside) >= LEAST_TICKS => inside else => ticks_inside(nice_ticks(low, high, count * 2), low, high)
+    if len(ticks) < LEAST_TICKS => return { bottom: first(round), top: last(round), ticks: round, step: round[1] - round[0], is_log: logs && first(round) > 0.0 }
+    { bottom: low, top: high, ticks: ticks, step: ticks[1] - ticks[0], is_log: logs }
 }
+
+let LEAST_TICKS = 2
+
+fn ticks_inside(ticks: [Float], low: Float, high: Float) -> [Float] = filter(ticks, (tick) => tick >= low && tick <= high)
 
 fn decade_ticks(low: Float, high: Float) -> [Float] = {
     let from = to_int(math.floor(math.log10(low)))

@@ -75,7 +75,7 @@ share let RANGE_LABELS = #{ "1d": "1D", "5d": "5D", "1mo": "1M", "6mo": "6M", "y
 let YAHOO_CHART_API = "https://query1.finance.yahoo.com/v8/finance/chart/"
 // Each range's step between prices, chosen so a range is a few hundred
 // points at most.
-let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "ytd": "1d", "1y": "1wk", "5y": "1mo", "max": "3mo" }
+let RANGE_INTERVALS = #{ "1d": "5m", "5d": "30m", "1mo": "1d", "6mo": "1d", "ytd": "1d", "1y": "1d", "5y": "1wk", "max": "3mo" }
 // What ohmen asks of a range besides its prices: a day's trading before
 // the open and after the close, a longer range's dividends and splits.
 let DAY_EXTRAS = "&includePrePost=true"
@@ -107,7 +107,7 @@ share fn parse_yahoo_chart(text: String, now: Int, range: String = "1d") -> Resu
     let result = yahoo_chart_result(text)?
     let meta = result.meta
     let session = session_of(meta)
-    let bars = chart_bars(result)
+    let bars = if contains(INTRADAY_RANGES, range) => chart_bars(result) else => with_last_day_opened(chart_bars(result))
     let in_session = if range != "1d" || session == () => bars else => bars_where(bars, (moment) => moment >= session.open && moment < session.close)
     // Before the open a day has only its early trading: that is its line.
     let shown = if len(in_session.times) == 0 => bars else => in_session
@@ -180,6 +180,19 @@ share fn chart_bars(result: Any) -> Bars = {
         lows: prices_of(quote.low),
     }
 }
+
+/// Daily bars with the last one's time at its open like the others': while
+/// a day trades, Yahoo dates its bar by the latest trade.
+share fn with_last_day_opened(bars: Bars) -> Bars = {
+    let count = len(bars.times)
+    if count < 2 => return bars
+    let (before, latest) = (bars.times[count - 2], bars.times[count - 1])
+    let since_open = (latest - before) % SECONDS_A_DAY
+    if since_open > SECONDS_A_DAY / 2 => bars else => { ...bars, times: col.set(bars.times, count - 1, latest - since_open) }
+}
+
+let SECONDS_A_DAY = 86400
+let INTRADAY_RANGES = ["1d", "5d"]
 
 /// The bars whose time `keeps` holds for.
 share fn bars_where(bars: Bars, keeps: (Int) -> Bool) -> Bars = {

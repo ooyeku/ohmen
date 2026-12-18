@@ -195,3 +195,53 @@ test "a quote kept without volumes or highs still has one for each point" {
     let kept = with_quote_defaults({ symbol: "OLD", points: [1.0, 2.0], times: [10, 20] })
     assert_eq((kept.volumes, kept.highs, kept.lows), ([0, 0], [1.0, 2.0], [1.0, 2.0]))
 }
+
+// ── studies and factors ─────────────────────────────────────────────
+
+use core.studies { moving_average, exponential_average, relative_strength, bollinger_bands, average_true_range, convergence, volume_weighted_price, crossings }
+use core.factors { index_for, sector_fund, relation_of, parts_of_move, move_between }
+
+fn is_near(found, wanted) = math.abs(found - wanted) < 0.0001
+
+test "averages start once they have enough prices" {
+    assert_eq(moving_average([1.0, 2.0, 3.0, 4.0], 2), [(), 1.5, 2.5, 3.5])
+    assert_eq(exponential_average([1.0, 3.0, 5.0], 3), [(), (), 3.0])
+    assert_eq(exponential_average([1.0, 3.0, 5.0, 9.0], 3)[3], 6.0)
+    assert_eq(moving_average([1.0], 5), [()])
+}
+
+test "the strength index, the bands, the true range and MACD come out as by hand" {
+    assert_eq(relative_strength([1.0, 2.0, 3.0, 2.0], 2), [(), (), 100.0, 50.0])
+    let bands = bollinger_bands([2.0, 4.0, 6.0, 8.0], 4, 2.0)
+    assert(is_near(bands.middle[3], 5.0) && is_near(bands.upper[3], 5.0 + 2.0 * math.sqrt(5.0)) && bands.lower[2] == ())
+    assert_eq(average_true_range([10.0, 15.0], [8.0, 13.0], [9.0, 14.0], 2), [(), 4.0])
+    let flat = convergence(map(0..40, (index) => 5.0))
+    assert_eq((flat.line[24], flat.line[25], flat.signal[32], flat.signal[33], flat.apart[39]), ((), 0.0, (), 0.0, 0.0))
+    assert_eq(len(flat.signal), 40)
+    assert_eq(volume_weighted_price([1.0, 4.0], [1.0, 4.0], [1.0, 4.0], [1, 2]), [1.0, 3.0])
+    assert_eq(crossings([1.0, 3.0, 3.0, 1.0], [2.0, 2.0, (), 2.0]), [(1, true), (3, false)])
+}
+
+test "a share's market and sector, how it moves with them, and a move in parts" {
+    assert_eq((index_for("SAP.DE"), index_for("SAP"), sector_fund("SAP", "Technology"), sector_fund("SAP.DE", "Technology")), ("^GDAXI", "^GSPC", "XLK", ""))
+    let history_of = (prices) => { bars: { ...NO_PRICES, points: prices, times: map(0..len(prices), (index) => index * DAY) }, events: [] }
+    let market_moves = map(0..60, (index) => math.sin(to_float(index)) / 50.0)
+    let priced = (moves) => fold(moves, [100.0], (prices, move) => prices + [last(prices) * (1.0 + move)])
+    let (market, share_of_it) = (history_of(priced(market_moves)), history_of(priced(map(market_moves, (move) => move * 1.5))))
+    let relation = relation_of(share_of_it, market)
+    assert(is_near(relation.beta, 1.5) && is_near(relation.correlation, 1.0) && relation.days == 60)
+    assert_eq(relation_of(history_of([1.0, 2.0]), market), ())
+    let parts = parts_of_move(3.0, 1.0, 1.5, 1.2)
+    assert(is_near(parts.market, 1.2) && is_near(parts.sector, 0.5) && is_near(parts.own, 1.3))
+    let rising = history_of([100.0, 110.0, 121.0])
+    assert(is_near(move_between(rising, DAY - 1, DAY, ()), 10.0) && is_near(move_between(rising, 0, 2 * DAY, 150.0), 50.0))
+    assert_eq(move_between(rising, -1, DAY, ()), ())
+}
+
+test "a day still trading is dated by its open, as the days before it" {
+    use core.providers.quotes { with_last_day_opened }
+    let days = { ...NO_PRICES, times: [50000, DAY + 50000, 2 * DAY + 61234] }
+    assert_eq(with_last_day_opened(days).times, [50000, DAY + 50000, 2 * DAY + 50000])
+    let an_hour_earlier = { ...NO_PRICES, times: [50000, DAY + 46400] }
+    assert_eq(with_last_day_opened(an_hour_earlier).times, an_hour_earlier.times, "the clocks changed")
+}

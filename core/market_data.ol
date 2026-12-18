@@ -6,7 +6,7 @@
 //! on their own: the volume usual by this time of day, the next dividend.
 //! Pure: no I/O.
 
-use core.providers.quotes { Bars, MarketEvent, SymbolMatch, yahoo_chart_url, yahoo_chart_result, chart_bars, chart_events }
+use core.providers.quotes { Bars, MarketEvent, SymbolMatch, yahoo_chart_url, yahoo_chart_result, chart_bars, chart_events, with_last_day_opened }
 use core.times { local_day_number }
 
 /// Daily prices, oldest first, with the dividends and splits in them.
@@ -30,6 +30,7 @@ let KEPT_SECONDS = #{
     "history": 3 * SECONDS_AN_HOUR,
     "month": 12 * SECONDS_AN_HOUR,
     "profile": 7 * SECONDS_A_DAY,
+    "peers": 7 * SECONDS_A_DAY,
     // a chart by its range: a day's for a symbol off the watchlist
     "chart:1d": 240,
 }
@@ -52,11 +53,23 @@ share fn month_url(symbol: String) -> String = yahoo_chart_url(symbol, "1mo", "3
 /// The answer to `history_url`.
 share fn parse_history(text: String) -> Result<DailyHistory, String> = {
     let result = yahoo_chart_result(text)?
-    Ok({ bars: chart_bars(result), events: chart_events(result.events) })
+    Ok({ bars: with_last_day_opened(chart_bars(result)), events: chart_events(result.events) })
 }
 
 /// The answer to `month_url`.
 share fn parse_month(text: String) -> Result<Bars, String> = Ok(chart_bars(yahoo_chart_result(text)?))
+
+/// The companies Yahoo's readers look at along with `symbol`.
+share fn peers_url(symbol: String) -> String = PEERS_API + (http.encode_query({ s: symbol }) |> str.replace("s=", ""))
+
+let PEERS_API = "https://query2.finance.yahoo.com/v6/finance/recommendationsbysymbol/"
+
+/// The answer to `peers_url`: the symbols, closest first.
+share fn parse_peers(text: String) -> Result<[String], String> = {
+    let document = json.parse(text)?
+    let answer = first((document.finance ?? #{}).result ?? []) ?? #{}
+    Ok(map(filter(answer.recommendedSymbols ?? [], (peer) => peer.symbol != ()), (peer) => show(peer.symbol)))
+}
 
 // Where the shares of a company that reports in a currency trade at
 // home, by the end of their symbol. Frankfurt and the other German

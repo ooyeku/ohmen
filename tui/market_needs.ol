@@ -5,6 +5,7 @@
 //! fails is asked again once its time is up or with r.
 
 use heddle { task }
+use core.factors { index_for, sector_fund }
 use core.market_data { data_key, kept_seconds, currency_pair }
 use core.store { save_meta }
 use fetch.market_source { fetch_market_data, fetch_chart }
@@ -23,12 +24,33 @@ share fn page_needs(model: Model) -> [Need] = {
     let symbol = model.detail_symbol
     if model.mode != "detail" || symbol == () => return []
     [{ kind: "history", symbol: symbol }, { kind: "month", symbol: symbol }, { kind: "profile", symbol: symbol }]
-        + chart_needs(model, symbol) + home_needs(model, symbol)
+        + chart_needs(model, symbol) + home_needs(model, symbol) + compare_needs(model, symbol) + explain_needs(model, symbol)
 }
 
 // The range's chart; a day's comes with the watchlist's quotes.
 fn chart_needs(model: Model, symbol: String) -> [Need] =
     if model.quote_range == "1d" && contains(model.watchlist, symbol) => [] else => [{ kind: CHART_KIND + model.quote_range, symbol: symbol }]
+
+// A day's prices, unless the watchlist brings them.
+fn day_needs(model: Model, symbols: [String]) -> [Need] =
+    map(filter(symbols, (symbol) => !contains(model.watchlist, symbol)), (symbol) => { kind: "chart:1d", symbol: symbol })
+
+// The symbols beside this one over the same range, and its peers while
+// the picker offers them.
+fn compare_needs(model: Model, symbol: String) -> [Need] = {
+    let others = model.market.view.compares
+    let charts = if model.quote_range == "1d" => day_needs(model, others) else => map(others, (other) => { kind: CHART_KIND + model.quote_range, symbol: other })
+    charts + (if model.market.picker == () => [] else => [{ kind: "peers", symbol: symbol }])
+}
+
+// What a move is split by: the market's and the sector's prices.
+fn explain_needs(model: Model, symbol: String) -> [Need] = {
+    if !model.market.is_explaining => return []
+    let profile = data_of(model.market, "profile", symbol)
+    let fund = sector_fund(symbol, if profile == () => "" else => profile.sector)
+    let factors = filter([index_for(symbol), fund], (factor) => factor != "" && factor != symbol)
+    map(factors, (factor) => { kind: "history", symbol: factor }) + day_needs(model, factors)
+}
 
 // For a company listed at home in another currency, the day there and
 // the currencies' day.

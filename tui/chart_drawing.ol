@@ -44,8 +44,9 @@ share type ChartInput = {
 share type ChartGeometry = { label_width: Int, plot_width: Int, columns: [Int] }
 
 /// A chart laid out: its points, where they sit, its rows (the plot, the
-/// volume, the pane), and the axis with the times under it.
-share type ChartDrawing = { quote: Quote, geometry: ChartGeometry, rows: [[Span]], axis: [Span], times: [Span], markers: [ChartMarker] }
+/// volume, the pane), the axis with the times under it, and the lines
+/// with a name, which the legend reads out.
+share type ChartDrawing = { quote: Quote, geometry: ChartGeometry, rows: [[Span]], axis: [Span], times: [Span], markers: [ChartMarker], compares: [ChartLine], studied: [ChartLine] }
 
 let TICKS_WANTED = 5
 let TICK_ROWS_APART = 3
@@ -82,7 +83,8 @@ share fn draw_chart(input: ChartInput) -> ChartDrawing = {
     let plotted = map(enumerate(plot), ((row, spans)) => labelled(label_at[to_string(row)], label_width, spans))
     let volume = if volume_rows == 0 => [] else => volume_spans(input.quote, geometry, volume_rows, label_width)
     let pane = if pane_rows == 0 => [] else => pane_spans(input.pane, geometry, pane_rows, label_width)
-    { quote: input.quote, geometry: geometry, rows: plotted + volume + pane, axis: axis_spans(input, geometry), times: time_axis(input, geometry), markers: input.markers }
+    { quote: input.quote, geometry: geometry, rows: plotted + volume + pane, axis: axis_spans(input, geometry), times: time_axis(input, geometry), markers: input.markers,
+      compares: input.compares, studied: (if len(input.compares) > 0 => [] else => input.overlays) + (if input.pane == () => [] else => input.pane.lines) }
 }
 
 // A row: its label on the scale, the axis, and its cells.
@@ -294,7 +296,7 @@ fn pane_spans(pane: ChartPane, geometry: ChartGeometry, rows: Int, label_width: 
     })
 }
 
-fn guide_step(guides: [Float]) -> Float = if len(guides) < 2 => 0.01 else => if math.abs(guides[1] - guides[0]) >= 2.0 => 1.0 else => 0.01
+fn guide_step(guides: [Float]) -> Float = if len(guides) < 2 => 1.0 else if math.abs(guides[1] - guides[0]) >= 2.0 => 1.0 else => 0.01
 
 // The bottom axis, with a sign where something happened.
 fn axis_spans(input: ChartInput, geometry: ChartGeometry) -> [Span] = {

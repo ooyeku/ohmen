@@ -78,6 +78,8 @@ share fn focus_contexts(model: Model) -> [String] = {
     let focused = if model.tour != () => ["dialog", "tour", "button"]
         else if model.find_box != () => ["dialog", "find"]
         else if model.gallery != () => ["dialog", "themes"]
+        else if model.market.picker != () => ["dialog", "picker"]
+        else if model.market.is_explaining => ["dialog", "button"]
         else if model.command != () || model.filter != () => ["input"]
         else => match model.mode {
             "reader" => ["reader"],
@@ -91,7 +93,7 @@ share fn focus_contexts(model: Model) -> [String] = {
 
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
-    model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.system.detail_pid != () || model.system.stopping != ()
+    model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
 
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.

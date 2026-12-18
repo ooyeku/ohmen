@@ -3,7 +3,7 @@
 //! or a source fails, what the store has still answers, with the reason
 //! nothing newer came.
 
-use core.market_data { KeptData, kept_seconds, history_url, month_url, parse_history, parse_month, company_profile }
+use core.market_data { KeptData, kept_seconds, history_url, month_url, parse_history, parse_month, peers_url, parse_peers, company_profile }
 use core.providers.quotes { Quote, yahoo_search_url }
 use core.providers.fundamentals { reporting_currency_url, parse_reporting_currency }
 use core.store { save_market_data, load_market_data }
@@ -49,6 +49,7 @@ fn kept_or_fetched(store: Any, kind: String, symbol: String, now: Int, fetch: Fe
 fn fetch_kind(get: Getter, kind: String, symbol: String, currency: String, now: Int) -> Result<Any, String> = match kind {
     "history" => parse_history(text_at(get, history_url(symbol))?),
     "month" => parse_month(text_at(get, month_url(symbol))?),
+    "peers" => parse_peers(text_at(get, peers_url(symbol))?),
     "profile" => fetch_profile(get, symbol, currency),
     _ => Err("no source for " + kind),
 }

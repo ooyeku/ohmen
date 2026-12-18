@@ -17,6 +17,7 @@ use tui.common { with_notice, store_effect, fetched_value, next_in }
 use tui.market_needs { with_symbol_shown, with_view }
 use tui.market_page { range_at_column }
 use tui.market_state { CHART_STYLES }
+use tui.market_studies { STUDIES }
 use tui.chart_drawing { AXIS_COLUMNS, point_at_cell }
 
 let SORT_WORDS = #{ "custom": "as added", "change": "by the day's move", "name": "by name" }
@@ -94,6 +95,17 @@ share fn toggle_measure(model: Model) -> (Model, [Map]) = {
 /// k: the price's next style: a line, candles, bars.
 share fn cycle_style(boot: Boot, model: Model) -> (Model, [Map]) =
     with_view(boot, model, { style: next_in(CHART_STYLES, model.market.view.style) })
+
+/// i: the next study, or none after the last.
+share fn cycle_study(boot: Boot, model: Model) -> (Model, [Map]) =
+    with_view(boot, model, { study: next_in(STUDIES, model.market.view.study) })
+
+/// w: why the price moved, for what the cursor or a measure is on.
+share fn open_explanation(model: Model) -> (Model, [Map]) =
+    if model.mode != "detail" || model.market.drawing == () => (model, []) else => ({ ...model, market: { ...model.market, is_explaining: true } }, [focus("explain:action:0")])
+
+/// Esc on that answer: back to the chart.
+share fn close_explanation(model: Model) -> (Model, [Map]) = ({ ...model, market: { ...model.market, is_explaining: false } }, [focus("detail")])
 
 /// l: a logarithmic scale, where equal heights are equal percentages, or
 /// the plain one.
