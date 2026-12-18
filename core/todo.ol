@@ -40,7 +40,7 @@ share fn parse_todo(typed: String, today: Int, now_ms: Int) -> Result<Todo, Stri
     let (title_words, due) = words_and_trailing_date(words, today)
     let title = str.join(title_words, " ")
     if title == "" => return Err("a to-do needs some words besides its date and tags")
-    Ok({ id: ID_PREFIX + to_string(now_ms), title: title, due: due, priority: priority, tags: tags, created_at: now_ms / 1000, done_at: 0, link: "", url: "" })
+    Ok({ id: ID_PREFIX + to_string(now_ms), title: title, due: due, priority: priority, tags: tags, created_at: now_ms / 1000, done_at: 0, link: "", url: "", notes: [] })
 }
 
 // The words with a date phrase at their end taken off, and that date
@@ -107,7 +107,7 @@ share fn todo_to_typed(todo: Todo) -> String = {
 /// A to-do made from an item: its title, linked back to the item.
 share fn todo_from_item(item: Item, today: Int, now_ms: Int) -> Todo = {
     id: ID_PREFIX + to_string(now_ms), title: item.title, due: "", priority: "normal", tags: [],
-    created_at: now_ms / 1000, done_at: 0, link: item.id, url: item.url,
+    created_at: now_ms / 1000, done_at: 0, link: item.id, url: item.url, notes: [],
 }
 
 // The day a single word names, from `today`: today, tomorrow, a weekday

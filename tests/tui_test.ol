@@ -1219,3 +1219,28 @@ test "7 on a company's page is what it filed and its insiders; . and Enter open 
     assert(any(performed(next |> press("enter")), (effect) => effect.tag == "opened"))
     assert_eq(len((next |> press("t")).model().todos), 1)
 }
+
+test "F gives a to-do the window: its time counts down, also from elsewhere, and its notes are kept" {
+    let working = started() |> press("5") |> press("a") |> type("write the report fri") |> press("enter") |> press("F") |> settle() |> send({ tag: "now", result: NOW })
+    assert_eq(working.model().mode, "work")
+    let text = working.text()
+    assert(str.contains(text, "write the report") && str.contains(text, "25:00") && str.contains(text, "No notes yet"), text)
+    assert(!str.contains(text, "Hacker News"), "the panels are gone")
+    let counted = working |> send({ tag: "now", result: NOW + 90 })
+    assert(str.contains(counted.text(), "23:30"), counted.text())
+    let noted = counted |> press("n") |> type("ask Ada for the numbers") |> press("enter") |> press("n") |> type("then the summary") |> press("enter")
+    assert_eq(noted.model().todos[0].notes, ["ask Ada for the numbers", "then the summary"])
+    let changed = noted |> press("k") |> press("enter") |> type(" today") |> press("enter")
+    assert_eq(changed.model().todos[0].notes[0], "ask Ada for the numbers today")
+    assert_eq((changed |> press("x")).model().todos[0].notes, ["then the summary"])
+    assert_eq((changed |> press("x") |> press("u")).model().todos[0].notes, changed.model().todos[0].notes)
+    let stopped = changed |> press("space") |> send({ tag: "now", result: NOW + 600 })
+    assert(str.contains(stopped.text(), "23:30"), "a stopped clock stands")
+    let away = changed |> press("esc") |> send({ tag: "notice.clear" }) |> send({ tag: "now", result: NOW + 300 })
+    assert_eq(away.model().mode, "dashboard")
+    assert(str.contains(away.text(), "20 min left"), away.text())
+    let over = away |> send({ tag: "now", result: NOW + 1600 })
+    assert(str.contains(over.text(), "25 minutes are up"), over.text())
+    let done = changed |> press("d")
+    assert_eq((done.model().mode, done.model().todos[0].done_at > 0, done.model().work), ("dashboard", true, ()))
+}

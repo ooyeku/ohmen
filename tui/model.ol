@@ -108,6 +108,11 @@ share type Reading = { item_id: String, kind: String, value: Any, fetched_at: In
 /// A step `u` takes back: what a list was before.
 share type UndoStep = { kind: String, before: Any, favourites_before: [String] | () }
 
+/// The time given to a to-do: its minutes, the seconds passed, when the
+/// clock was last read (`()` while it waits for the first reading), and
+/// the note selected.
+share type WorkTimer = { todo_id: String, minutes: Int, passed: Int, clock_at: Int | (), is_running: Bool, is_over: Bool, note_at: Int }
+
 /// A Hacker News search shown in place of a tab: the words asked and
 /// the story ids found, in rank order.
 share type Search = { query: String, ids: [Int] }
@@ -184,6 +189,8 @@ share type Model = {
     // the card of the tour on screen, or `()`
     tour: Int | (),
     todos: [Todo],
+    // the timer on a to-do, or `()`
+    work: WorkTimer | (),
     weather: Weather | (),
     keywords: [String],
     slots: Map<String, Slot>,
@@ -240,6 +247,16 @@ share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feed
 
 /// The view key of a panel's list: what takes the focus.
 share fn panel_key(panel: String) -> String = "panel:" + panel
+
+/// What has the focus where `model` is, with no dialog or input open.
+share fn home_key(model: Model) -> String = match model.mode {
+    "system" => "system:page",
+    "detail" => "detail",
+    "reader" => "reader",
+    "work" => "work",
+    "recent" => "recent",
+    _ => panel_key(model.focus),
+}
 
 /// The panel a view key belongs to, or `()`.
 share fn panel_of_key(key: Any) -> String | () = {
@@ -303,6 +320,7 @@ share fn new_model(boot: Boot) -> Model = {
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],
+        work: (),
         weather: meta.weather,
         keywords: col.unique(config.watch.keywords + (meta.keywords ?? [])),
         slots: first_slots(config, lists, boot.feeds ?? [], boot.quotes ?? #{}, boot.now),

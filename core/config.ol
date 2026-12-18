@@ -17,6 +17,7 @@ share type Config = {
     feeds: { refresh_minutes: Int },
     headlines: { enabled: Bool, stories_a_group: Int, refresh_minutes: Int },
     markets: { watchlist: [String], favourites: [String], columns: [String], refresh_seconds: Int, stale_seconds: Int, sec_contact: String, fred_key: String },
+    todos: { focus_minutes: Int },
     weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
     clocks: [Clock],
     watch: { keywords: [String] },
@@ -110,6 +111,10 @@ columns = [\"last\", \"percent\", \"week\", \"month\", \"ytd\", \"pe\", \"off_hi
 sec_contact = \"\"
 # A free key from fred.stlouisfed.org, for the days economic figures are due.
 fred_key = \"\"
+
+[todos]
+# The minutes F gives a to-do.
+focus_minutes = 25
 
 [weather]
 # Leave latitude and longitude at 0 for no weather.
@@ -227,6 +232,7 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
             refresh_seconds: whole_setting(markets.refresh_seconds, "markets.refresh_seconds", 30, 15, 3600)?,
             stale_seconds: whole_setting(markets.stale_seconds, "markets.stale_seconds", 180, 30, 86400)?,
         },
+        todos: { focus_minutes: whole_setting((table.todos ?? #{}).focus_minutes, "todos.focus_minutes", 25, 1, 240)? },
         weather: {
             place: string_setting(weather.place, "weather.place", "")?,
             latitude: number_setting(weather.latitude, "weather.latitude", 0.0)?,

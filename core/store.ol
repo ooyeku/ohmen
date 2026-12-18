@@ -35,7 +35,8 @@ share type StoredFeed = {
 
 /// A to-do as the store keeps it. `due` is an ISO date or `""`;
 /// `priority` is `"high"`, `"normal"` or `"low"`; `link` the id of the
-/// item it was made from (or `""`); `done_at` 0 while open.
+/// item it was made from (or `""`); `done_at` 0 while open; `notes` what
+/// was written on it, in order.
 share type Todo = {
     id: String,
     title: String,
@@ -46,6 +47,7 @@ share type Todo = {
     done_at: Int,
     link: String,
     url: String,
+    notes: [String],
 }
 
 /// A Hacker News list as the store keeps it: the story ids in rank
@@ -97,12 +99,15 @@ let MIGRATIONS = [
     [
         "CREATE TABLE market_data (symbol TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (symbol, kind))",
     ],
+    [
+        "ALTER TABLE todos ADD COLUMN notes TEXT NOT NULL DEFAULT '[]'",
+    ],
 ]
 
 let ITEM_COLUMNS_WITHOUT_SUMMARY = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author"
 let ITEM_COLUMNS = ITEM_COLUMNS_WITHOUT_SUMMARY + ", summary"
 let FEED_COLUMNS = "url, title, folder, kind, etag, last_modified, fetched_at, failures, error, next_at"
-let TODO_COLUMNS = "id, title, due, priority, tags, created_at, done_at, link, url"
+let TODO_COLUMNS = "id, title, due, priority, tags, created_at, done_at, link, url, notes"
 
 /// The folder ohmen keeps its data in: `$OHMEN_HOME` when set (tests),
 /// else `$XDG_DATA_HOME/ohmen`, else `~/.local/share/ohmen`.
@@ -344,10 +349,10 @@ share fn load_todos(connection: Any) -> [Todo] =
 
 /// Add or replace a to-do.
 share fn save_todo(connection: Any, todo: Todo) -> Result<Int, String> = db.execute(connection,
-    `INSERT INTO todos (${TODO_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title,
+    `INSERT INTO todos (${TODO_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title,
      due = excluded.due, priority = excluded.priority, tags = excluded.tags, created_at = excluded.created_at, done_at = excluded.done_at,
-     link = excluded.link, url = excluded.url`,
-    [todo.id, todo.title, todo.due, todo.priority, unwrap(json.stringify(todo.tags)), todo.created_at, todo.done_at, todo.link, todo.url])
+     link = excluded.link, url = excluded.url, notes = excluded.notes`,
+    [todo.id, todo.title, todo.due, todo.priority, unwrap(json.stringify(todo.tags)), todo.created_at, todo.done_at, todo.link, todo.url, unwrap(json.stringify(todo.notes))])
 
 /// Delete a to-do.
 share fn delete_todo(connection: Any, id: String) -> Result<Int, String> = db.execute(connection, "DELETE FROM todos WHERE id = ?", [id])
@@ -378,5 +383,5 @@ fn feed_from_row(row: Map) -> StoredFeed = new_stored_feed({
 
 fn todo_from_row(row: Map) -> Todo = {
     id: row.id, title: row.title, due: row.due, priority: row.priority, tags: unwrap_or(json.parse(row.tags), []),
-    created_at: row.created_at, done_at: row.done_at, link: row.link, url: row.url,
+    created_at: row.created_at, done_at: row.done_at, link: row.link, url: row.url, notes: unwrap_or(json.parse(row.notes), []),
 }

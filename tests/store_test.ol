@@ -60,7 +60,7 @@ test "lists, feeds, quotes, to-dos and settings round-trip" {
     assert_eq(map(load_feeds(store), (feed) => (feed.title, feed.failures)), [("B2", 2), ("A", 0)])
     unwrap(save_quote(store, { symbol: "AAPL", price: 329.14, fetched_at: NOW }))
     assert_eq(load_quotes(store).AAPL.price, 329.14)
-    let todo = { id: "t1", title: "ship", due: "2026-12-18", priority: "high", tags: ["work"], created_at: NOW, done_at: 0, link: "", url: "" }
+    let todo = { id: "t1", title: "ship", due: "2026-12-18", priority: "high", tags: ["work"], created_at: NOW, done_at: 0, link: "", url: "", notes: ["ask Ada first"] }
     unwrap(save_todo(store, todo))
     assert_eq(load_todos(store), [todo])
     unwrap(delete_todo(store, "t1"))
@@ -116,7 +116,7 @@ fn found(store, text) = {
 test "search finds stories, to-dos and symbols as they are written, a typo too, and forgets what is gone" {
     let store = memory_store()
     unwrap(save_items(store, [story("1", { title: "A compiler in a weekend" }), story("2", { title: "Gardening notes", state: "saved" }), story("3", { kind: "headline", title: "Markets rally on rates" })]))
-    unwrap(save_todo(store, { id: "t1", title: "Read the compiler book", due: "", priority: "", tags: [], created_at: NOW, done_at: 0, link: "", url: "" }))
+    unwrap(save_todo(store, { id: "t1", title: "Read the compiler book", due: "", priority: "", tags: [], created_at: NOW, done_at: 0, link: "", url: "", notes: [] }))
     unwrap(save_quote(store, { symbol: "AAPL", name: "Apple Inc.", currency: "USD", exchange: "NASDAQ", price: 1.0, previous_close: 1.0, open: 1.0, volume: 1, fetched_at: NOW }))
     let compiler = found(store, "compiler")
     assert_eq(map(compiler, (each) => each.candidate.ref), ["1", "t1"])

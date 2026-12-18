@@ -102,6 +102,7 @@ In a panel:
 | `m` | mark read or unread |
 | `space` | a to-do done or not |
 | `e` | edit the to-do |
+| `F` | work on the to-do: a timer and its notes (below) |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
 `?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `0` the keys that work everywhere and `d` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
@@ -290,6 +291,8 @@ A to-do takes its date from the end of what you typed:
 
 `!1` to `!3` sets the priority and `#word` adds a tag. Each to-do goes into one of three groups: Today, Upcoming or Someday.
 
+`F` on a to-do hides the panels and gives it a timer, 25 minutes unless `focus_minutes` says otherwise, with the to-do's notes under it. `Space` stops the time or goes on, `+` and `-` change it by five minutes, `n` writes a note, `Enter` changes the selected one and `x` deletes it. `d` marks the to-do done. `Esc` goes back to the panels while the time runs on; the status line says how much is left and when it is up.
+
 ## The command line outside the dashboard
 
 | command | does |
@@ -352,6 +355,9 @@ refresh_seconds = 30
 stale_seconds = 180
 sec_contact = ""        # your name and email, to read filings in ohmen
 fred_key = ""           # a free FRED key, for the economic figures due
+
+[todos]
+focus_minutes = 25      # what F gives a to-do
 
 [weather]
 place = ""

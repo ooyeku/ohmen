@@ -90,6 +90,7 @@ share fn focus_contexts(model: Model) -> [String] = {
             "detail" => ["detail", "detail:" + model.market.view.tab],
             "system" => if model.system.stopping != () || model.system.detail_pid != () || model.menu != () => ["dialog", "button"] else => ["system:page"],
             "recent" => ["recent"],
+            "work" => ["work"],
             _ => if model.menu != () => ["dialog", "button"] else => [model.focus],
         }
     if model.overlay == () => focused else => focused + ["overlay", model.overlay]

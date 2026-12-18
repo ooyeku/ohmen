@@ -18,7 +18,7 @@ use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
 use core.providers.quotes { parse_alert, alert_words }
 use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
-use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders }
+use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders, home_key }
 use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
 use tui.frame { TITLE_COLUMN, framed_row_width }
 use heddle { text_width }
@@ -30,6 +30,7 @@ use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everyth
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
+use tui.work_timer { work_todo, open_work, toggle_work, change_minutes, finish_work, with_time_passed, move_in_todo_notes, delete_todo_note, keep_todo_note, note_to_change, is_todo_note, NEW_TODO_NOTE }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, alert_started, open_explanation, close_explanation }
 use tui.market_filings { move_in_filings, selected_filing }
@@ -63,6 +64,9 @@ share let SPLASH_FRAME_MS = 40
 /// How often the scheduler looks at the clock.
 share let TICK_MS = 15000
 
+// The timer on a to-do counts in seconds while it is on screen.
+let WORK_TICK_MS = 1000
+
 /// The program for `boot`: `{ config, config_path, now, items, lists,
 /// feeds, quotes, todos, meta, offsets, store, get }`.
 share fn ohmen_program(boot: Boot) -> Map = {
@@ -91,7 +95,7 @@ let HANDLED_TAGS = [
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
-    "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
+    "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
@@ -133,7 +137,8 @@ fn step_splash(model: Model) -> (Model, [Map]) = {
 fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focus(first_focus(model))])
 
 fn subscriptions(boot: Boot, model: Model) -> [Map] = {
-    let ticking = [every(TICK_MS, "tick")] + system_subscriptions(boot, model)
+    let seconds = if model.mode == "work" && model.work != () && model.work.is_running => [every(WORK_TICK_MS, "work.tick")] else => []
+    let ticking = [every(TICK_MS, "tick")] + seconds + system_subscriptions(boot, model)
     if boot.config_path == () => ticking else => ticking + [watch_file(boot.config_path, "config.changed")]
 }
 
@@ -330,6 +335,21 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "todo.add" => open_command_line(model, "add todo ", ()),
     "feed.add" => open_command_line(model, "add feed ", ()),
     "todo.edit" => edit_selected_todo(model),
+    "work.open" => open_work(model, selected_todo(model)),
+    "work.toggle" => toggle_work(model),
+    "work.move" => move_in_todo_notes(model, message.arg),
+    "work.minutes" => change_minutes(model, message.arg),
+    "work.note" => open_command_line(model, "", NEW_TODO_NOTE),
+    "work.note.change" => {
+        let note = note_to_change(model)
+        if note == () => (model, []) else => open_command_line(model, note[1], note[0])
+    },
+    "work.note.delete" => delete_todo_note(boot, model),
+    "work.done" => {
+        let (finished, effects) = finish_work(boot, model)
+        let (left, leave_effects) = go_back(boot, finished)
+        (left, effects + leave_effects)
+    },
     "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
     "undo" => undo_last(boot, model),
     // The System panel zooms to the System view, and z there comes back.
@@ -340,7 +360,12 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "quit" => quit_after_saving(boot, model),
     "quit.saved" => (model, [quit()]),
     "tick" => (model, [task("now", read_clock)]),
-    "now" => on_clock(boot, model, message.result),
+    "work.tick" => (model, [task("now", read_clock)]),
+    "now" => {
+        let (timed, timer_effects) = with_time_passed(model, message.result)
+        let (clocked, effects) = on_clock(boot, timed, message.result)
+        (clocked, timer_effects + effects)
+    },
     "hn.fetched" => on_hn_fetched(boot, model, message),
     "feeds.fetched" => on_feeds_fetched(model, message),
     "quotes.fetched" => on_quotes_fetched(model, message),
@@ -488,6 +513,7 @@ fn dismiss_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.fo
 }
 
 fn selected_todo(model: Model) -> Todo | () = {
+    if model.mode == "work" => return work_todo(model)
     let row = selected_row(model, "todos")
     if row == () => () else => first(filter(model.todos, (todo) => todo.id == row.id))
 }
@@ -771,21 +797,13 @@ fn edit_filter(model: Model, edit: String | Map) -> (Model, [Map]) = {
     (with_rows({ ...model, filter: state, filters: map_set(model.filters, model.focus, input_value(state)) }), [])
 }
 
-fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [focus(home_focus(model))])
+fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [focus(home_key(model))])
 
-fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(home_focus(model))])
-
-// What takes the focus back after an input closes: the System view's
-// table, a symbol's page, or the focused panel.
-fn home_focus(model: Model) -> String = match model.mode {
-    "system" => "system:page",
-    "detail" => "detail",
-    _ => panel_key(model.focus),
-}
+fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(home_key(model))])
 
 fn open_command_line(model: Model, text_value: String, purpose: String | ()) -> (Model, [Map]) = ({ ...model, command: input_state(text_value), command_purpose: purpose }, [focus("command")])
 
-fn close_command_line(model: Model) -> (Model, [Map]) = ({ ...model, command: (), command_purpose: () }, [focus(if model.mode == "reader" => "reader" else => home_focus(model))])
+fn close_command_line(model: Model) -> (Model, [Map]) = ({ ...model, command: (), command_purpose: () }, [focus(home_key(model))])
 
 fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let typed = str.trim(input_value(model.command))
@@ -793,6 +811,7 @@ fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let (closed, close_effects) = close_command_line(model)
     if purpose == "symbol" => return add_from_symbol_box(boot, model)
     let (done, effects) = if is_note_purpose(purpose) => keep_note(boot, closed, purpose, typed)
+        else if is_todo_note(purpose) => keep_todo_note(boot, closed, purpose, typed)
         else if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
         else => run_command(boot, closed, typed)
     (done, close_effects + effects)

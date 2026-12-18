@@ -8,7 +8,7 @@ use core.system { total_of, Process, TreeEntry, kept_points, cpu_between, interf
 use fetch.machine { sample_system, sample_slow, process_detail, signal_process, run_tool, read_text, is_macos }
 use tui.model { Boot, Model, Message }
 use tui.system_state { SystemState, HISTORY_SECONDS }
-use tui.common { with_notice }
+use tui.common { with_notice, fetched_value }
 
 // Samples between battery and disk readings, and between process lists
 // when only the dashboard's panel shows (the view lists them every third
@@ -91,8 +91,10 @@ fn with_iostat_applied(system: SystemState, at: Float) -> SystemState = {
 }
 
 /// The battery and volumes arrived.
-share fn on_system_slow(model: Model, message: Message) -> (Model, [Map]) =
-    if message.result == () => (model, []) else => ({ ...model, system: { ...model.system, slow: message.result } }, [])
+share fn on_system_slow(model: Model, message: Message) -> (Model, [Map]) = match fetched_value(message, ["battery", "volumes"]) {
+    Err(_) => (model, []),
+    Ok(slow) => ({ ...model, system: { ...model.system, slow: slow } }, []),
+}
 
 /// The process table as shown: filtered, in its order, nested when the
 /// tree is on. Worked out by `with_shown` when any of those change.

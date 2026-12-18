@@ -8,7 +8,7 @@ use heddle { dialog, column, box, rich, text, viewport, pad_right, text_width, f
 use tui.frame { Span, wrap_plain }
 use tui.hints { chord_sign }
 use tui.keys { OHMEN_KEYS }
-use tui.model { Model, panel_key }
+use tui.model { Model, home_key }
 
 /// A tab: its key, its name in the model and what it is called.
 share type HelpTab = { digit: String, name: String, label: String }
@@ -99,17 +99,12 @@ fn focus_under(model: Model) -> String =
     else if model.market.is_explaining => "explain:action:0"
     else if model.system.stopping != () => "system:stop:action:1"
     else if model.system.detail_pid != () => "system:detail:action:0"
-    else => match model.mode {
-        "reader" => "reader",
-        "detail" => "detail",
-        "system" => "system:page",
-        _ => panel_key(model.focus),
-    }
+    else => home_key(model)
 
 // ── what each tab lists ─────────────────────────────────────────────
 
-/// A tab's keys in groups. `page_tab` is the symbol page's tab on
-/// screen, whose own keys come first.
+/// A tab's keys in groups. `page_tab` is the page on screen (a symbol's
+/// tab, or "work" for the timer), whose own keys come first.
 share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filter(match name {
     "general" => [group("", general_bindings())],
     "dialogs" => [
@@ -120,6 +115,10 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
     "reader" => [group("", keys_in("reader"))],
     "chart" => [group("On the chart", keys_in("detail:chart")), group("On every tab of the page", keys_in("detail"))],
     "symbol" => symbol_groups(page_tab),
+    "todos" => {
+        let working = [group("Working on one (F)", keys_in("work"))]
+        if page_tab == "work" => working + panel_groups(name) else => panel_groups(name) + working
+    },
     _ => panel_groups(name),
 }, (each) => len(each.rows) > 0)
 
@@ -192,7 +191,7 @@ share fn draw_help(model: Model, width: Int, height: Int) -> [Map] = {
     let room = min(WIDEST, width - 4) - SIDE_CELLS
     let tabs = tab_rows(room)
     let rows = clamp(height - ROWS_AROUND - len(tabs), 3, MOST_ROWS)
-    let lines = map(enumerate(help_lines(help_groups(model.help, model.market.view.tab), room)), ((index, spans)) => rich(spans, { key: "help:line:" + to_string(index), truncate: "end" }))
+    let lines = map(enumerate(help_lines(help_groups(model.help, if model.mode == "work" => "work" else => model.market.view.tab), room)), ((index, spans)) => rich(spans, { key: "help:line:" + to_string(index), truncate: "end" }))
     let body = box({ key: "help:lines", height: rows, context: "help" }, [viewport(body_key(model.help), column(lines, { key: "help:column" }), (), { label: "Keys" })])
     [dialog("Keys", column(map(enumerate(tabs), ((index, row)) => draw_tab_row(row, index, model.help)) + [text("help:gap", ""), body], { key: "help:page" }), [], { key: "help", width: min(WIDEST, width - 4), modal: true })]
 }

@@ -16,7 +16,7 @@ use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.market_notes { is_note_purpose, note_prompt }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol }
-use tui.frame { lit_if, framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
+use tui.frame { lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
@@ -27,6 +27,7 @@ use tui.help { draw_help }
 use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
 use tui.keys { PANEL_DIGITS }
 use tui.tour { draw_tour }
+use tui.work_timer { draw_work, work_todo, is_todo_note, seconds_left }
 use tui.system_page { draw_system_page, system_panel_lines }
 use core.brand { MARK_SIGN, MARK_NAME, SIGN_LINES, logo_spans, logo_width }
 
@@ -78,6 +79,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     "zoom" => [PANEL_TITLES[model.focus] ?? "", "Zoomed"],
     "detail" => ["Markets", model.detail_symbol ?? ""],
     "system" => ["System"],
+    "work" => ["To-dos", (work_todo(model) ?? { title: "" }).title],
     "recent" => ["Recent"],
     _ => {
         let layout = LAYOUT_TITLES[model.layout] ?? "Overview"
@@ -95,6 +97,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         "detail" => draw_market_page(model, model.detail_symbol ?? "", (width, body_height)),
         "system" => column(draw_system_page(model, (width, body_height)), { key: "system:place" }),
         "recent" => draw_recent(model, width, body_height),
+        "work" => draw_work(model, (width, body_height)),
         _ => draw_columns(model, width, body_height),
     }
     column([
@@ -388,9 +391,6 @@ fn quiet_style(style: Any) -> Any =
     else if style != () && typeof(style) != "String" && (style.fg == "fg" || style.fg == "heading") => { ...style, fg: "quiet", bold: false }
     else => style
 
-// The focused panel's title: the accent turned over.
-fn focused_title(words: String) -> [(String, Any)] = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
-
 /// A panel's own title, before its tabs: the digit that focuses it, then
 /// its name; the focused one's lit, the digit in the same light. Cut
 /// short, the title loses its end, never the digit.
@@ -590,7 +590,7 @@ fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
 
 let STATUS_GAP = 3
 
-fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else => match model.command_purpose {
+fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else if is_todo_note(model.command_purpose) => "Note " else => match model.command_purpose {
     "symbol" => "Add symbol ",
     _ => ": ",
 }
@@ -609,7 +609,9 @@ fn status_spans(model: Model) -> [(String, Any)] = {
     let unread_spans = if unread == 0 => [] else => [("  ·  ", "border"), (to_string(unread), "accent"), (" unread", "muted")]
     let watched = model.unread.watched ?? 0
     let watched_spans = if watched == 0 => [] else => [("  ·  ", "border"), (`${watched} watched`, "muted")]
-    refreshing + failing_words + unread_spans + watched_spans
+    let timed = model.work != () && model.work.is_running && model.mode != "work"
+    let timer_spans = if timed => [(` ${(seconds_left(model.work) + 59) / 60} min left  · `, "accent")] else => []
+    timer_spans + refreshing + failing_words + unread_spans + watched_spans
 }
 
 // The reader: the page in a frame of its own at a reading measure,

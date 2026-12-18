@@ -32,6 +32,9 @@ share fn framed(key: String, title: [Span], facts: [Span], size: (Int, Int), foc
     }, [body])
 }
 
+/// The title of the frame that has the focus: the accent turned over.
+share fn focused_title(words: String) -> [Span] = [(" " + words + " ", { fg: "focus", reverse: true, bold: true })]
+
 /// The column of the top edge a frame's title starts at: after the
 /// corner, a stroke of the edge and a space.
 share let TITLE_COLUMN = 3

@@ -106,7 +106,7 @@ let MENU_CHORDS = #{
     "headlines": ["enter", "o", "s", "t", "y", "m", "x"],
     "feeds": ["enter", "o", "s", "t", "y", "m", "x"],
     "markets": ["enter", "f", "p", "d"],
-    "todos": ["space", "e", "x"],
+    "todos": ["space", "F", "e", "x"],
     "system": ["enter"],
     "system:page": ["enter", "x"],
 }
