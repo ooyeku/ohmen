@@ -8,6 +8,7 @@ use heddle { focus }
 use core.history { Place, visit, go_back, go_forward, can_go_back, recent_places, jump_to }
 use tui.model { Boot, Model, panel_key, with_rows }
 use tui.view { place_words }
+use tui.market_needs { with_symbol_shown }
 use tui.reader { open_reader }
 use tui.common { with_notice }
 
@@ -82,7 +83,7 @@ share fn restore_place(boot: Boot, model: Model, place: Place) -> (Model, [Map])
             let item = base.items[place.reader.item_id] ?? place.reader.item
             open_reader(boot, { ...base, mode: "dashboard", reader: () }, item, place.reader.kind, place.reader)
         },
-        "detail" => ({ ...base, mode: "detail", detail_symbol: place.symbol, reader: () }, [focus("detail")]),
+        "detail" => (with_symbol_shown({ ...base, reader: () }, place.symbol), [focus("detail")]),
         "recent" => open_recent({ ...base, reader: () }),
         "system" => ({ ...base, mode: "system", focus: "system", reader: () }, [focus("system:page")]),
         view => ({ ...base, mode: view, reader: () }, [focus(panel_key(place.focus))]),

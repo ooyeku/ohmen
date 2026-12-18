@@ -95,7 +95,7 @@ let ACTIONS = [
     ("markets j and k", ["4", "j", "j", "k", "k"], 10),
     ("open a symbol's page", ["enter", "esc"], 6),
     ("symbol page cursor", ["enter", ".", ",", ".", ",", ".", ",", ".", ",", "esc"], 3),
-    ("symbol page j and k", ["enter", "j", "k", "j", "k", "esc"], 3),
+    ("symbol page j and up", ["enter", "j", "up", "j", "up", "esc"], 3),
 ]
 
 // In the System view, with the machine sampled.

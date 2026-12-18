@@ -25,7 +25,7 @@ share let TOUR_CARDS = [
     ] },
     { title: "A symbol's page", lines: [
         "Enter on a symbol in Markets opens its page.",
-        "← and → change the range (1 to 8 pick one, or click a tab).",
+        "← and → change the range, or click a tab.",
         "↑ and ↓ step to the next symbol; , and . move a cursor on the chart.",
     ] },
     { title: "System", lines: [

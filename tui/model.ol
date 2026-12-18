@@ -10,6 +10,7 @@ use core.store { StoredFeed, StoredList, Todo }
 use core.config { Config }
 use core.providers.quotes { Quote, QuoteAlert, with_quote_defaults }
 use tui.system_state { SystemState, new_system_state }
+use tui.market_state { MarketPage, new_market_page }
 use tui.theme { Palette, look_of, is_theme }
 use core.weather { Weather }
 use core.schedule { Slot }
@@ -138,6 +139,8 @@ share type Model = {
     chart_errors: Map<String, String>,
     // the point the chart's cursor is on, or `()` with no cursor
     chart_cursor: Int | (),
+    // a symbol's page: how its chart is drawn and the data behind it
+    market: MarketPage,
     market_sort: String,
     // the System view's samples, history, table and dialogs
     system: SystemState,
@@ -265,6 +268,7 @@ share fn new_model(boot: Boot) -> Model = {
         chart_loading: [],
         chart_errors: #{},
         chart_cursor: (),
+        market: new_market_page(meta.market_views ?? #{}),
         market_sort: meta.market_sort ?? "custom",
         system: new_system_state(meta.process_sort ?? "cpu"),
         splits: meta.splits ?? #{},
@@ -530,10 +534,11 @@ fn headline_rows(model: Model) -> [Row] = {
 share fn chart_key(symbol: String, range: String) -> String = symbol + " " + range
 
 /// The quote `symbol`'s chart shows over `range`: the day's quote for a
-/// day, else the one fetched for the range, or `()`.
+/// day (fetched on its own when the symbol is not on the watchlist), else
+/// the one fetched for the range, or `()`.
 share fn chart_quote(model: Model, symbol: String | (), range: String) -> Quote | () =
     if symbol == () => ()
-    else if range == "1d" => model.quotes[symbol]
+    else if range == "1d" => model.quotes[symbol] ?? model.charts[chart_key(symbol, range)]
     else => model.charts[chart_key(symbol, range)]
 
 // The starred symbols under "Favourites", the rest under "Watchlist",

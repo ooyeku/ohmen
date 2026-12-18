@@ -30,7 +30,9 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
-use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading }
+use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events }
+use tui.market_needs { with_needs_asked, with_needs_forgotten, with_symbol_shown, on_market_fetched }
+use tui.market_chart { with_drawing }
 use tui.tour { open_tour, next_card, previous_card, close_tour }
 use tui.system_actions { with_filter_applied, on_system_tick, on_system_sampled, on_iostat_line, on_system_slow, move_process_selection, shown_processes, selected_index, with_selected_at, sort_processes, toggle_tree, open_process_detail, on_process_detail, ask_to_stop, send_stop, on_signalled, close_system_dialog }
 use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads }
@@ -72,13 +74,13 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
-    "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "stored", "opened", "copied",
+    "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
 
@@ -137,10 +139,11 @@ fn system_showing(model: Model) -> Bool =
 // first unread ones'.
 fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let (answered, effects) = answer(boot, model, message)
-    let changed = with_charts_loading(answered, effects)
+    let (wanting, needed) = with_needs_asked(boot, answered)
+    let changed = with_drawing(with_charts_loading(wanting, effects + needed))
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
-    (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + resting + refreshed)
+    (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
 }
 
 fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
@@ -196,6 +199,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "range.set" => set_range(boot, model, message),
     "symbol.step" => step_symbol(boot, model, message.arg),
     "chart.cursor" => move_cursor(model, message),
+    "chart.measure" => toggle_measure(model),
+    "chart.style" => cycle_style(boot, model),
+    "chart.log" => toggle_log(boot, model),
+    "chart.events" => toggle_events(boot, model),
     "panel.click" => click_panel(boot, model, message),
     "tour.next" => next_card(boot, model),
     "tour.previous" => previous_card(model),
@@ -268,7 +275,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "todo.add" => open_command_line(model, "add todo ", ()),
     "feed.add" => open_command_line(model, "add feed ", ()),
     "todo.edit" => edit_selected_todo(model),
-    "refresh" => refresh_everything(boot, model),
+    "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
     "undo" => undo_last(boot, model),
     // The System panel zooms to the System view, and z there comes back.
     "zoom" => if model.mode == "system" => go_back(boot, model)
@@ -296,6 +303,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "prefetch.idle" => prefetch_idle(boot, model),
     "search.fetched" => on_search_fetched(model, message),
     "detail.fetched" => on_chart_fetched(model, message),
+    "market.fetched" => on_market_fetched(model, message),
     "stored" => (if message.error == () => model else => with_notice_text(model, "could not save: " + show(message.error)), []),
     "opened" => (if message.error == () => model else => with_notice_text(model, "could not open the link: " + show(message.error)), []),
     "copied" => with_notice(model, if message.error == () => "Copied the link" else => "Could not copy: " + show(message.error)),
@@ -525,7 +533,7 @@ fn after_removal(removed: (Model, [Map])) -> (Model, [Map]) = {
         let (left, leave_effects) = leave_market_page(model)
         return (left, effects + leave_effects)
     }
-    ({ ...model, detail_symbol: row.id, chart_cursor: () }, effects)
+    (with_symbol_shown(model, row.id, true), effects)
 }
 
 // A click in a panel: on its top edge, the tab under it; on a row, that
@@ -677,8 +685,12 @@ fn keep_filter(model: Model) -> (Model, [Map]) = ({ ...model, filter: () }, [foc
 fn clear_filter(model: Model) -> (Model, [Map]) = (with_rows({ ...model, filter: (), filters: map_set(model.filters, model.focus, "") }), [focus(home_focus(model))])
 
 // What takes the focus back after an input closes: the System view's
-// table, or the focused panel.
-fn home_focus(model: Model) -> String = if model.mode == "system" => "system:page" else => panel_key(model.focus)
+// table, a symbol's page, or the focused panel.
+fn home_focus(model: Model) -> String = match model.mode {
+    "system" => "system:page",
+    "detail" => "detail",
+    _ => panel_key(model.focus),
+}
 
 fn open_command_line(model: Model, text_value: String, purpose: String | ()) -> (Model, [Map]) = ({ ...model, command: input_state(text_value), command_purpose: purpose }, [focus("command")])
 
@@ -710,7 +722,7 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "quote" => change_watchlist(boot, model, skip(words, 1)),
         "feed" => change_feeds(boot, model, skip(words, 1)),
         "layout" => if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus"),
-        "refresh" => refresh_everything(boot, model),
+        "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
         "tour" => open_tour(model),
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),

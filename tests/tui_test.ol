@@ -90,6 +90,7 @@ let STUBS = #{
     "reading.prefetched": run_task,
     "search.fetched": run_task,
     "detail.fetched": run_task,
+    "market.fetched": run_task,
     "symbols.found": run_task,
     "find.found": run_task,
     "opened": Ok(""),
@@ -606,7 +607,7 @@ test "the keys line keeps ? keys and drops the least used first as it narrows" {
     assert(str.contains(narrow, "move"))
 }
 
-test "on a symbol's page arrows and digits pick the range, a tab click too" {
+test "on a symbol's page arrows and brackets pick the range, a tab click too" {
     let page = market_page(started((180, 45)))
     assert_eq(page.model().mode, "detail")
     assert_eq(page.model().quote_range, "1d")
@@ -615,25 +616,52 @@ test "on a symbol's page arrows and digits pick the range, a tab click too" {
     assert(any(performed(five_days), (effect) => show(effect.tag) == "detail.fetched"))
     assert_eq((five_days |> press("h")).model().quote_range, "1d")
     assert_eq((page |> press("left")).model().quote_range, "1d")
-    let year = page |> press("6") |> settle()
+    let year = fold(0..4, five_days, (screen, unused) => screen |> press("]")) |> settle()
     assert_eq(year.model().quote_range, "1y")
     assert(str.contains(year.text(), "over 1Y"))
-    assert_eq((page |> press("8")).model().quote_range, "max")
     let (x, y) = find(page, "YTD")
     assert_eq((page |> click((x, y)) |> settle()).model().quote_range, "ytd")
 }
 
-test "on a symbol's page j and k step through the list; Esc goes back to it" {
+test "on a symbol's page the arrows and j step through the list; Esc goes back to it" {
     let page = market_page(started())
     let first_symbol = page.model().detail_symbol
     let next = page |> press("j")
     assert(next.model().detail_symbol != first_symbol)
     assert_eq(next.model().selected.markets, next.model().detail_symbol)
-    assert_eq((next |> press("k")).model().detail_symbol, first_symbol)
+    assert_eq((next |> press("up")).model().detail_symbol, first_symbol)
     let back = next |> press("esc")
     assert_eq(back.model().mode, "dashboard")
     assert_eq(back.model().focus, "markets")
     assert_eq(back.model().selected.markets, next.model().detail_symbol)
+}
+
+test "a symbol's chart says what its prices are measured against" {
+    let page = market_page(started((180, 45)))
+    let text = page.text()
+    assert(str.contains(text, "last close 332.67"))
+    assert(str.contains(text, "14:30") && str.contains(text, "21:00"), "the times run from the open to the close")
+}
+
+test "k, l and e change how the chart is drawn, and the symbol keeps it" {
+    let page = market_page(started((180, 45)))
+    let drawn = page |> press("k") |> press("l") |> press("e")
+    assert(str.contains(drawn.text(), "candles   log scale   events hidden"))
+    assert(len(filter(["╽", "╿", "┃"], (glyph) => str.contains(drawn.text(), glyph))) == 3, "candles are drawn")
+    let other = drawn |> press("down") |> settle()
+    assert_eq(other.model().market.view.style, "line")
+    let again = other |> press("up") |> press("esc") |> press("enter") |> settle()
+    let view = again.model().market.view
+    assert_eq((view.style, view.is_log, view.shows_events), ("candles", true, false))
+}
+
+test "m measures from the cursor to where it goes next, either way, and m ends it" {
+    let page = market_page(started((180, 45)))
+    let measured = page |> press(".") |> press("m") |> press(",") |> press(",")
+    assert(str.contains(measured.text(), "measured") && str.contains(measured.text(), "min"))
+    assert_eq(measured.model().market.anchor, measured.model().chart_cursor + 2)
+    assert_eq((measured |> press("m")).model().market.anchor, ())
+    assert_eq((measured |> press("right") |> settle()).model().market.anchor, (), "another range has other points")
 }
 
 test "the chart's cursor moves with , and . and the wheel, and lands where clicked" {

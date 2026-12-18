@@ -5,7 +5,7 @@
 //! from the cache at once and the network only brings it up to date.
 
 use tui.theme { Palette, palette_from_toml, is_theme }
-use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, STORE_FILE_NAME }
+use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, prune_market_data, STORE_FILE_NAME }
 use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
@@ -60,6 +60,7 @@ share fn read_boot() -> Result<Boot, String> = {
     follow_starting_feeds(store)?
     prune_items(store, now)?
     prune_readings(store, now)?
+    prune_market_data(store, now)?
     Ok({
         config: settings.config,
         config_problem: str.join(filter([settings.problem, unknown_theme_problem(settings.config.theme, themes)] + theme_problems, (problem) => problem != ""), "; "),
@@ -81,7 +82,7 @@ share fn read_boot() -> Result<Boot, String> = {
 // What ohmen keeps between runs in the store's meta table, read back at
 // start: the watchlist and its stars, sorts, the pinned chart, the
 // columns' sizes, and whether the tour was seen.
-let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches"]
+let KEPT_META = ["looked", "alerts", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches", "market_views"]
 
 // The setting names a palette that isn't there: Auto stands in.
 fn unknown_theme_problem(name: String, themes: [Palette]) -> String =

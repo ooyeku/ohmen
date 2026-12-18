@@ -11,6 +11,7 @@
 //! its own (OHMEN_HOME).
 
 use core.item { Item, new_item }
+use core.market_data { KeptData }
 use core.providers.quotes { Quote }
 use core.search { Candidate }
 
@@ -68,6 +69,10 @@ share let KEEP_ITEMS_DAYS = 30
 /// fetched.
 share let KEEP_READINGS_DAYS = 14
 
+/// How long a symbol's history, figures and charts are kept after they
+/// were last fetched.
+share let KEEP_MARKET_DATA_DAYS = 60
+
 let SECONDS_A_DAY = 86400
 
 // Each version brings the schema one step on; `db.migrate` records where
@@ -84,6 +89,9 @@ let MIGRATIONS = [
     ],
     [
         "CREATE TABLE readings (id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (id, kind))",
+    ],
+    [
+        "CREATE TABLE market_data (symbol TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, fetched_at INTEGER NOT NULL, PRIMARY KEY (symbol, kind))",
     ],
 ]
 
@@ -303,6 +311,26 @@ share fn load_quotes(connection: Any) -> Map<String, Quote> = {
 share fn save_quote(connection: Any, quote: Quote) -> Result<Int, String> = db.execute(connection,
     "INSERT INTO quotes (symbol, data, fetched_at) VALUES (?, ?, ?) ON CONFLICT(symbol) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
     [quote.symbol, unwrap(json.stringify(quote)), quote.fetched_at ?? 0])
+
+/// What is kept of one kind for a symbol's page, or `()`.
+share fn load_market_data(connection: Any, kind: String, symbol: String) -> KeptData | () =
+    match db.query_one(connection, "SELECT data, fetched_at FROM market_data WHERE symbol = ? AND kind = ?", [symbol, kind]) {
+        Ok(row) if row != () => match json.parse(row.data) {
+            Ok(value) => { kind: kind, symbol: symbol, value: value, fetched_at: row.fetched_at, problem: "" },
+            Err(_) => (),
+        },
+        _ => (),
+    }
+
+/// Keep what was fetched for a symbol's page, over what was there.
+share fn save_market_data(connection: Any, kept: KeptData) -> Result<Int, String> = db.execute(connection,
+    "INSERT INTO market_data (symbol, kind, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(symbol, kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
+    [kept.symbol, kept.kind, unwrap(json.stringify(kept.value)), kept.fetched_at])
+
+/// Drop a symbol's data nobody has fetched again in `keep_days`.
+/// `Ok(count dropped)`.
+share fn prune_market_data(connection: Any, now: Int, keep_days: Int = KEEP_MARKET_DATA_DAYS) -> Result<Int, String> =
+    db.execute(connection, "DELETE FROM market_data WHERE fetched_at < ?", [now - keep_days * SECONDS_A_DAY])
 
 /// The to-dos, oldest first.
 share fn load_todos(connection: Any) -> [Todo] =

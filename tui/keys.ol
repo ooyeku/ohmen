@@ -8,8 +8,8 @@
 //! the recent places, ? shows these keys, q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
 //! its comments, 1–9 open a numbered link). A symbol's page has its own
-//! too: ← and → the range (1–8 straight to one), ↑ and ↓ the next
-//! symbol, , and . the chart's cursor.
+//! too: ← and → the range, ↑ and ↓ the next symbol, , and . the chart's
+//! cursor, and a key for each way to draw the chart.
 //!
 //! A binding the bottom line offers carries a `hint`: the word it shows
 //! and its rank (1 first; the line drops the highest rank first as it
@@ -45,9 +45,6 @@ share let BUILT_IN_HINTS = #{
     "heddle.palette_move:-1": { verb: "choose", rank: 2 },
     "heddle.palette_run": { verb: "run", rank: 1 },
 }
-
-/// The ranges keys 1 to 8 pick on a symbol's page.
-let RANGE_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8"]
 
 /// The key table.
 share let OHMEN_KEYS = [
@@ -97,16 +94,19 @@ share let OHMEN_KEYS = [
     key(["]"], "Forward", "forward", { when: "reader" }),
 
     hinted(key(["left", "h", "["], "Shorter range", "range.step:-1", { when: "detail" }), "range", 1),
-    hinted(key(["right", "l", "]"], "Longer range", "range.step:1", { when: "detail" }), "range", 1),
-    hinted(key(["up", "k"], "Previous symbol", "symbol.step:-1", { when: "detail" }), "symbol", 2),
+    hinted(key(["right", "]"], "Longer range", "range.step:1", { when: "detail" }), "range", 1),
+    hinted(key(["up"], "Previous symbol", "symbol.step:-1", { when: "detail" }), "symbol", 2),
     hinted(key(["down", "j"], "Next symbol", "symbol.step:1", { when: "detail" }), "symbol", 2),
     hinted(key([",", "shift+left"], "Move the chart's cursor back", "chart.cursor:-1", { when: "detail" }), "cursor", 4),
     hinted(key([".", "shift+right"], "Move the chart's cursor on", "chart.cursor:1", { when: "detail" }), "cursor", 4),
-    hinted(key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "detail" }), "star", 5),
+    hinted(key(["m"], "Measure from the cursor to where it goes next; m again ends it", "chart.measure", { when: "detail" }), "measure", 5),
+    key(["k"], "The price as a line, candles or bars", "chart.style", { when: "detail" }),
+    key(["l"], "A logarithmic scale, or the plain one", "chart.log", { when: "detail" }),
+    key(["e"], "Show or hide the dividends and splits on the chart", "chart.events", { when: "detail" }),
+    key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "detail" }),
     hinted(key(["o"], "Open its page on Yahoo Finance", "open", { when: "detail" }), "Yahoo", 6),
     key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "detail" }),
     key(["y"], "Copy the quote page's link", "copy", { when: "detail" }),
-] + map(enumerate(RANGE_DIGITS), ((index, digit)) => key([digit], "Range " + digit, "range.set:" + to_string(index), { when: "detail" })) + [
 
     hinted(key(["enter"], "The symbol's page: chart, ranges and figures", "read", { when: "markets" }), "page", 2),
     hinted(key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "markets" }), "star", 3),

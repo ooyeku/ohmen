@@ -146,19 +146,28 @@ In Markets:
 
 The list has starred symbols under Favourites and the rest under Watchlist. Each row has the ticker, the name, the last price, the change and the change in percent, and, as the window widens, the day's range as a bar with the price on it, the day's line, and the volume. The panel's title says whether the markets are open, each exchange once when they differ.
 
-A symbol's page has the price and the day's move, the range tabs, a large chart and, beside it or under it, the open, the previous close, the day's and the year's range, the volume and the headlines and stories that name the symbol or its company. The chart is green or red by the move over the range, and on 1D a dotted line marks the previous close. On the page:
+A symbol's page has the price and the day's move, the range tabs, a large chart and, beside it or under it, the open, the previous close, the day's and the year's range, the volume and the headlines and stories that name the symbol or its company. With no news it shows the next dividend, estimated from the dates of the last ones. A share that reports in another currency, like SAP, also has its listing at home and the exchange rate.
+
+The chart is green or red by the move over the range, with the volume as bars under it. On 1D it runs from the open to the close, so the empty part is the trading still to come; the hours before and after are drawn dimmer. Dotted lines are labelled: the last close on 1D, the year's high and low on longer ranges. `D` and `S` on the axis are dividends and splits, and the cursor says what they were. The volume is compared with what usually trades by the same time of day, from the last month's half hours, and with the average day of the last 30.
+
+On the page:
 
 | key | does |
 |---|---|
-| `←` `→` `h` `l` `[` `]` | the previous or next range: 1D 5D 1M 6M YTD 1Y 5Y MAX |
-| `1` to `8` | a range by its place |
-| `↑` `↓` `j` `k` | the previous or next symbol in the list |
+| `←` `→` `h` `[` `]` | the previous or next range: 1D 5D 1M 6M YTD 1Y 5Y MAX |
+| `↑` `↓` `j` | the previous or next symbol in the list |
 | `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
 | the mouse wheel over the chart | move the cursor |
+| `m` | measure from the cursor to where it goes next: the change, the days and, from 30 days, what it comes to a year; `m` again ends it |
+| `k` | the price as a line, candles or bars |
+| `l` | a logarithmic scale, or the plain one |
+| `e` | hide or show the dividends and splits |
 | `f` | star the symbol |
 | `d` | remove it |
 | `o` | open it on Yahoo Finance |
 | `Esc` | back to the list |
+
+ohmen remembers the range and the way the chart is drawn for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 

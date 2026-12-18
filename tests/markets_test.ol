@@ -22,7 +22,7 @@ test "a chart response becomes a quote with its change against the last close" {
 }
 
 test "the provider is one record: its URL and its reader" {
-    assert_eq(YAHOO_PROVIDER.quote_url("^GSPC", "1d"), "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=5m&includePrePost=false")
+    assert_eq(YAHOO_PROVIDER.quote_url("^GSPC", "1d"), "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=5m&includePrePost=true")
     assert(is_ok(YAHOO_PROVIDER.parse_quote(fixture("yahoo_chart_aapl.json"), NOW, "1d")))
 }
 
@@ -113,4 +113,85 @@ test "a quote carries the day's open and volume; volumes read short" {
     assert(quote.open > 300.0)
     assert_eq(len(quote.volumes), len(quote.points))
     assert_eq(map([845, 14611, 14611505, 2100000000], volume_words), ["845", "14.6K", "14.6M", "2.1B"])
+}
+
+// ── what the prices mean ────────────────────────────────────────────
+
+use core.canvas { scale_over, row_of, line_dots, candle_column, bar_rows }
+use core.market_data { usual_volume_by, average_daily_volume, next_dividend, company_profile, index_at }
+use core.providers.quotes { day_shown, chart_events, with_quote_defaults }
+
+let DAY = 86400
+let NO_PRICES = { points: [], times: [], volumes: [], opens: [], highs: [], lows: [] }
+
+test "a day's chart runs from the open to the close, with the late trading once it has closed" {
+    let quote = apple()
+    let (shown, span) = day_shown(quote)
+    assert_eq(span, (1797345000, 1797368400))
+    assert_eq(len(shown.points), len(quote.points))
+    let late = { points: [330.0, 331.0], times: [1797368400, 1797368700], volumes: [0, 0] }
+    let (closed, closed_span) = day_shown({ ...quote, market_state: "post", extended: late })
+    assert_eq(len(closed.points), len(quote.points) + 2)
+    assert_eq(last(closed.highs), 331.0)
+    assert_eq(closed_span, (1797345000, quote.session.late))
+}
+
+test "dividends and splits come out oldest first, in words" {
+    let events = chart_events(unwrap(json.parse("{\"dividends\": {\"200\": {\"amount\": 0.26, \"date\": 200}}, \"splits\": {\"100\": {\"date\": 100, \"numerator\": 4, \"denominator\": 1, \"splitRatio\": \"4:1\"}}}")))
+    assert_eq(map(events, (event) => (event.kind, event.words)), [("split", "4:1"), ("dividend", "0.2600")])
+    assert_eq(chart_events(()), [])
+}
+
+test "the usual volume by now counts the same stretch of each day before" {
+    // Two days of three half hours, and today's, which is left out.
+    let times = flatten(map([0, 1, 2], (day) => map(0..3, (step) => 1000 * DAY + day * DAY + 50000 + step * 1800)))
+    let bars = { ...NO_PRICES, times: times, volumes: [100, 50, 50, 300, 50, 50, 9, 9, 9] }
+    assert_eq(usual_volume_by(bars, 1800, times[6], 0), 200)
+    assert_eq(usual_volume_by(bars, 2700, times[6], 0), 225)
+    assert_eq(usual_volume_by(bars, 23400, times[6], 0), 300)
+    assert_eq(usual_volume_by(bars, 1800, times[0], 0), ())
+    assert_eq(average_daily_volume({ bars: bars, events: [] }, 2, 1002 * DAY + 60000), 50)
+}
+
+test "the next dividend is the last one's day plus the usual gap" {
+    let paid = (day) => { kind: "dividend", time: day * DAY, amount: 0.25, words: "0.25" }
+    let history = { bars: NO_PRICES, events: map([0, 91, 182, 274], paid) }
+    assert_eq(next_dividend(history, 300 * DAY).time, 365 * DAY)
+    assert_eq(next_dividend(history, 900 * DAY), (), "they have stopped")
+    assert_eq(next_dividend({ ...history, events: [paid(1)] }, 2 * DAY), ())
+}
+
+test "a company that reports in another currency has its listing at home; others have none" {
+    let matches = { quotes: [
+        { symbol: "SAP", longname: "SAP SE", sector: "Technology", industry: "Software" },
+        { symbol: "SAP.F", longname: "SAP SE" }, { symbol: "SAP.DE", longname: "SAP SE" }, { symbol: "SAP.TO", longname: "Saputo Inc." },
+    ] }
+    let abroad = company_profile(matches, "SAP", "USD", "EUR")
+    assert_eq((abroad.home, abroad.home_currency, abroad.sector), ("SAP.DE", "EUR", "Technology"))
+    assert_eq(company_profile(matches, "SAP", "USD", "USD").home, "")
+    assert_eq(company_profile({ quotes: [] }, "^GSPC", "USD", "").name, "^GSPC")
+}
+
+test "a scale holds its prices; on a logarithmic one equal percentages are equal heights" {
+    let plain = scale_over(100.0, 400.0, 5)
+    assert(plain.bottom <= 100.0 && plain.top >= 400.0)
+    let logs = scale_over(100.0, 10000.0, 5, true)
+    assert_eq(logs.ticks, [100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0])
+    assert_eq(row_of(logs, 1000.0, 21), 10)
+    assert(!scale_over(-5.0, 5.0, 4, true).is_log, "no logarithm of a fall")
+}
+
+test "a line is joined between its points, a gap is left out, candles and bars fill their cells" {
+    let scale = { bottom: 0.0, top: 1.0, ticks: [0.0, 1.0], step: 1.0, is_log: false }
+    let dots = line_dots([0, 7], [0.0, 1.0], scale, 4, 2)
+    assert(all([0, 1, 2, 3], (cell) => dots[cell] != 0 || dots[cell + 4] != 0), "every column has its dot")
+    assert_eq(sum(line_dots([0, 3, 7], [(), 0.5, ()], scale, 4, 1) |> map((cell) => if cell == 0 => 0 else => 1)), 1)
+    assert_eq(candle_column({ open: 0.4, high: 1.0, low: 0.0, close: 0.6 }, scale, 4), ["│", "╽", "╿", "│"])
+    assert_eq(bar_rows([0.0, 0.5, 1.0, ()], 2), [[" ", " ", "█", " "], [" ", "█", "█", " "]])
+    assert_eq((index_at([10, 20, 30], 25), index_at([10, 20, 30], 5), index_at([10, 20, 30], 99)), (1, -1, 2))
+}
+
+test "a quote kept without volumes or highs still has one for each point" {
+    let kept = with_quote_defaults({ symbol: "OLD", points: [1.0, 2.0], times: [10, 20] })
+    assert_eq((kept.volumes, kept.highs, kept.lows), ([0, 0], [1.0, 2.0], [1.0, 2.0]))
 }
