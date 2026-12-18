@@ -41,8 +41,11 @@ let VERB_STYLE = "muted"
 // How a chord is drawn on the line: arrows and Enter as their signs.
 let CHORD_SIGNS = #{
     "enter": "↵", "left": "←", "right": "→", "up": "↑", "down": "↓",
-    "shift+left": "⇧←", "shift+right": "⇧→", "pagedown": "pgdn", "pageup": "pgup",
+    "shift+left": "⇧←", "shift+right": "⇧→", "shift+up": "⇧↑", "shift+down": "⇧↓", "pagedown": "pgdn", "pageup": "pgup",
 }
+
+/// How a chord is written on the screen.
+share fn chord_sign(chord: String) -> String = CHORD_SIGNS[chord] ?? chord
 
 fn binding_entry(index: Int, binding: Map, builtin: Bool) -> Binding = {
     let context = if binding.when == () => GLOBAL_CONTEXT else if typeof(binding.when) == "String" => binding.when else => PREDICATE_PREFIX + to_string(index)
@@ -75,7 +78,8 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 /// input on the bottom line, the reader, a symbol's page, the recent
 /// places, or the focused panel; then Heddle's overlay.
 share fn focus_contexts(model: Model) -> [String] = {
-    let focused = if model.tour != () => ["dialog", "tour", "button"]
+    let focused = if model.help != () => ["dialog", "help"]
+        else if model.tour != () => ["dialog", "tour", "button"]
         else if model.find_box != () => ["dialog", "find"]
         else if model.gallery != () => ["dialog", "themes"]
         else if model.market.picker != () => ["dialog", "picker"]
@@ -93,7 +97,7 @@ share fn focus_contexts(model: Model) -> [String] = {
 
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
-    model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
+    model.help != () || model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
 
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.
@@ -133,8 +137,8 @@ share fn hints_for(model: Model) -> [Hint] = {
         if chord == () || any(hints, (each) => each.verb == hint.verb && contains(each.chords, chord)) => hints
         else => hints + [{ chords: [chord], verb: hint.verb, rank: hint.rank, msg: if entry.builtin => () else => entry.binding.msg }]
     })
-    // In the help itself "? keys" would only close it.
-    let help = if model.overlay == "help" => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
+    // In the help itself ? only closes it, and where you type it is a letter.
+    let help = if model.help != () || model.overlay != () || model.find_box != () || model.market.picker != () => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
     let ranked = col.sort_by(filter(found, (hint) => hint.verb != HELP_VERB), (hint) => hint.rank)
     take(merged_by_verb(ranked), MOST_HINTS) + help
 }

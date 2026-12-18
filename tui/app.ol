@@ -32,6 +32,7 @@ use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, tog
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
 use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, alert_started, open_explanation, close_explanation }
 use tui.market_page { page_title, with_tab_lines }
+use tui.help { open_help, pick_help_tab, step_help_tab, close_help }
 use tui.market_export { export_page, on_exported }
 use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
 use tui.market_tabs { pick_page_tab, scroll_page }
@@ -80,7 +81,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -244,6 +245,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "tour.previous" => previous_card(model),
     "tour.close" => close_tour(boot, model),
     "tour.open" => open_tour(model),
+    "help.open" => open_help(model),
+    "help.tab" => pick_help_tab(model, message.arg),
+    "help.step" => step_help_tab(model, message.arg),
+    "help.close" => close_help(model),
     "system.open" => open_system_view(boot, model),
     "system.tick" => on_system_tick(boot, model, system_showing(model)),
     "system.sampled" => on_system_sampled(model, message),

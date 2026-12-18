@@ -76,7 +76,7 @@ The gap between two columns drags to resize them. The sizes are kept for each la
 
 Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`).
 
-The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists them all. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
+The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists every key of the view. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
 
 The first time ohmen opens with a store it shows a short tour of five cards: the panels, going in and back, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
 
@@ -102,6 +102,8 @@ In a panel:
 | `e` | edit the to-do |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
+`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `0` the keys that work everywhere and `d` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
+
 Everywhere:
 
 | key | does |
@@ -119,7 +121,7 @@ Everywhere:
 | `>` `<` | widen or narrow the focused column |
 | `=` | put the columns back |
 | `.` | the actions for the selected row (a right-click does the same) |
-| `?` | every key |
+| `?` | the keys of the view you are in (below) |
 | `ctrl+p` | the palette |
 | `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
 | `l` `alt+Right` | go forward |

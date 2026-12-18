@@ -165,7 +165,9 @@ share type Model = {
     look: Map,
     gallery: Map | (),
     custom_themes: [Palette],
-    // Heddle's overlay while it is open: `"help"` or `"palette"`
+    // the tab of the help on screen (tui/help.ol), or `()` while closed
+    help: String | (),
+    // Heddle's overlay while it is open: `"palette"`
     overlay: String | (),
     // the card of the tour on screen, or `()`
     tour: Int | (),
@@ -281,6 +283,7 @@ share fn new_model(boot: Boot) -> Model = {
         look: look_of(theme_name, boot.themes ?? []),
         gallery: (),
         custom_themes: boot.themes ?? [],
+        help: (),
         overlay: (),
         tour: (),
         todos: boot.todos ?? [],

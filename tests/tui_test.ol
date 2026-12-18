@@ -582,19 +582,70 @@ test "every hint on the bottom line names a key that works where it shows" {
     for (place, at) in places {
         let hints = hints_for(at.model())
         assert(len(hints) >= 2, place + " has hints")
-        if at.model().command == () && at.model().overlay != "help" => assert_eq(last(hints).verb, "keys")
+        if at.model().command == () && at.model().help == () => assert_eq(last(hints).verb, "keys")
         for hint in hints {
             let chord = hint.chords[0]
             let (after, heard) = heard_after(at, chord)
             let program_tags = map(filter(OHMEN_KEYS, (binding) => binding.hint != () && binding.hint.verb == hint.verb), (binding) => tag_of_message(binding.msg))
             let worked = any(heard, (tag) => contains(program_tags, tag))
-                || (hint.verb == "keys" && after.model().overlay == "help")
+                || (hint.verb == "keys" && after.model().help != ())
+                // Heddle scrolls the help itself
+                || (hint.verb == "scroll" && at.model().help != ())
                 || (hint.verb == "close" && (after.model().overlay == () || after.model().tour == ()))
                 || (hint.verb == "panel" && focused(after) != focused(at))
                 || (hint.verb == "choose" || hint.verb == "run")
             assert(worked, `${place}: ${chord} ${hint.verb} heard ${show(heard)}`)
         }
     }
+}
+
+test "? opens the help on the view you are in, and closing it goes back there" {
+    let screen = started((180, 45))
+    let page = market_page(screen)
+    let places = [
+        ("hn", screen), ("headlines", screen |> press("2")), ("feeds", screen |> press("3")), ("markets", screen |> press("4")), ("todos", screen |> press("5")), ("system", screen |> press("6")),
+        ("system", screen |> press("g s") |> settle()), ("system", screen |> press("g s") |> settle() |> press("enter") |> settle()), ("reader", screen |> press("enter") |> settle()),
+        ("chart", page), ("chart", page |> press("w")), ("symbol", page |> press("3") |> settle()), ("symbol", page |> press("6") |> settle()),
+        ("general", screen |> press("g r")), ("dialogs", screen |> press("g t")), ("dialogs", screen |> press("g c")),
+    ]
+    for (index, place) in enumerate(places) {
+        let (tab, at) = place
+        let helped = at |> press("?")
+        assert_eq((index, helped.model().help), (index, tab))
+        for chord in ["?", "esc"] {
+            let closed = helped |> press(chord)
+            assert_eq((index, closed.model().help, closed.model().mode, focused(closed)), (index, (), at.model().mode, focused(at)))
+        }
+    }
+    assert_eq((screen |> press("4") |> press("a") |> press("?")).model().help, (), "where you type, ? is a letter")
+}
+
+test "the help shows one view at a time, and its keys stay in it" {
+    use tui.help { HELP_TABS }
+    let chart = market_page(started((180, 45))) |> press("?")
+    assert(str.contains(chart.text(), "Measure from the cursor") && !str.contains(chart.text(), "Sort by CPU"))
+    let system = chart |> press("6")
+    assert(str.contains(system.text(), "Sort by CPU") && !str.contains(system.text(), "Measure from the cursor"))
+    for tab in HELP_TABS { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
+    assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["general", "general", "symbol", "symbol"])
+    assert_eq((chart |> press("d") |> press("right")).model().help, "hn", "around the end")
+    let (x, y) = find(chart, "7 Reader")
+    assert_eq((chart |> click((x + 3, y))).model().help, "reader")
+    // x, s, n and enter do something on the page under it
+    let after = fold(["x", "s", "n", "enter", "c", "r", "z"], chart, (screen, chord) => screen |> press(chord))
+    assert_eq((after.model().help, after.model().command, after.model().market.view, after.model().mode), ("chart", (), chart.model().market.view, "detail"))
+}
+
+test "every key is on some tab of the help, and a long tab scrolls to its end" {
+    use tui.help { HELP_TABS, help_groups }
+    use tui.keys { OHMEN_KEYS }
+    let listed = flatten(map(HELP_TABS, (tab) => flatten(map(help_groups(tab.name), (group) => map(group.rows, (entry) => entry[1])))))
+    let missing = filter(OHMEN_KEYS, (binding) => !binding.hidden && !contains(["page.tab", "reader.link", "toggle", "todo.edit"], binding.msg.tag) && !contains(listed, binding.desc))
+    assert_eq(map(missing, (binding) => binding.desc), [])
+    let chart = market_page(started((80, 24))) |> press("?")
+    let last_words = "Copy the quote page's link"
+    assert(!str.contains(chart.text(), last_words))
+    assert(str.contains((fold(0..4, chart, (screen, unused) => screen |> press("ctrl+d"))).text(), last_words))
 }
 
 test "the keys line keeps ? keys and drops the least used first as it narrows" {

@@ -5,7 +5,8 @@
 //! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
 //! r refreshes, u undoes, z zooms, L changes the layout, 1–5
 //! reach the panels, h or Backspace goes back and l forward, g r lists
-//! the recent places, ? shows these keys, q quits. The reader has its own
+//! the recent places, ? shows the keys of the view you are in (tui/help.ol),
+//! q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
 //! its comments, 1–9 open a numbered link). A symbol's page has its own
 //! too: ← and → the range, ↑ and ↓ the next symbol, , and . the chart's
@@ -35,10 +36,9 @@ share type KeyHint = { verb: String, rank: Int }
 // `binding` offered on the bottom line as `verb`, at `rank`.
 fn hinted(binding: Map, verb: String, rank: Int) -> Map = { ...binding, hint: { verb: verb, rank: rank } }
 
-/// The hints for Heddle's own keys, by the binding's id: the help, the
-/// panels Tab walks, and the help's and the palette's own keys.
+/// The hints for Heddle's own keys, by the binding's id: the panels Tab
+/// walks and the palette's own keys.
 share let BUILT_IN_HINTS = #{
-    "heddle.help": { verb: "keys", rank: 0 },
     "heddle.focus:1": { verb: "panel", rank: 4 },
     "heddle.close": { verb: "close", rank: 1 },
     "heddle.palette_move:1": { verb: "choose", rank: 2 },
@@ -122,8 +122,8 @@ share let OHMEN_KEYS = [
     hinted(key(["enter"], "Change the note", "note.change", { when: "detail:notes" }), "change", 4),
     hinted(key(["x", "delete"], "Delete the note (u brings it back)", "note.delete", { when: "detail:notes" }), "delete", 5),
     hinted(key(["q"], "The reports by quarter, or by year", "page.yearly", { when: "detail:financials" }), "quarter or year", 3),
-    hinted(key(["ctrl+d", "pagedown", "space"], "Page down", "page.page:1", { when: "detail" }), "page", 7),
-    key(["ctrl+u", "pageup", "b"], "Page up", "page.page:-1", { when: "detail" }),
+    hinted(key(["ctrl+d", "pagedown", "space"], "Page down, on a tab longer than the window", "page.page:1", { when: "detail" }), "page", 7),
+    key(["ctrl+u", "pageup", "b"], "Page up there", "page.page:-1", { when: "detail" }),
     key(["f"], "Star the symbol, or unstar it", "market.favourite", { when: "detail" }),
     hinted(key(["o"], "Open its page on Yahoo Finance", "open", { when: "detail" }), "Yahoo", 8),
     key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "detail" }),
@@ -155,6 +155,27 @@ share let OHMEN_KEYS = [
     hinted(key(["/"], "Filter by name, user or pid", "filter.start", { when: "system:page" }), "filter", 7),
     hinted(key(["x", "delete"], "Stop the process (asks first; again to force it)", "system.stop", { when: "system:page" }), "stop", 6),
     hinted(key(["esc", "q"], "Close", "dialog.close", { when: "dialog" }), "close", 1),
+    hinted(key(["?"], "The keys of the view you are in", "help.open", { when: "dialog", hidden: true }), "keys", 0),
+
+    hinted(key(["left", "shift+tab", "h"], "The view before", "help.step:-1", { when: "help" }), "view", 1),
+    hinted(key(["right", "tab", "l"], "The view after", "help.step:1", { when: "help" }), "view", 1),
+    hinted(key(["up", "k"], "Up a line", "heddle.scroll:-1", { when: "help" }), "scroll", 3),
+    hinted(key(["down", "j"], "Down a line", "heddle.scroll:1", { when: "help" }), "scroll", 3),
+    key(["pageup", "ctrl+u", "b"], "Page up", "heddle.scroll:page-", { when: "help" }),
+    key(["pagedown", "ctrl+d", "space"], "Page down", "heddle.scroll:page+", { when: "help" }),
+    hinted(key(["esc", "?", "q"], "Close the help", "help.close", { when: "help" }), "close", 2),
+    // a view's number, which for a panel is the one it has everywhere
+    key(["1"], "Hacker News' keys", "help.tab:0", { when: "help", hidden: true }),
+    key(["2"], "Headlines' keys", "help.tab:1", { when: "help", hidden: true }),
+    key(["3"], "Feeds' keys", "help.tab:2", { when: "help", hidden: true }),
+    key(["4"], "Markets' keys", "help.tab:3", { when: "help", hidden: true }),
+    key(["5"], "To-dos' keys", "help.tab:4", { when: "help", hidden: true }),
+    key(["6"], "System's keys", "help.tab:5", { when: "help", hidden: true }),
+    key(["7"], "The reader's keys", "help.tab:6", { when: "help", hidden: true }),
+    key(["8"], "A symbol page's keys", "help.tab:7", { when: "help", hidden: true }),
+    key(["9"], "The chart's keys", "help.tab:8", { when: "help", hidden: true }),
+    key(["0"], "The keys that work everywhere", "help.tab:9", { when: "help", hidden: true }),
+    key(["d"], "The dialogs' keys", "help.tab:10", { when: "help", hidden: true }),
 
     hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
     hinted(key(["up"], "Previous suggestion", "choice.move:-1", { when: "input" }), "choose", 2),
@@ -187,8 +208,8 @@ share let OHMEN_KEYS = [
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
-    // one line in ?'s list for the six: each panel shows its own number
-    key(["1"], "1 to 6 focus a panel (its number is before its title)", "focus_panel:hn"),
+    // ? lists the six as one line: each panel shows its own number
+    key(["1"], "Hacker News", "focus_panel:hn", { hidden: true }),
     key(["2"], "Headlines", "focus_panel:headlines", { hidden: true }),
     key(["3"], "Feeds", "focus_panel:feeds", { hidden: true }),
     key(["4"], "Markets", "focus_panel:markets", { hidden: true }),
@@ -211,6 +232,7 @@ share let OHMEN_KEYS = [
     key(["g t"], "Take the tour again", "tour.open"),
     key(["g s"], "The System view", "system.open"),
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
+    hinted(key(["?"], "The keys of the view you are in", "help.open"), "keys", 0),
     key(["q"], "Quit", "quit"),
 ]
 

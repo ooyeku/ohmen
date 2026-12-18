@@ -22,6 +22,7 @@ use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_dialogs { draw_market_dialogs }
 use tui.market_page { draw_market_page }
+use tui.help { draw_help }
 use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
 use tui.keys { PANEL_DIGITS }
 use tui.tour { draw_tour }
@@ -100,7 +101,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -609,7 +610,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         text("gap", ""),
         box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]),
         bottom_line(model, width),
-    ] + draw_tour(model))
+    ] + draw_tour(model) + draw_help(model, width, height))
 }
 
 // How far down a page that runs past the frame the reader is, as

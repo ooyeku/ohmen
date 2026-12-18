@@ -35,7 +35,7 @@ share let TOUR_CARDS = [
     ] },
     { title: "The keys line", lines: [
         "The bottom line shows the keys that work where you are.",
-        "? lists every key, : runs a command.",
+        "? shows the keys of the view you are in, : runs a command.",
         "g t shows this tour again.",
     ] },
 ]
