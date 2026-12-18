@@ -9,6 +9,7 @@ use core.times { local_day_number }
 use tui.chart_drawing { ChartInput, ChartDrawing, ChartMarker, draw_chart, plain_input }
 use tui.frame { framed_row_width }
 use tui.market_company { page_quarters }
+use tui.market_notes { notes_of }
 use tui.market_compare { compared_lines }
 use tui.market_state { data_of }
 use tui.market_studies { study_drawing }
@@ -68,7 +69,7 @@ share fn with_drawing(model: Model) -> Model = {
 // What the drawing depends on. A quote is told from the next by when it
 // was fetched, so no prices are compared.
 fn drawing_key(model: Model, symbol: String | (), quote: Quote | ()) -> [Any] = [
-    symbol, model.quote_range, if quote == () => () else => (quote.fetched_at, len(quote.points), quote.price), page_layout(model), model.market.view, model.offsets.local,
+    symbol, model.quote_range, if quote == () => () else => (quote.fetched_at, len(quote.points), quote.price), page_layout(model), model.market.view, model.offsets.local, model.market.notes[symbol ?? ""],
     map(["history ", "earnings ", "financials "], (kind) => (model.market.data[kind + (symbol ?? "")] ?? { fetched_at: 0 }).fetched_at),
     map(model.market.view.compares, (other) => (chart_quote(model, other, model.quote_range) ?? { fetched_at: 0 }).fetched_at),
 ]
@@ -80,9 +81,13 @@ fn chart_input(model: Model, symbol: String, quote: Quote) -> ChartInput = {
     let plain = plain_input(quote, layout.chart_width, layout.chart_rows, model.offsets.local ?? 0)
     let studied = study_drawing(view.study, plain.quote, data_of(model.market, "history", symbol))
     let turns = placed_markers(studied.turns, plain.quote, model.offsets.local ?? 0, (turn) => ("×", turn.words))
-    let events = if view.shows_events => event_markers(model, symbol, plain.quote) + report_markers(model, symbol, plain.quote) else => []
+    let events = if view.shows_events => event_markers(model, symbol, plain.quote) + report_markers(model, symbol, plain.quote) + note_markers(model, symbol, plain.quote) else => []
     { ...plain, style: view.style, is_log: view.is_log, overlays: studied.overlays, pane: studied.pane, compares: compared_lines(model, symbol, plain.quote), markers: events + turns }
 }
+
+// What you wrote, on the days it is about.
+fn note_markers(model: Model, symbol: String, shown: Quote) -> [ChartMarker] =
+    placed_markers(notes_of(model, symbol), shown, model.offsets.local ?? 0, (note) => ("N", note.words))
 
 // The company's reports, on the days they came out.
 fn report_markers(model: Model, symbol: String, shown: Quote) -> [ChartMarker] = {

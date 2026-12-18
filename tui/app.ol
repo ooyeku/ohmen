@@ -30,8 +30,9 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
-use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, open_explanation, close_explanation }
-use tui.market_page { page_title, tab_lines }
+use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, open_explanation, close_explanation }
+use tui.market_page { page_title, with_tab_lines }
+use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
 use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
@@ -78,7 +79,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -99,11 +100,14 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
 
-// A tab of a symbol's page scrolled, as far as its lines go.
-fn scroll_tab(model: Model, rows: Int) -> (Model, [Map]) = {
-    let quote = model.quotes[model.detail_symbol ?? ""]
-    if quote == () => (model, []) else => scroll_page(model, rows, len(tab_lines(model, model.detail_symbol, quote)))
+// Enter on a note: the command line with its words.
+fn change_note(model: Model) -> (Model, [Map]) = {
+    let note = selected_note(model)
+    if note == () => (model, []) else => open_command_line(model, note.words, CHANGED_NOTE)
 }
+
+// A tab of a symbol's page scrolled, as far as its lines go.
+fn scroll_tab(model: Model, rows: Int) -> (Model, [Map]) = scroll_page(model, rows, if model.market.view.tab == "chart" => 0 else => len(model.market.lines))
 
 // What takes the focus when the dashboard first shows: the tour's card
 // while it is open, else the focused panel.
@@ -150,7 +154,7 @@ fn system_showing(model: Model) -> Bool =
 fn update(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let (answered, effects) = answer(boot, model, message)
     let (wanting, needed) = with_needs_asked(boot, answered)
-    let changed = with_drawing(with_charts_loading(wanting, effects + needed))
+    let changed = with_tab_lines(with_drawing(with_charts_loading(wanting, effects + needed)))
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
@@ -218,8 +222,13 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "page.scroll" => scroll_tab(model, message.arg),
     "page.page" => scroll_tab(model, message.arg * (page_rows_shown(model) - 1)),
     "page.yearly" => toggle_yearly(boot, model),
+    "peers.sort" => cycle_peer_sort(boot, model),
+    "note.new" => if model.mode != "detail" => (model, []) else => open_command_line(model, "", new_note_purpose(model)),
+    "note.change" => change_note(model),
+    "note.delete" => delete_note(boot, model),
+    "note.move" => move_in_notes(model, message.arg),
     "chart.explain" => open_explanation(model),
-    "picker.open" => open_picker(model),
+    "picker.open" => open_picker(model, message.arg),
     "picker.edit" => edit_picker(model, message.arg),
     "picker.query" => search_picker(boot, model, message.arg),
     "picker.found" => on_picker_found(model, message),
@@ -724,7 +733,8 @@ fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let purpose = model.command_purpose
     let (closed, close_effects) = close_command_line(model)
     if purpose == "symbol" => return add_from_symbol_box(boot, model)
-    let (done, effects) = if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
+    let (done, effects) = if is_note_purpose(purpose) => keep_note(boot, closed, purpose, typed)
+        else if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
         else => run_command(boot, closed, typed)
     (done, close_effects + effects)
 }
@@ -846,6 +856,7 @@ fn undo_last(boot: Boot, model: Model) -> (Model, [Map]) = {
             (noticed, effects + flatten(writes))
         },
         "watchlist" => set_watchlist(boot, rest, step.before, "Undone", step.favourites_before),
+        "notes" => with_all_notes(boot, rest, step.before, "Undone"),
         _ => (rest, []),
     }
 }

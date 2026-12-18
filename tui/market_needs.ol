@@ -6,11 +6,11 @@
 
 use heddle { task }
 use core.factors { index_for, sector_fund }
-use core.market_data { data_key, kept_seconds, currency_pair }
+use core.market_data { data_key, kept_seconds, currency_pair, whole_currency }
 use core.store { save_meta }
 use fetch.market_source { fetch_market_data, fetch_chart }
-use tui.market_state { data_of, view_of }
-use tui.model { Boot, Model, Message, chart_key }
+use tui.market_state { data_of, view_of, peers_of }
+use tui.model { Boot, Model, Message, chart_key, chart_quote }
 use tui.common { fetched_value, store_effect }
 
 /// A kind of data (`"history"`, `"chart:1y"`) for a symbol.
@@ -25,6 +25,7 @@ share fn page_needs(model: Model) -> [Need] = {
     if model.mode != "detail" || symbol == () => return []
     [{ kind: "history", symbol: symbol }, { kind: "month", symbol: symbol }, { kind: "profile", symbol: symbol }]
         + chart_needs(model, symbol) + home_needs(model, symbol) + compare_needs(model, symbol) + explain_needs(model, symbol) + company_needs(model, symbol)
+        + (if model.market.view.tab == "peers" => peer_needs(model, symbol) else if model.market.view.tab == "risk" => risk_needs(model, symbol) else => [])
 }
 
 // The range's chart; a day's comes with the watchlist's quotes.
@@ -65,14 +66,39 @@ fn explain_needs(model: Model, symbol: String) -> [Need] = {
 // the currencies' day.
 fn home_needs(model: Model, symbol: String) -> [Need] = {
     let profile = data_of(model.market, "profile", symbol)
-    let quote = model.quotes[symbol]
+    let quote = chart_quote(model, symbol, "1d")
     if profile == () || quote == () || profile.home == "" => return []
     [{ kind: "chart:1d", symbol: profile.home }, { kind: "chart:1d", symbol: currency_pair(profile.home_currency, quote.currency) }]
 }
 
+// The peers' prices and reports. One that reports in another currency
+// than it trades in needs its listing at home to be sized.
+fn peer_needs(model: Model, symbol: String) -> [Need] = {
+    let peers = peers_of(model.market, symbol)
+    let reports = flatten(map(peers, (peer) => [{ kind: "history", symbol: peer }, { kind: "financials", symbol: peer }] + abroad_needs(model, peer)))
+    [{ kind: "peers", symbol: symbol }] + day_needs(model, peers) + reports
+}
+
+fn abroad_needs(model: Model, peer: String) -> [Need] = {
+    let (financials, quote) = (data_of(model.market, "financials", peer), chart_quote(model, peer, "1d"))
+    if financials == () || quote == () || whole_currency(quote.currency)[0] == financials.currency => [] else => [{ kind: "profile", symbol: peer }] + home_needs(model, peer)
+}
+
+let MOST_WATCHED_BESIDE = 7
+
+/// The symbols of the list whose moves are set beside the page's.
+share fn watched_beside(model: Model, symbol: String) -> [String] = take(filter(model.watchlist, (watched) => watched != symbol), MOST_WATCHED_BESIDE)
+
+// The sector's and the watchlist's prices, to see what moves together.
+fn risk_needs(model: Model, symbol: String) -> [Need] = {
+    let profile = data_of(model.market, "profile", symbol)
+    let fund = sector_fund(symbol, if profile == () => "" else => profile.sector)
+    map((if fund == "" => [] else => [fund]) + watched_beside(model, symbol), (other) => { kind: "history", symbol: other })
+}
+
 /// `model` with what its page needs marked as asked for, and the fetches.
 share fn with_needs_asked(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let due = filter(page_needs(model), (need) => is_due(model, need))
+    let due = filter(col.unique(page_needs(model)), (need) => is_due(model, need))
     if len(due) == 0 => return (model, [])
     let keys = map(due, (need) => data_key(need.kind, need.symbol))
     let market = model.market
@@ -93,7 +119,7 @@ fn is_due(model: Model, need: Need) -> Bool = {
 fn range_of(kind: String) -> String = str.substring(kind, str.length(CHART_KIND), str.length(kind))
 
 fn need_effect(boot: Boot, model: Model, need: Need) -> Map = {
-    let currency = (model.quotes[need.symbol] ?? { currency: "" }).currency
+    let currency = (chart_quote(model, need.symbol, "1d") ?? { currency: "" }).currency
     if str.starts_with(need.kind, CHART_KIND) => {
         let range = range_of(need.kind)
         return task("detail.fetched", () => fetch_chart(boot.store, boot.get, need.symbol, range, model.now), { key: CHART_KIND + chart_key(need.symbol, range) })
@@ -126,7 +152,7 @@ share fn with_symbol_shown(model: Model, symbol: String, keeps_range: Bool = fal
     let view = if keeps_range => { ...left, tab: model.market.view.tab } else => left
     { ...model, mode: "detail", detail_symbol: symbol, chart_cursor: (),
       quote_range: if keeps_range => model.quote_range else => left_range ?? model.quote_range,
-      market: { ...model.market, view: view, scroll: 0, anchor: () } }
+      market: { ...model.market, view: view, scroll: 0, note_at: 0, anchor: () } }
 }
 
 /// The page's view changed by `changes` and remembered for its symbol.

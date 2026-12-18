@@ -268,7 +268,7 @@ share fn new_model(boot: Boot) -> Model = {
         chart_loading: [],
         chart_errors: #{},
         chart_cursor: (),
-        market: new_market_page(meta.market_views ?? #{}),
+        market: new_market_page(meta.market_views ?? #{}, meta.market_notes ?? #{}),
         market_sort: meta.market_sort ?? "custom",
         system: new_system_state(meta.process_sort ?? "cpu"),
         splits: meta.splits ?? #{},

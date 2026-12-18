@@ -17,7 +17,7 @@ use tui.chart_drawing { direction_style }
 use tui.frame { Span }
 use tui.market_state { data_of }
 use tui.model { Model, chart_quote }
-use tui.rows { range_bar }
+use tui.rows { range_bar, muted_lines }
 
 let HEADING = { fg: "heading", bold: true }
 
@@ -210,8 +210,8 @@ fn valuation_lines(model: Model, symbol: String, quote: Quote, financials: Finan
 fn with_own(standing: Standing | (), own: Float | ()) -> Standing | () =
     if standing == () || own == () => standing else => { ...standing, now: own, low: math.min(standing.low, own), high: math.max(standing.high, own) }
 
-// The price over the last twelve months' earnings, or `()`.
-fn priced_earnings(model: Model, quote: Quote, financials: Financials) -> Float | () = {
+/// The price over the last twelve months' earnings, or `()`.
+share fn priced_earnings(model: Model, quote: Quote, financials: Financials) -> Float | () = {
     let basis = price_basis(model, quote, financials.currency)
     let earned = year_of_earnings(page_quarters(model, quote.symbol))
     if basis == () || earned == () || earned <= 0.0 => () else => basis.price / earned
@@ -237,7 +237,7 @@ share fn earnings_lines(model: Model, symbol: String, quote: Quote, width: Int) 
     if missing != () && len(quarters) == 0 => return [[(missing, "muted")]]
     let shown = take(quarters, MOST_QUARTERS)
     let titles = [(pad_right("Quarter to", QUARTER_WIDTH), HEADING), (pad_left("a share", COLUMN_WIDTH), "muted"), (pad_left("year before", QUARTER_WIDTH + 2), "muted"), (pad_left("change", QUARTER_WIDTH), "muted"), (pad_left("reported", QUARTER_WIDTH + 4), "muted"), (pad_left("next day", COLUMN_WIDTH), "muted")]
-    summary_lines(model, symbol, quarters) + [[]] + [titles] + map(shown, (quarter) => quarter_line(model, quarter)) + [[]] + source_lines(model, symbol)
+    summary_lines(model, symbol, quarters) + [[]] + [titles] + map(shown, (quarter) => quarter_line(model, quarter)) + [[]] + source_lines(model, symbol, width)
 }
 
 fn summary_lines(model: Model, symbol: String, quarters: [QuarterEarnings]) -> [[Span]] = {
@@ -273,9 +273,9 @@ fn quarter_line(model: Model, quarter: QuarterEarnings) -> [Span] = {
 }
 
 // Where the numbers are from, and what no open source has.
-fn source_lines(model: Model, symbol: String) -> [[Span]] = {
+fn source_lines(model: Model, symbol: String, width: Int) -> [[Span]] = {
     let earnings = data_of(model.market, "earnings", symbol)
     let source = if is_computed(earnings) => "Worked out from the net income and the shares Yahoo has." else => "As filed with the SEC, adjusted for splits; the fourth quarter is the year less the other three."
-    let dates_from = if earnings != () && earnings.is_abroad => [[("It files its reports abroad, so the days are of its first notice after each quarter.", "muted")]] else => []
-    [[(source, "muted")]] + dates_from + [[("Estimates, ratings and price targets: no open source has them.", "muted")]]
+    let dates_from = if earnings != () && earnings.is_abroad => muted_lines("It files its reports abroad, so the days are of its first notice after each quarter.", width) else => []
+    muted_lines(source, width) + dates_from + muted_lines("Estimates, ratings and price targets: no open source has them.", width)
 }

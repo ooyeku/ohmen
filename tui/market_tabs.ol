@@ -16,6 +16,9 @@ share let PAGE_TABS: [PageTab] = [
     { name: "chart", label: "Chart", short: "Chart" },
     { name: "financials", label: "Financials", short: "Fin" },
     { name: "earnings", label: "Earnings", short: "Earn" },
+    { name: "peers", label: "Peers", short: "Peers" },
+    { name: "risk", label: "Risk", short: "Risk" },
+    { name: "notes", label: "Notes", short: "Notes" },
 ]
 
 // The edge's corner and end.

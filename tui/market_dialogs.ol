@@ -7,7 +7,7 @@ use core.providers.quotes { signed_percent_words }
 use tui.chart_drawing { direction_style }
 use tui.frame { Span, spans_with_right, truncate_spans }
 use tui.market_chart { event_words }
-use tui.market_compare { picker_choices }
+use tui.market_compare { picker_choices, picked_symbols }
 use tui.market_explain { Explanation, explanation, explained_words, signed_tenths }
 use tui.market_page { news_about }
 use tui.market_state { data_of }
@@ -31,20 +31,22 @@ share fn draw_market_dialogs(model: Model, width: Int, height: Int) -> [Map] =
 
 fn draw_picker(model: Model, width: Int, height: Int) -> Map = {
     let picker = model.market.picker
+    let title = if picker.purpose == "peers" => "Peers of " + model.detail_symbol else => "Compare " + model.detail_symbol + " with"
+    let picked = picked_symbols(model)
     let choices = picker_choices(model)
     let room = max(3, min(PICKER_LINES, height - 10))
     let start = max(0, min(picker.at - room / 2, len(choices) - room))
     let line_width = width - 4
-    let field = input("picker", picker.input, { on_edit: "picker.edit", label: "Compare with", context: "picker" })
+    let field = input("picker", picker.input, { on_edit: "picker.edit", label: title, context: "picker" })
     let lines = if len(choices) == 0 => [text("picker:none", "Type a company, a fund or a symbol.", { style: "muted" })]
         else => map(start..min(len(choices), start + room), (index) => {
             let choice = choices[index]
             let is_at = index == picker.at
-            let is_compared = contains(model.market.view.compares, choice.symbol)
-            let left = [(if is_at => "› " else => "  ", { fg: "focus", bold: true }), (if is_compared => "✓ " else => "  ", "accent"), (pad_right(choice.symbol, 10), { fg: if is_at => "focus" else => "fg", bold: true }), (choice.name, if is_at => "focus" else => "fg")]
-            rich(spans_with_right(left, [(if is_compared => "" else => choice.why, "muted")], line_width), { key: "picker:line:" + to_string(index), on_click: "picker.choose:" + to_string(index), truncate: "end", width: line_width })
+            let is_picked = contains(picked, choice.symbol)
+            let left = [(if is_at => "› " else => "  ", { fg: "focus", bold: true }), (if is_picked => "✓ " else => "  ", "accent"), (pad_right(choice.symbol, 10), { fg: if is_at => "focus" else => "fg", bold: true }), (choice.name, if is_at => "focus" else => "fg")]
+            rich(spans_with_right(left, [(if is_picked => "" else => choice.why, "muted")], line_width), { key: "picker:line:" + to_string(index), on_click: "picker.choose:" + to_string(index), truncate: "end", width: line_width })
         })
-    dialog("Compare " + model.detail_symbol + " with", column([row([field], { key: "picker:field", height: 1 }), text("picker:gap", "")] + lines, { key: "picker:body" }), [], { key: "picker:box", width: width, modal: true })
+    dialog(title, column([row([field], { key: "picker:field", height: 1 }), text("picker:gap", "")] + lines, { key: "picker:body" }), [], { key: "picker:box", width: width, modal: true })
 }
 
 // ── why it moved ────────────────────────────────────────────────────

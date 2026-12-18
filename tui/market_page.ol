@@ -23,7 +23,10 @@ use tui.frame { Span, framed, spans_with_right, truncate_spans }
 use tui.market_chart { PageLayout, page_layout, event_words, page_rows_shown, ROWS_UNDER_CHART, SIDE_GAP }
 use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
 use tui.market_company { company_figures, financials_lines, earnings_lines }
-use tui.market_state { data_of }
+use tui.market_state { data_of, peers_of }
+use tui.market_notes { notes_lines }
+use tui.market_peers { peers_lines }
+use tui.market_risk { risk_lines }
 use tui.market_tabs { title_entries, entries_width }
 use tui.rows { range_bar }
 
@@ -77,23 +80,39 @@ fn facts_of(quote: Quote | ()) -> [Span] = if quote == () => [] else => [(quote.
 
 fn facts_width(quote: Quote | ()) -> Int = sum([0] + map(facts_of(quote), (span) => text_width(span[0])))
 
-/// The lines of the tab on screen, when it is one that scrolls.
-share fn tab_lines(model: Model, symbol: String, quote: Quote) -> [[Span]] = {
+/// `model` with the lines of the tab on screen, worked out again only
+/// when an answer, a price or the minute changes.
+share fn with_tab_lines(model: Model) -> Model = {
+    let market = model.market
+    let quote = model.quotes[model.detail_symbol ?? ""]
+    if model.mode != "detail" || market.view.tab == "chart" || quote == () => return model
+    let key = [quote.symbol, market.view, market.answers, quote.fetched_at, model.size, model.now / SECONDS_A_MINUTE, market.errors, market.notes, market.note_at, peer_times(model, quote.symbol)]
+    if key == market.lines_key => return model
+    { ...model, market: { ...market, lines: tab_lines(model, quote.symbol, quote), lines_key: key } }
+}
+
+// When each peer's price was fetched, on the tab that shows them.
+fn peer_times(model: Model, symbol: String) -> [Int] =
+    if model.market.view.tab != "peers" => [] else => map(peers_of(model.market, symbol), (peer) => (chart_quote(model, peer, "1d") ?? { fetched_at: 0 }).fetched_at)
+
+// The lines of the tab on screen, when it is one that scrolls.
+fn tab_lines(model: Model, symbol: String, quote: Quote) -> [[Span]] = {
     let width = page_layout(model).inner_width
     match model.market.view.tab {
         "financials" => financials_lines(model, symbol, quote, width),
         "earnings" => earnings_lines(model, symbol, quote, width),
+        "peers" => peers_lines(model, symbol, width),
+        "risk" => risk_lines(model, symbol, width),
+        "notes" => notes_lines(model, symbol, quote),
         _ => [],
     }
 }
 
-// A tab's lines from the one scrolled to, worked out again only when an
-// answer, a price or the minute changes.
-fn tab_body(model: Model, symbol: String, quote: Quote) -> Map = {
+// A tab's lines from the one scrolled to.
+fn tab_body(model: Model) -> Map = {
     let market = model.market
-    let inputs = [symbol, market.view, market.answers, quote.fetched_at, model.size, model.now / SECONDS_A_MINUTE, market.scroll, market.errors]
-    memo("detail:tab", inputs, () => {
-        let lines = take(skip(tab_lines(model, symbol, quote), market.scroll), page_rows_shown(model))
+    memo("detail:tab", [market.lines_key, market.scroll], () => {
+        let lines = take(skip(market.lines, market.scroll), page_rows_shown(model))
         column(map(enumerate(lines), ((index, spans)) => rich(if len(spans) == 0 => [("", ())] else => spans, { key: "detail:tab:" + to_string(index), truncate: "end" })), { key: "detail:tab:lines" })
     })
 }
@@ -107,7 +126,7 @@ fn page_note(model: Model, symbol: String) -> Map = {
 }
 
 fn page_body(model: Model, symbol: String, day_quote: Quote, layout: PageLayout) -> [Map] = {
-    if model.market.view.tab != "chart" => return [price_line(model, day_quote, layout.inner_width), text("detail:gap:1", ""), tab_body(model, symbol, day_quote)]
+    if model.market.view.tab != "chart" => return [price_line(model, day_quote, layout.inner_width), text("detail:gap:1", ""), tab_body(model)]
     let quote = chart_quote(model, symbol, model.quote_range)
     let chart = chart_block(model, symbol, quote, layout)
     let figures = figure_rows(model, symbol, day_quote, if layout.side_width > 0 => layout.side_width else => (layout.inner_width - SIDE_GAP) / 2)

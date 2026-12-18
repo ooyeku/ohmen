@@ -16,6 +16,7 @@ use tui.model { Boot, Model, Message, MARKET_SORTS, with_rows, selected_row, wit
 use tui.common { with_notice, store_effect, fetched_value, next_in }
 use tui.market_needs { with_symbol_shown, with_view }
 use tui.market_page { range_at_column }
+use tui.market_peers { PEER_SORTS }
 use tui.market_state { CHART_STYLES }
 use tui.market_studies { STUDIES }
 use tui.chart_drawing { AXIS_COLUMNS, point_at_cell }
@@ -109,6 +110,9 @@ share fn close_explanation(model: Model) -> (Model, [Map]) = ({ ...model, market
 
 /// q on Financials: the reports by year, or by quarter.
 share fn toggle_yearly(boot: Boot, model: Model) -> (Model, [Map]) = with_view(boot, model, { is_yearly: !model.market.view.is_yearly })
+
+/// s on Peers: sorted by the next column.
+share fn cycle_peer_sort(boot: Boot, model: Model) -> (Model, [Map]) = with_view(boot, model, { peer_sort: next_in(PEER_SORTS, model.market.view.peer_sort) })
 
 /// l: a logarithmic scale, where equal heights are equal percentages, or
 /// the plain one.

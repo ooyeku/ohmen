@@ -158,8 +158,11 @@ On the page:
 | `↑` `↓` `j` | the previous or next symbol in the list |
 | `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
 | the mouse wheel over the chart | move the cursor |
-| `1` `2` `3` | the page's tabs: the chart, the financials, the earnings. A click on one works too |
+| `1` to `6` | the page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes. A click on one works too |
 | `q` | on Financials, the reports by quarter or by year |
+| `s` `p` | on Peers, sort by the next column, or pick the companies |
+| `n` | write a note, for the day under the chart's cursor or for today |
+| `,` `.` `Enter` `x` | on Notes, select a note, change it, delete it (`u` brings it back) |
 | `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |
 | `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
 | `i` | the next study: trend (50 and 200-day averages, or the day's volume-weighted price on 1D), momentum (RSI 14), volatility (Bollinger bands and the average true range), MACD, then none |
@@ -176,6 +179,12 @@ On the page:
 The row over the chart reads out the studies, or what each compared symbol did, at the cursor. A `×` on the axis is where the 50-day average crosses the 200-day.
 
 For a company the page also has its market cap, the P/E and earnings a share of the last twelve months, the dividend yield, the beta to its market's index, and about when the next report is due. Reports are marked `E` on the axis. Financials has the income, cash flow and balance lines with the change on a year, the margins, and where the P/E, price to sales, price to book and EV/EBITDA stand in their own range of the last few years. Earnings has each quarter's earnings a share beside the year before, the day it was reported and what the share did the next day.
+
+Peers sets the company beside up to eight others on market cap, P/E, EV/EBITDA, revenue growth, operating margin and the return over a month, the year so far and a year, with each one's place in every column and the median. Yahoo names the first ones, and the ones you pick are kept for each symbol.
+
+Risk has how far the share has been below its highest close and how long the worst fall took to recover, the volatility of the last 30 and 90 days in its range of the last year, the beta and correlation to its market and sector, the correlations between it and your list, how many days moved how much, and the return of every month.
+
+A note has its day and the price then, shows what the price did since, and is marked `N` on the chart.
 
 The statements are Yahoo's and the earnings a share are what the company filed with the SEC; for one that files abroad they are worked out from net income and shares. Report dates to come are estimated from last year's. Analysts' estimates, ratings, price targets and the forward P/E are left out: Yahoo gives them only to a signed-in browser.
 

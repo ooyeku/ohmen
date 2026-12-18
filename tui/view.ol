@@ -14,6 +14,7 @@ use core.weather { weather_words }
 use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
+use tui.market_notes { is_note_purpose, note_prompt }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
 use tui.frame { lit_if, framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
@@ -559,7 +560,7 @@ fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
 
 let STATUS_GAP = 3
 
-fn command_prompt(model: Model) -> String = match model.command_purpose {
+fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else => match model.command_purpose {
     "symbol" => "Add symbol ",
     _ => ": ",
 }

@@ -707,6 +707,40 @@ test "1 to 3 and a click on the edge change the page's tab, which the symbol kee
     assert_eq((earnings |> press("1")).model().market.view.tab, "chart")
 }
 
+test "p picks the peers of a symbol, s sorts them; picking them leaves the comparisons alone" {
+    let page = market_page(started((180, 45))) |> press("4") |> settle()
+    let picked = page |> press("p") |> settle() |> press("enter") |> press("esc") |> settle()
+    let view = picked.model().market.view
+    assert_eq((len(view.peers), view.compares), (1, []))
+    assert(str.contains(picked.text(), view.peers[0]) && str.contains(picked.text(), "Median"))
+    assert_eq((picked |> press("s")).model().market.view.peer_sort, "earnings")
+}
+
+test "the risk page has the falls, the days and the months, and scrolls" {
+    let page = market_page(started((100, 30))) |> press("5") |> settle()
+    assert(str.contains(page.text(), "Below its highest close"))
+    let down = page |> press("ctrl+d")
+    assert(down.model().market.scroll > 0 && !str.contains(down.text(), "Below its highest close"))
+    assert_eq((down |> press("ctrl+u")).model().market.scroll, 0)
+}
+
+test "a note is kept on its day with its price, changed, deleted and brought back" {
+    let page = market_page(started((180, 45)))
+    let symbol = page.model().detail_symbol
+    let notes_in = (app) => map(app.model().market.notes[symbol] ?? [], (note) => note.words)
+    let noted = page |> press(",") |> press(",") |> press("n") |> type("sold half") |> press("enter") |> settle()
+    let drawing = noted.model().market.drawing
+    assert_eq(notes_in(noted), ["sold half"])
+    assert_eq(noted.model().market.notes[symbol][0].price, drawing.quote.points[len(drawing.quote.points) - 2])
+    assert(any(drawing.markers ?? [], (marker) => marker.sign == "N") || str.contains(noted.text(), "N"), "the chart marks it")
+    let tab = noted |> press("6") |> settle()
+    assert(str.contains(tab.text(), "sold half"))
+    let changed = tab |> press("enter") |> type(" at noon") |> press("enter") |> settle()
+    assert_eq(notes_in(changed), ["sold half at noon"])
+    let deleted = changed |> press("x") |> settle()
+    assert_eq((notes_in(deleted), notes_in(deleted |> press("u") |> settle())), ([], ["sold half at noon"]))
+}
+
 test "m measures from the cursor to where it goes next, either way, and m ends it" {
     let page = market_page(started((180, 45)))
     let measured = page |> press(".") |> press("m") |> press(",") |> press(",")

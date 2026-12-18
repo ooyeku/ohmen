@@ -305,3 +305,30 @@ test "margins, the last twelve months and where a ratio stands in its past" {
     assert_eq(shares_of([quarter("a", 5.0), quarter("b", 1.0)], [quarter("a", 20.0)]), [quarter("a", 25.0)])
     assert_eq(map([4120000000000.0, -26800000000.0, 480200000.0], amount_words), ["4.12T", "-26.8B", "480.2M"])
 }
+
+// ── risk ────────────────────────────────────────────────────────────
+
+use core.risk { depths_of, worst_drawdown, swing_of, spread_of, monthly_returns, median_of }
+
+test "the worst fall, from its high to its low and back" {
+    let closes = [100.0, 120.0, 90.0, 60.0, 100.0, 120.0, 110.0]
+    let times = map([0, 1, 2, 3, 4, 5, 6], (day) => day * DAY)
+    assert_eq(worst_drawdown({ ...NO_PRICES, points: closes, times: times }), { depth: -50.0, high_at: DAY, low_at: 3 * DAY, back_at: 5 * DAY })
+    assert_eq(worst_drawdown({ ...NO_PRICES, points: [1.0, 2.0], times: [0, DAY] }), ())
+    assert_eq(depths_of([10.0, 5.0, 20.0]), [0.0, -50.0, 0.0])
+}
+
+test "the swing is the daily moves' spread as a yearly rate" {
+    let closes = fold(0..60, [100.0], (all, index) => all + [last(all) * (if index % 2 == 0 => 1.01 else => 0.99)])
+    let swing = swing_of(closes, 30)
+    assert(math.abs(swing.now - math.sqrt(252.0)) < 0.01, "1% a day either way")
+    assert_eq(swing_of([1.0, 2.0], 30), ())
+}
+
+test "the days by size, the months close to close, the middle value" {
+    assert_eq(spread_of([-6.0, -0.5, 0.0, 0.4, 7.0], [-5.0, 0.0, 5.0]), [1, 1, 2, 1])
+    let on = (date) => moment_of_date(date) + 48600
+    let bars = { ...NO_PRICES, points: [100.0, 110.0, 99.0, 198.0], times: [on("2025-11-28"), on("2025-12-01"), on("2025-12-31"), on("2026-01-30")] }
+    assert_eq(map(monthly_returns(bars), (each) => (each.year, each.month, math.round(each.percent))), [(2025, 12, -1), (2026, 1, 100)])
+    assert_eq((median_of([3.0, 1.0, 2.0]), median_of([1.0, 2.0]), median_of([])), (2.0, 1.5, ()))
+}

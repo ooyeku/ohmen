@@ -10,7 +10,7 @@ use core.providers.quotes { price_words, signed_words, signed_percent_words, vol
 use core.times { relative_day_words, date_to_day_number }
 use core.todo { is_overdue }
 use tui.model { Model, Row, today_of, is_watched }
-use tui.frame { Span, spans_with_right, pad_center_with }
+use tui.frame { Span, spans_with_right, pad_center_with, wrap_plain }
 
 let SOURCE_WIDTH = 16
 let FAVOURITE_MARK = "★"
@@ -151,3 +151,6 @@ fn todo_row(model: Model, id: String, width: Int) -> [Span] = {
     let box = if done => ("✓ ", "muted") else => ("○ ", "muted")
     spans_with_right([box, (todo.title + linked, if done => "muted" else => "fg")], priority + tags + due, width)
 }
+
+/// `words` in muted lines of at most `width` cells, broken at spaces.
+share fn muted_lines(words: String, width: Int) -> [[Span]] = map(wrap_plain(words, width), (line) => [(line, "muted")])

@@ -2,7 +2,8 @@
 //! c opens, which suggests the market's index, the sector's fund, the
 //! companies Yahoo counts as its peers and the watchlist, and searches as
 //! you type; and their prices as lines, every one a percentage from the
-//! start of the range.
+//! start of the range. p on the Peers tab opens the same picker for the
+//! companies it lists.
 
 use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.factors { index_for, sector_fund, factor_name }
@@ -12,24 +13,28 @@ use fetch.markets { fetch_symbol_search }
 use tui.chart_drawing { ChartLine, range_start }
 use tui.common { with_notice, fetched_value }
 use tui.market_needs { with_view }
-use tui.market_state { data_of }
+use tui.market_state { data_of, peers_of }
 use tui.model { Boot, Model, Message, chart_quote }
 
 /// How many symbols compare at once.
 share let MOST_COMPARED = 3
+// And how many peers a company has at most: a place in a column is one
+// small digit, the company's own among them.
+let MOST_PEERS = 8
 let COMPARED_STYLES = ["fg", "warn", "quiet"]
 let SEARCH_PAUSE_MS = 250
 
-/// The picker while it is open: the line typed, what the search found
+/// The picker while it is open: what it picks (`"compares"` or
+/// `"peers"`), the line typed, what the search found
 /// for `query`, and the choice selected.
-share type Picker = { input: Map, query: String, found: [Choice], at: Int }
+share type Picker = { purpose: String, input: Map, query: String, found: [Choice], at: Int }
 
 /// A symbol the picker offers, and why.
 share type Choice = { symbol: String, name: String, why: String }
 
-/// c: the picker, empty, its suggestions under it.
-share fn open_picker(model: Model) -> (Model, [Map]) =
-    if model.mode != "detail" => (model, []) else => (with_picker(model, { input: input_state(""), query: "", found: [], at: 0 }), [focus("picker")])
+/// c, or p on Peers: the picker, empty, its suggestions under it.
+share fn open_picker(model: Model, purpose: String) -> (Model, [Map]) =
+    if model.mode != "detail" => (model, []) else => (with_picker(model, { purpose: purpose, input: input_state(""), query: "", found: [], at: 0 }), [focus("picker")])
 
 /// Esc: the picker closed.
 share fn close_picker(model: Model) -> (Model, [Map]) = (with_picker(model, ()), [focus("detail")])
@@ -46,14 +51,19 @@ share fn picker_choices(model: Model) -> [Choice] = {
     fold(matching + (if typed == "" => [] else => picker.found), [], (kept, choice) => if choice.symbol == model.detail_symbol || any(kept, (each) => each.symbol == choice.symbol) => kept else => kept + [choice])
 }
 
-fn chosen_choices(model: Model) -> [Choice] = map(model.market.view.compares, (symbol) => { symbol: symbol, name: name_of(model, symbol), why: "compared" })
+fn chosen_choices(model: Model) -> [Choice] = map(picked_symbols(model), (symbol) => { symbol: symbol, name: name_of(model, symbol), why: "picked" })
+
+/// What is picked already, for what the picker is open for.
+share fn picked_symbols(model: Model) -> [String] =
+    if model.market.picker.purpose == "peers" => peers_of(model.market, model.detail_symbol) else => model.market.view.compares
 
 fn suggested_choices(model: Model) -> [Choice] = {
     let symbol = model.detail_symbol
     let profile = data_of(model.market, "profile", symbol)
     let fund = sector_fund(symbol, if profile == () => "" else => profile.sector)
-    [{ symbol: index_for(symbol), name: name_of(model, index_for(symbol)), why: "the market" }]
+    let factors = [{ symbol: index_for(symbol), name: name_of(model, index_for(symbol)), why: "the market" }]
         + (if fund == "" => [] else => [{ symbol: fund, name: name_of(model, fund), why: "its sector" }])
+    (if model.market.picker.purpose == "peers" => [] else => factors)
         + map(data_of(model.market, "peers", symbol) ?? [], (peer) => { symbol: peer, name: name_of(model, peer), why: "a peer" })
         + map(model.watchlist, (watched) => { symbol: watched, name: name_of(model, watched), why: "on your list" })
 }
@@ -97,19 +107,20 @@ share fn move_in_picker(model: Model, step: Int) -> (Model, [Map]) = {
     if picker == () => (model, []) else => (with_picker(model, { ...picker, at: clamp(picker.at + step, 0, max(0, len(picker_choices(model)) - 1)) }), [])
 }
 
-/// Enter, or a click on a line: that symbol compared, or no longer. The
+/// Enter, or a click on a line: that symbol picked, or no longer. The
 /// picker stays, so several can be picked.
 share fn choose_in_picker(boot: Boot, model: Model, index: Any) -> (Model, [Map]) = {
     let picker = model.market.picker
     if picker == () => return (model, [])
     let choice = first(skip(picker_choices(model), if typeof(index) == "Int" => index else => picker.at))
     if choice == () => return (model, [])
-    let compares = model.market.view.compares
-    let is_compared = contains(compares, choice.symbol)
-    if !is_compared && len(compares) >= MOST_COMPARED => return with_notice(model, `Three at most: take one off first`)
-    let changed = if is_compared => filter(compares, (symbol) => symbol != choice.symbol) else => compares + [choice.symbol]
+    let picked = picked_symbols(model)
+    let most = if picker.purpose == "peers" => MOST_PEERS else => MOST_COMPARED
+    let is_picked = contains(picked, choice.symbol)
+    if !is_picked && len(picked) >= most => return with_notice(model, `${most} at most: take one off first`)
+    let changed = if is_picked => filter(picked, (symbol) => symbol != choice.symbol) else => picked + [choice.symbol]
     let cleared = with_picker(model, { ...picker, input: input_state(""), query: "", found: [], at: if typeof(index) == "Int" => index else if str.trim(input_value(picker.input)) == "" => picker.at else => 0 })
-    with_view(boot, cleared, { compares: changed })
+    with_view(boot, cleared, map_set(#{}, picker.purpose, changed))
 }
 
 // ── the lines ───────────────────────────────────────────────────────
