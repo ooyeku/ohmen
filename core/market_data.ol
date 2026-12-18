@@ -31,6 +31,8 @@ let KEPT_SECONDS = #{
     "month": 12 * SECONDS_AN_HOUR,
     "profile": 7 * SECONDS_A_DAY,
     "peers": 7 * SECONDS_A_DAY,
+    "financials": SECONDS_A_DAY,
+    "earnings": 12 * SECONDS_AN_HOUR,
     // a chart by its range: a day's for a symbol off the watchlist
     "chart:1d": 240,
 }
@@ -88,12 +90,18 @@ share fn company_profile(matches: Any, symbol: String, trades_in: String, report
     let quotes = matches.quotes ?? []
     let own = first(filter(quotes, (quote) => quote.symbol == symbol)) ?? #{}
     let name = show(own.longname ?? own.shortname ?? symbol)
-    let abroad = reports_in != "" && trades_in != "" && reports_in != trades_in
+    let abroad = reports_in != "" && trades_in != "" && reports_in != whole_currency(trades_in)[0]
     let suffixes = if abroad => HOME_SUFFIXES[reports_in] ?? [] else => []
     let home = first(filter(quotes, (quote) => quote.symbol != symbol && show(quote.longname ?? "") == name && any(suffixes, (suffix) => str.ends_with(show(quote.symbol), suffix))))
     { name: name, sector: show(own.sector ?? ""), industry: show(own.industry ?? ""),
       home: if home == () => "" else => show(home.symbol), home_currency: if home == () => "" else => reports_in }
 }
+
+/// The currency a price is in and how many of it make one: London
+/// quotes pence (`GBp`), Johannesburg cents, Tel Aviv agorot.
+share fn whole_currency(currency: String) -> (String, Float) = MINOR_CURRENCIES[currency] ?? (currency, 1.0)
+
+let MINOR_CURRENCIES = #{ "GBp": ("GBP", 100.0), "ZAc": ("ZAR", 100.0), "ILA": ("ILS", 100.0) }
 
 /// The pair that says what `currency` is worth in `priced_in`.
 share fn currency_pair(currency: String, priced_in: String) -> String = currency + priced_in + "=X"

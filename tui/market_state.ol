@@ -7,14 +7,15 @@ use tui.chart_drawing { ChartDrawing }
 
 /// How a symbol's chart is drawn, remembered a symbol: the price's
 /// style, whether the scale is logarithmic, whether the axis marks what
-/// happened, the study drawn (`""` for none) and the symbols beside it.
-share type MarketView = { style: String, is_log: Bool, shows_events: Bool, study: String, compares: [String] }
+/// happened, the study drawn (`""` for none) and the symbols beside it;
+/// also the page's tab, and whether its reports show by year.
+share type MarketView = { style: String, is_log: Bool, shows_events: Bool, study: String, compares: [String], tab: String, is_yearly: Bool }
 
 /// The price's styles, in the order k goes through them.
 share let CHART_STYLES = ["line", "candles", "bars"]
 
 /// A chart as first seen.
-share let FIRST_VIEW: MarketView = { style: "line", is_log: false, shows_events: true, study: "", compares: [] }
+share let FIRST_VIEW: MarketView = { style: "line", is_log: false, shows_events: true, study: "", compares: [], tab: "chart", is_yearly: false }
 
 /// The page's state. `views` are the symbols' remembered views, each with
 /// the `range` it was left on;
@@ -33,13 +34,17 @@ share type MarketPage = {
     // whether w's answer shows
     picker: Map | (),
     is_explaining: Bool,
+    // the first line shown of a tab longer than the window, and how many
+    // answers have come, which tells what is drawn from them apart
+    scroll: Int,
+    answers: Int,
     drawing: ChartDrawing | (),
     drawing_key: Any,
 }
 
 /// The page before any symbol is opened.
 share fn new_market_page(views: Map<String, Map>) -> MarketPage =
-    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, drawing: (), drawing_key: () }
+    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, scroll: 0, answers: 0, drawing: (), drawing_key: () }
 
 /// The view `symbol` was left in, over the one a symbol starts with.
 share fn view_of(page: MarketPage, symbol: String) -> MarketView = { ...FIRST_VIEW, ...(page.views[symbol] ?? {}) }

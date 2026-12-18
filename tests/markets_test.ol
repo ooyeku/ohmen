@@ -245,3 +245,63 @@ test "a day still trading is dated by its open, as the days before it" {
     let an_hour_earlier = { ...NO_PRICES, times: [50000, DAY + 46400] }
     assert_eq(with_last_day_opened(an_hour_earlier).times, an_hour_earlier.times, "the clocks changed")
 }
+
+// ── what a company reports ──────────────────────────────────────────
+
+use core.providers.fundamentals { parse_financials, financials_url }
+use core.providers.filings { parse_quarters, parse_reports, parse_company_number }
+use core.company { quarters_of, next_report, year_of_earnings, standing_of, shares_of, last_year_of, amount_words, moment_of_date }
+
+let YAHOO_SERIES = "{\"timeseries\": {\"result\": [{\"meta\": {\"type\": [\"annualOperatingRevenue\"]}, \"annualOperatingRevenue\": [null, {\"asOfDate\": \"2025-12-31\", \"currencyCode\": \"EUR\", \"reportedValue\": {\"raw\": 36800000000}}]}, {\"meta\": {\"type\": [\"quarterlyNetIncome\"]}}]}}"
+
+test "Yahoo's series are read by name; none at all is an error" {
+    let read = unwrap(parse_financials(YAHOO_SERIES))
+    assert_eq((read.currency, read.yearly.OperatingRevenue, read.quarterly.NetIncome), ("EUR", [{ date: "2025-12-31", value: 36800000000.0 }], []))
+    assert(is_err(parse_financials("{\"timeseries\": {\"result\": []}}")))
+    assert(str.contains(financials_url("^GSPC"), "%5EGSPC") && str.contains(financials_url("SAP"), "quarterlyPeRatio"))
+}
+
+// A year of filings: three quarters and the year, the first quarter
+// filed again later.
+fn filed(start, end, value, day) = `{"start": "${start}", "end": "${end}", "val": ${value}, "filed": "${day}"}`
+let FILED_EARNINGS = "{\"units\": {\"USD/shares\": [" + str.join([
+    filed("2025-01-01", "2025-03-31", 1.0, "2025-04-30"), filed("2025-01-01", "2025-03-31", 1.1, "2026-04-30"), filed("2025-04-01", "2025-06-30", 1.2, "2025-07-30"),
+    filed("2025-01-01", "2025-06-30", 2.2, "2025-07-30"), filed("2025-07-01", "2025-09-30", 1.3, "2025-10-30"), filed("2025-01-01", "2025-12-31", 5.0, "2026-01-30"),
+    filed("2026-01-01", "2026-03-31", 1.5, "2026-04-30"),
+], ", ") + "]}}"
+
+test "the quarters filed with the SEC, the fourth from the year, each as filed last" {
+    let quarters = unwrap(parse_quarters(FILED_EARNINGS))
+    assert_eq(map(quarters, (quarter) => quarter.date), ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31"])
+    assert(quarters[0].value == 1.1 && is_near(quarters[3].value, 1.4))
+    let hits = "{\"hits\": {\"hits\": [{\"_id\": \"99\", \"_source\": {\"tickers\": \"SAPX\"}}, {\"_id\": \"1000184\", \"_source\": {\"tickers\": \"SAP, SAPGF\"}}]}}"
+    assert_eq((parse_company_number(hits, "SAP"), parse_company_number(hits, "ZZZ")), ("0001000184", ""))
+    let filings = "{\"filings\": {\"recent\": {\"form\": [\"8-K\", \"8-K\", \"10-Q\"], \"items\": [\"2.02,9.01\", \"5.02\", \"\"], \"acceptanceDateTime\": [\"2026-04-30T20:30:00.000Z\", \"2026-03-01T12:00:00.000Z\", \"2026-04-30T21:00:00.000Z\"]}}}"
+    assert_eq(unwrap(parse_reports(filings)), { moments: [moment_of_date("2026-04-30") + 73800], is_abroad: false })
+}
+
+test "a quarter beside the year before, its report and the next day's move" {
+    let open_on = (date) => moment_of_date(date) + 48600
+    let history = { bars: { ...NO_PRICES, points: [100.0, 100.0, 110.0], times: [open_on("2026-04-29"), open_on("2026-04-30"), open_on("2026-05-01")] }, events: [] }
+    let earnings = { quarters: unwrap(parse_quarters(FILED_EARNINGS)), reports: [moment_of_date("2026-04-30") + 73800], is_abroad: false }
+    let quarters = quarters_of(earnings, (), history)
+    let newest = quarters[0]
+    assert_eq((newest.date, newest.value, newest.year_before), ("2026-03-31", 1.5, 1.1))
+    assert(is_near(newest.reaction, 10.0), "reported after the close, so the next day moves")
+    assert_eq(next_report(quarters, open_on("2026-05-01")), moment_of_date("2027-04-29") + 73800)
+    assert(is_near(year_of_earnings(quarters), 1.5 + 1.4 + 1.3 + 1.2))
+    assert_eq(year_of_earnings(quarters, 2), ())
+    let split = { ...history, events: [{ kind: "split", time: open_on("2026-05-01"), amount: 2.0, words: "2:1" }] }
+    assert_eq(quarters_of(earnings, (), split)[0].value, 0.75, "a split since halves it")
+}
+
+test "margins, the last twelve months and where a ratio stands in its past" {
+    let quarter = (date, value) => { date: date, value: value }
+    let ratios = { currency: "USD", yearly: #{ "PeRatio": [quarter("2024-12-31", 40.0)] }, quarterly: #{ "PeRatio": [quarter("2025-09-30", 20.0)], "NetIncome": map(["a", "b", "c", "d", "e"], (date) => quarter(date, 2.0)) } }
+    let history = { bars: { ...NO_PRICES, points: [50.0, 60.0], times: [moment_of_date("2025-09-30"), moment_of_date("2025-10-30")] }, events: [] }
+    assert_eq(standing_of(ratios, "PeRatio", history, 75.0), { now: 30.0, low: 20.0, high: 40.0, since: "2024-12-31" })
+    assert_eq(standing_of(ratios, "PbRatio", history, 75.0), ())
+    assert_eq(last_year_of(ratios, "NetIncome"), 8.0)
+    assert_eq(shares_of([quarter("a", 5.0), quarter("b", 1.0)], [quarter("a", 20.0)]), [quarter("a", 25.0)])
+    assert_eq(map([4120000000000.0, -26800000000.0, 480200000.0], amount_words), ["4.12T", "-26.8B", "480.2M"])
+}

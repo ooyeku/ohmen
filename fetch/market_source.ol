@@ -5,7 +5,8 @@
 
 use core.market_data { KeptData, kept_seconds, history_url, month_url, parse_history, parse_month, peers_url, parse_peers, company_profile }
 use core.providers.quotes { Quote, yahoo_search_url }
-use core.providers.fundamentals { reporting_currency_url, parse_reporting_currency }
+use core.providers.filings { Earnings, NO_FILINGS, company_search_url, parse_company_number, earnings_url, filings_url, parse_quarters, parse_reports }
+use core.providers.fundamentals { financials_url, parse_financials, reporting_currency_url, parse_reporting_currency }
 use core.store { save_market_data, load_market_data }
 use fetch.markets { QuotesFetched, fetch_quotes }
 use fetch.net { Response, body_of }
@@ -50,8 +51,21 @@ fn fetch_kind(get: Getter, kind: String, symbol: String, currency: String, now: 
     "history" => parse_history(text_at(get, history_url(symbol))?),
     "month" => parse_month(text_at(get, month_url(symbol))?),
     "peers" => parse_peers(text_at(get, peers_url(symbol))?),
+    "financials" => parse_financials(text_at(get, financials_url(symbol))?),
+    "earnings" => fetch_earnings(get, symbol),
     "profile" => fetch_profile(get, symbol, currency),
     _ => Err("no source for " + kind),
+}
+
+// The earnings a company filed with the SEC. One that trades elsewhere
+// files nothing there, and one abroad no earnings by quarter.
+fn fetch_earnings(get: Getter, symbol: String) -> Result<Earnings, String> = {
+    if str.contains(symbol, ".") => return Ok(NO_FILINGS)
+    let number = parse_company_number(text_at(get, company_search_url(symbol))?, symbol)
+    if number == "" => return Ok(NO_FILINGS)
+    let reports = parse_reports(text_at(get, filings_url(number))?)?
+    let quarters = if reports.is_abroad => [] else => parse_quarters(text_at(get, earnings_url(number))?)?
+    Ok({ quarters: quarters, reports: reports.moments, is_abroad: reports.is_abroad })
 }
 
 // The company and, when it reports in another currency than it trades

@@ -30,7 +30,10 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
-use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, open_explanation, close_explanation }
+use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, open_explanation, close_explanation }
+use tui.market_page { page_title, tab_lines }
+use tui.market_tabs { pick_page_tab, scroll_page }
+use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
 use tui.market_needs { with_needs_asked, with_needs_forgotten, with_symbol_shown, on_market_fetched }
 use tui.market_chart { with_drawing }
@@ -75,7 +78,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -94,6 +97,12 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let (scheduled, effects) = due_effects(boot, model)
     if boot.animate != true => return (scheduled, effects + [focus(first_focus(model))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
+}
+
+// A tab of a symbol's page scrolled, as far as its lines go.
+fn scroll_tab(model: Model, rows: Int) -> (Model, [Map]) = {
+    let quote = model.quotes[model.detail_symbol ?? ""]
+    if quote == () => (model, []) else => scroll_page(model, rows, len(tab_lines(model, model.detail_symbol, quote)))
 }
 
 // What takes the focus when the dashboard first shows: the tour's card
@@ -205,6 +214,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "chart.log" => toggle_log(boot, model),
     "chart.events" => toggle_events(boot, model),
     "chart.study" => cycle_study(boot, model),
+    "page.tab" => pick_page_tab(boot, model, message, page_title(model, model.detail_symbol ?? "")),
+    "page.scroll" => scroll_tab(model, message.arg),
+    "page.page" => scroll_tab(model, message.arg * (page_rows_shown(model) - 1)),
+    "page.yearly" => toggle_yearly(boot, model),
     "chart.explain" => open_explanation(model),
     "picker.open" => open_picker(model),
     "picker.edit" => edit_picker(model, message.arg),

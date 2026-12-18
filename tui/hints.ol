@@ -83,7 +83,7 @@ share fn focus_contexts(model: Model) -> [String] = {
         else if model.command != () || model.filter != () => ["input"]
         else => match model.mode {
             "reader" => ["reader"],
-            "detail" => ["detail"],
+            "detail" => ["detail", "detail:" + model.market.view.tab],
             "system" => if model.system.stopping != () || model.system.detail_pid != () || model.menu != () => ["dialog", "button"] else => ["system:page"],
             "recent" => ["recent"],
             _ => if model.menu != () => ["dialog", "button"] else => [model.focus],

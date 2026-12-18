@@ -107,6 +107,9 @@ share fn open_explanation(model: Model) -> (Model, [Map]) =
 /// Esc on that answer: back to the chart.
 share fn close_explanation(model: Model) -> (Model, [Map]) = ({ ...model, market: { ...model.market, is_explaining: false } }, [focus("detail")])
 
+/// q on Financials: the reports by year, or by quarter.
+share fn toggle_yearly(boot: Boot, model: Model) -> (Model, [Map]) = with_view(boot, model, { is_yearly: !model.market.view.is_yearly })
+
 /// l: a logarithmic scale, where equal heights are equal percentages, or
 /// the plain one.
 share fn toggle_log(boot: Boot, model: Model) -> (Model, [Map]) = with_view(boot, model, { is_log: !model.market.view.is_log })

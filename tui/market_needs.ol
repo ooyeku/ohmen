@@ -24,7 +24,7 @@ share fn page_needs(model: Model) -> [Need] = {
     let symbol = model.detail_symbol
     if model.mode != "detail" || symbol == () => return []
     [{ kind: "history", symbol: symbol }, { kind: "month", symbol: symbol }, { kind: "profile", symbol: symbol }]
-        + chart_needs(model, symbol) + home_needs(model, symbol) + compare_needs(model, symbol) + explain_needs(model, symbol)
+        + chart_needs(model, symbol) + home_needs(model, symbol) + compare_needs(model, symbol) + explain_needs(model, symbol) + company_needs(model, symbol)
 }
 
 // The range's chart; a day's comes with the watchlist's quotes.
@@ -43,13 +43,22 @@ fn compare_needs(model: Model, symbol: String) -> [Need] = {
     charts + (if model.market.picker == () => [] else => [{ kind: "peers", symbol: symbol }])
 }
 
+// What a company reports, and the market it is measured against.
+fn company_needs(model: Model, symbol: String) -> [Need] = {
+    let profile = data_of(model.market, "profile", symbol)
+    let index = index_for(symbol)
+    (if index == symbol => [] else => [{ kind: "history", symbol: index }])
+        + (if profile == () || profile.sector == "" => [] else => [{ kind: "financials", symbol: symbol }, { kind: "earnings", symbol: symbol }])
+}
+
 // What a move is split by: the market's and the sector's prices.
 fn explain_needs(model: Model, symbol: String) -> [Need] = {
     if !model.market.is_explaining => return []
     let profile = data_of(model.market, "profile", symbol)
     let fund = sector_fund(symbol, if profile == () => "" else => profile.sector)
     let factors = filter([index_for(symbol), fund], (factor) => factor != "" && factor != symbol)
-    map(factors, (factor) => { kind: "history", symbol: factor }) + day_needs(model, factors)
+    // The index's history is there for the beta already.
+    (if fund == "" => [] else => [{ kind: "history", symbol: fund }]) + day_needs(model, factors)
 }
 
 // For a company listed at home in another currency, the day there and
@@ -96,7 +105,7 @@ fn need_effect(boot: Boot, model: Model, need: Need) -> Map = {
 share fn on_market_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let market = model.market
     let key = str.replace(show(message.key ?? ""), MARKET_TASK, "")
-    let settled = { ...market, loading: filter(market.loading, (each) => each != key) }
+    let settled = { ...market, answers: market.answers + 1, loading: filter(market.loading, (each) => each != key) }
     let changed = match fetched_value(message, ["kind", "symbol", "value"]) {
         Err(why) => { ...settled, errors: map_set(market.errors, key, why) },
         Ok(kept) => { ...settled, data: map_set(market.data, data_key(kept.kind, kept.symbol), kept) },
@@ -113,9 +122,11 @@ share fn with_needs_forgotten(model: Model) -> Model = { ...model, market: { ...
 /// was left on too, unless `keeps_range`.
 share fn with_symbol_shown(model: Model, symbol: String, keeps_range: Bool = false) -> Model = {
     let left_range = (model.market.views[symbol] ?? {}).range
+    let left = view_of(model.market, symbol)
+    let view = if keeps_range => { ...left, tab: model.market.view.tab } else => left
     { ...model, mode: "detail", detail_symbol: symbol, chart_cursor: (),
       quote_range: if keeps_range => model.quote_range else => left_range ?? model.quote_range,
-      market: { ...model.market, view: view_of(model.market, symbol), anchor: () } }
+      market: { ...model.market, view: view, scroll: 0, anchor: () } }
 }
 
 /// The page's view changed by `changes` and remembered for its symbol.

@@ -158,6 +158,9 @@ On the page:
 | `↑` `↓` `j` | the previous or next symbol in the list |
 | `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
 | the mouse wheel over the chart | move the cursor |
+| `1` `2` `3` | the page's tabs: the chart, the financials, the earnings. A click on one works too |
+| `q` | on Financials, the reports by quarter or by year |
+| `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |
 | `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
 | `i` | the next study: trend (50 and 200-day averages, or the day's volume-weighted price on 1D), momentum (RSI 14), volatility (Bollinger bands and the average true range), MACD, then none |
 | `w` | why it moved: the part its market gives (beta times the index), what its sector did beyond that, and the rest, which is its own, with the dividends, splits and headlines of that time. It answers for the day under the cursor, a measure, or the whole range |
@@ -172,7 +175,11 @@ On the page:
 
 The row over the chart reads out the studies, or what each compared symbol did, at the cursor. A `×` on the axis is where the 50-day average crosses the 200-day.
 
-ohmen remembers the range, the way the chart is drawn, the study and the comparisons for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
+For a company the page also has its market cap, the P/E and earnings a share of the last twelve months, the dividend yield, the beta to its market's index, and about when the next report is due. Reports are marked `E` on the axis. Financials has the income, cash flow and balance lines with the change on a year, the margins, and where the P/E, price to sales, price to book and EV/EBITDA stand in their own range of the last few years. Earnings has each quarter's earnings a share beside the year before, the day it was reported and what the share did the next day.
+
+The statements are Yahoo's and the earnings a share are what the company filed with the SEC; for one that files abroad they are worked out from net income and shares. Report dates to come are estimated from last year's. Analysts' estimates, ratings, price targets and the forward P/E are left out: Yahoo gives them only to a signed-in browser.
+
+ohmen remembers the tab, the range, the way the chart is drawn, the study and the comparisons for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
 
 A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
 

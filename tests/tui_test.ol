@@ -692,6 +692,21 @@ test "w says why it moved, and Esc goes back to the chart" {
     assert_eq((back.model().market.is_explaining, back.focused(), back.model().mode), (false, "detail", "detail"))
 }
 
+test "1 to 3 and a click on the edge change the page's tab, which the symbol keeps; chart keys wait on the chart" {
+    let page = market_page(started((180, 45)))
+    let financials = page |> press("2") |> settle()
+    assert_eq(financials.model().market.view.tab, "financials")
+    assert(!str.contains(financials.text(), "last close"), "the chart is gone")
+    assert_eq((financials |> press("i")).model().market.view.study, "")
+    assert_eq((financials |> press("q")).model().market.view.is_yearly, true)
+    let (x, y) = find(financials, "Earnings")
+    let earnings = financials |> click((x, y)) |> settle()
+    assert_eq(earnings.model().market.view.tab, "earnings")
+    assert_eq((earnings |> press("esc") |> press("enter") |> settle()).model().market.view.tab, "earnings")
+    assert_eq((earnings |> press("down") |> settle()).model().market.view.tab, "earnings", "the next symbol opens on the same tab")
+    assert_eq((earnings |> press("1")).model().market.view.tab, "chart")
+}
+
 test "m measures from the cursor to where it goes next, either way, and m ends it" {
     let page = market_page(started((180, 45)))
     let measured = page |> press(".") |> press("m") |> press(",") |> press(",")

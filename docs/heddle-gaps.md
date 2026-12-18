@@ -14,7 +14,7 @@ Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47f005c (on the
 
 ## Yahoo
 
-**The chart API has no market cap.** The symbol page leaves it out instead of asking a second endpoint for it.
+**The chart API has no market cap.** The symbol page works it out from the shares in Yahoo's open fundamentals series and the price. Yahoo's quoteSummary, quote and options endpoints refuse a request without a session token, so estimates, ratings, price targets and the forward P/E have no source.
 
 ## Heddle: fixed in 47f005c
 

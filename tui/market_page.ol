@@ -20,9 +20,11 @@ use core.times { clock_words, local_day_number }
 use tui.model { Model, chart_quote, chart_key }
 use tui.common { SECONDS_A_MINUTE }
 use tui.frame { Span, framed, spans_with_right, truncate_spans }
-use tui.market_chart { PageLayout, page_layout, event_words, ROWS_UNDER_CHART, SIDE_GAP, FIGURE_ROWS_UNDER }
+use tui.market_chart { PageLayout, page_layout, event_words, page_rows_shown, ROWS_UNDER_CHART, SIDE_GAP }
 use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
+use tui.market_company { company_figures, financials_lines, earnings_lines }
 use tui.market_state { data_of }
+use tui.market_tabs { title_entries, entries_width }
 use tui.rows { range_bar }
 
 let LEAST_CHART_ROWS = 3
@@ -47,11 +49,53 @@ share fn range_at_column(column: Int) -> Int | () = {
 /// The page for `symbol`, `size` cells big.
 share fn draw_market_page(model: Model, symbol: String, size: (Int, Int)) -> Map = {
     let day_quote = model.quotes[symbol]
-    let title = [(" " + symbol + " ", { fg: "focus", reverse: true, bold: true })] + (if day_quote == () => [] else => [("  " + day_quote.name, { fg: "heading", bold: true })])
-    let facts = if day_quote == () => [] else => [(day_quote.exchange + " · " + state_words(day_quote.market_state), "muted")]
+    let entries = page_title(model, symbol)
+    // The facts go when the tabs need their room.
+    let facts = if entries_width(entries) + facts_width(day_quote) + TITLE_EDGES > size[0] => [] else => facts_of(day_quote)
     let layout = page_layout(model)
     let body = if day_quote == () => [page_note(model, symbol)] else => page_body(model, symbol, day_quote, layout)
-    framed("detail", title, facts, size, true, column(body, { width: layout.inner_width }), { context: "detail", label: symbol })
+    // The page's own keys work on every tab, a tab's only on it.
+    let is_chart = model.market.view.tab == "chart"
+    box({ key: "detail:page", context: "detail", width: size[0], height: size[1] }, [
+        framed("detail", map(entries, (entry) => entry[0]), facts, size, true, column(body, { width: layout.inner_width }),
+            { context: "detail:" + model.market.view.tab, label: symbol, on_click: "page.tab", on_wheel: if is_chart => () else => "page.scroll" }),
+    ])
+}
+
+// The corners, the strokes beside the title and the facts, and the
+// spaces around them.
+let TITLE_EDGES = 10
+
+/// The frame's title, each span with the tab it picks: what is drawn and
+/// what a click reads.
+share fn page_title(model: Model, symbol: String) -> [(Span, String | ())] = {
+    let day_quote = model.quotes[symbol]
+    title_entries(model, symbol, if day_quote == () => "" else => day_quote.name, facts_width(day_quote))
+}
+
+fn facts_of(quote: Quote | ()) -> [Span] = if quote == () => [] else => [(quote.exchange + " · " + state_words(quote.market_state), "muted")]
+
+fn facts_width(quote: Quote | ()) -> Int = sum([0] + map(facts_of(quote), (span) => text_width(span[0])))
+
+/// The lines of the tab on screen, when it is one that scrolls.
+share fn tab_lines(model: Model, symbol: String, quote: Quote) -> [[Span]] = {
+    let width = page_layout(model).inner_width
+    match model.market.view.tab {
+        "financials" => financials_lines(model, symbol, quote, width),
+        "earnings" => earnings_lines(model, symbol, quote, width),
+        _ => [],
+    }
+}
+
+// A tab's lines from the one scrolled to, worked out again only when an
+// answer, a price or the minute changes.
+fn tab_body(model: Model, symbol: String, quote: Quote) -> Map = {
+    let market = model.market
+    let inputs = [symbol, market.view, market.answers, quote.fetched_at, model.size, model.now / SECONDS_A_MINUTE, market.scroll, market.errors]
+    memo("detail:tab", inputs, () => {
+        let lines = take(skip(tab_lines(model, symbol, quote), market.scroll), page_rows_shown(model))
+        column(map(enumerate(lines), ((index, spans)) => rich(if len(spans) == 0 => [("", ())] else => spans, { key: "detail:tab:" + to_string(index), truncate: "end" })), { key: "detail:tab:lines" })
+    })
 }
 
 // No day's quote yet: say why and what to do.
@@ -63,10 +107,11 @@ fn page_note(model: Model, symbol: String) -> Map = {
 }
 
 fn page_body(model: Model, symbol: String, day_quote: Quote, layout: PageLayout) -> [Map] = {
+    if model.market.view.tab != "chart" => return [price_line(model, day_quote, layout.inner_width), text("detail:gap:1", ""), tab_body(model, symbol, day_quote)]
     let quote = chart_quote(model, symbol, model.quote_range)
     let chart = chart_block(model, symbol, quote, layout)
     let figures = figure_rows(model, symbol, day_quote, if layout.side_width > 0 => layout.side_width else => (layout.inner_width - SIDE_GAP) / 2)
-    let main = if layout.side_width == 0 => chart + [text("detail:gap:figures", "")] + figures_in_columns(figures, layout.inner_width)
+    let main = if layout.side_width == 0 => chart + [text("detail:gap:figures", "")] + figures_in_columns(take(figures, layout.figure_rows * 2), layout.inner_width)
         else => [row([
             column(chart, { width: layout.chart_width }),
             column(figures + [text("detail:gap:news", "")] + news_rows(model, symbol, day_quote, layout.side_width), { width: layout.side_width }),
@@ -192,7 +237,7 @@ fn measured_reading(model: Model, drawing: ChartDrawing, anchor: Int, cursor: In
 // The figures as rows, each label then its value with what it is
 // measured against.
 fn figure_rows(model: Model, symbol: String, quote: Quote, width: Int) -> [Map] = {
-    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote)
+    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote) + company_figures(model, quote)
     map(enumerate(figures), ((index, figure)) => rich(truncate_spans([(pad_right(figure[0], FIGURE_LABEL_WIDTH), "muted")] + figure[1], width), { key: "detail:figure:" + to_string(index) }))
 }
 
