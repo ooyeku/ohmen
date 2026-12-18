@@ -34,8 +34,8 @@ share fn with_states(boot: Boot, model: Model, ids: [String], state_of: (Item) -
     let remembered = if undoable => with_undo(changed, { kind: "states", before: before }) else => changed
     let by_state = group_ids_by_state(known_ids, items)
     let writes = map(map_keys(by_state), (state) => store_effect(boot, (store) => save_item_states(store, by_state[state], state)))
-    // An item only a search found is not in the store yet: write it first.
-    let searched = filter(known_ids, (id) => items[id].folder == "search")
+    // An item only a search found, or a filing, is not in the store yet: write it first.
+    let searched = filter(known_ids, (id) => items[id].folder == "search" || items[id].kind == "filing")
     let search_writes = if len(searched) == 0 => [] else => store_effect(boot, (store) => save_items(store, map(searched, (id) => items[id])))
     (remembered, search_writes + flatten(writes))
 }

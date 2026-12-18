@@ -45,13 +45,15 @@ share type MarketPage = {
     // the notes by symbol (tui/market_notes.ol) and the one selected
     notes: Map<String, [Any]>,
     note_at: Int,
+    // the filing selected on the Filings tab
+    filing_at: Int,
     drawing: ChartDrawing | (),
     drawing_key: Any,
 }
 
 /// The page before any symbol is opened.
 share fn new_market_page(views: Map<String, Map>, notes: Map<String, [Any]> = #{}) -> MarketPage =
-    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, scroll: 0, answers: 0, lines: [], lines_key: (), notes: notes, note_at: 0, drawing: (), drawing_key: () }
+    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, scroll: 0, answers: 0, lines: [], lines_key: (), notes: notes, note_at: 0, filing_at: 0, drawing: (), drawing_key: () }
 
 /// The view `symbol` was left in, over the one a symbol starts with.
 share fn view_of(page: MarketPage, symbol: String) -> MarketView = { ...FIRST_VIEW, ...(page.views[symbol] ?? {}) }

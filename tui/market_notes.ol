@@ -13,7 +13,7 @@ use tui.chart_drawing { direction_style }
 use tui.common { with_notice, with_undo, store_effect }
 use tui.frame { Span }
 use tui.market_explain { signed_tenths }
-use tui.model { Boot, Model }
+use tui.model { Boot, Model, chart_quote }
 
 /// A note: the moment it is about, the price then, and the words.
 share type Note = { time: Int, price: Float, words: String }
@@ -44,7 +44,7 @@ fn selected_place(model: Model, notes: [Note]) -> Int = clamp(model.market.note_
 share fn new_note_purpose(model: Model) -> String = {
     let drawing = model.market.drawing
     let is_on_point = model.market.view.tab == "chart" && drawing != () && model.chart_cursor != ()
-    let price = (model.quotes[model.detail_symbol] ?? { price: 0.0 }).price
+    let price = (chart_quote(model, model.detail_symbol, "1d") ?? { price: 0.0 }).price
     let (time, then) = if is_on_point => (drawing.quote.times[model.chart_cursor], drawing.quote.points[model.chart_cursor]) else => (model.now, price)
     `${NEW_NOTE}${time}:${then}`
 }

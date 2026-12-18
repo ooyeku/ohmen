@@ -1,5 +1,5 @@
 //! market_tabs: the tabs of a symbol's page, set into its frame's top
-//! edge, and how far a page longer than the window is scrolled. 1 to 6
+//! edge, and how far a page longer than the window is scrolled. 1 to 7
 //! or a click pick one; each symbol comes back on the one it was left on.
 
 use heddle { text_width }
@@ -19,6 +19,7 @@ share let PAGE_TABS: [PageTab] = [
     { name: "peers", label: "Peers", short: "Peers" },
     { name: "risk", label: "Risk", short: "Risk" },
     { name: "notes", label: "Notes", short: "Notes" },
+    { name: "filings", label: "Filings", short: "Filed" },
 ]
 
 // The edge's corner and end.
@@ -43,7 +44,7 @@ fn tab_entries(model: Model, is_short: Bool) -> [(Span, String | ())] = flatten(
     [((if is_short => " " else => "  ", ()), ()), ((to_string(index + 1) + " ", if chosen => "accent" else => "muted"), tab.name), ((words, if chosen => { fg: "fg", underline: true } else => "muted"), tab.name)]
 }))
 
-/// 1 to 6: that tab. A click on the frame's top edge picks the one under
+/// 1 to 7: that tab. A click on the frame's top edge picks the one under
 /// it; a click elsewhere on the page picks none.
 share fn pick_page_tab(boot: Boot, model: Model, message: Message, entries: [(Span, String | ())]) -> (Model, [Map]) = {
     if message.at == () => return (if message.arg < len(PAGE_TABS) => show_tab(boot, model, PAGE_TABS[message.arg].name) else => (model, []))

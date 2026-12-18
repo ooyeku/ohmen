@@ -88,7 +88,7 @@ fn note_lines(model: Model, symbol: String, companies: [Map], width: Int) -> [[S
 }
 
 /// A company's numbers by column name, `()` for one not known.
-fn numbers_of(model: Model, symbol: String, beside: String) -> Map = {
+share fn numbers_of(model: Model, symbol: String, beside: String) -> Map = {
     let quote = chart_quote(model, symbol, "1d")
     let financials = data_of(model.market, "financials", symbol)
     let history = data_of(model.market, "history", symbol)

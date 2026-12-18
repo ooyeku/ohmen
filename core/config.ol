@@ -16,7 +16,7 @@ share type Config = {
     hn: { tabs: [String], stories: Int, refresh_minutes: Int },
     feeds: { refresh_minutes: Int },
     headlines: { enabled: Bool, stories_a_group: Int, refresh_minutes: Int },
-    markets: { watchlist: [String], favourites: [String], refresh_seconds: Int, stale_seconds: Int },
+    markets: { watchlist: [String], favourites: [String], columns: [String], refresh_seconds: Int, stale_seconds: Int, sec_contact: String, fred_key: String },
     weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
     clocks: [Clock],
     watch: { keywords: [String] },
@@ -101,6 +101,15 @@ favourites = []
 refresh_seconds = 30
 # A quote older than this is shown as stale, never as live.
 stale_seconds = 180
+# The table's columns, in order: last, change, percent, week, month, ytd,
+# year, off_high, volume, trend, cap, pe, ev, growth, margin, yield, report.
+columns = [\"last\", \"percent\", \"week\", \"month\", \"ytd\", \"pe\", \"off_high\", \"trend\"]
+# The SEC gives its documents to readers that say who they are. With your
+# name and email here, sent to www.sec.gov and nowhere else, filings open
+# in the reader and insiders' trades are added up. Empty: the browser.
+sec_contact = \"\"
+# A free key from fred.stlouisfed.org, for the days economic figures are due.
+fred_key = \"\"
 
 [weather]
 # Leave latitude and longitude at 0 for no weather.
@@ -132,6 +141,9 @@ animation = true
 # Fetch articles and comments ahead, so the reader opens at once.
 prefetch = true
 "
+
+/// The table's columns until others are chosen.
+share let DEFAULT_TABLE_COLUMNS = ["last", "percent", "week", "month", "ytd", "pe", "off_high", "trend"]
 
 let MOST_CLOCKS = 3
 
@@ -209,6 +221,9 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
         markets: {
             watchlist: string_list_setting(markets.watchlist, "markets.watchlist", [])? |> map(str.to_upper),
             favourites: string_list_setting(markets.favourites, "markets.favourites", [])? |> map(str.to_upper),
+            columns: string_list_setting(markets.columns, "markets.columns", DEFAULT_TABLE_COLUMNS)?,
+            sec_contact: string_setting(markets.sec_contact, "markets.sec_contact", "")?,
+            fred_key: string_setting(markets.fred_key, "markets.fred_key", "")?,
             refresh_seconds: whole_setting(markets.refresh_seconds, "markets.refresh_seconds", 30, 15, 3600)?,
             stale_seconds: whole_setting(markets.stale_seconds, "markets.stale_seconds", 180, 30, 86400)?,
         },

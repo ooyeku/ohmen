@@ -33,6 +33,10 @@ let KEPT_SECONDS = #{
     "peers": 7 * SECONDS_A_DAY,
     "financials": SECONDS_A_DAY,
     "earnings": 12 * SECONDS_AN_HOUR,
+    "filings": 2 * SECONDS_AN_HOUR,
+    "insiders": 12 * SECONDS_AN_HOUR,
+    "movers": 300,
+    "releases": 12 * SECONDS_AN_HOUR,
     // a chart by its range: a day's for a symbol off the watchlist
     "chart:1d": 240,
 }

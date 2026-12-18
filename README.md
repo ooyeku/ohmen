@@ -144,11 +144,22 @@ In Markets:
 | `d` `-` | remove the symbol (`u` brings it back) |
 | `f` | star the symbol: stars sit at the top of the panel |
 | `J` `K` | move a symbol down or up in your order |
-| `s` | sort: by the day's move, by name, or your order |
-| `Enter` | the symbol's page |
+| `[` `]` | the panel's tabs: List, Overview, Table (and a tab for each screen you saved), Filings |
+| `s` | sort: by the day's move, by name, or your order; on the table, by its next column |
+| `S` | on the table, the other way round |
+| `c` | choose the table's columns |
+| `v` | save a screen |
+| `Enter` | the symbol's page, or the filing |
 | `p` | open the Markets layout on this symbol's chart |
+| `←` `→` | the range of that chart |
 
 The list has starred symbols under Favourites and the rest under Watchlist. Each row has the ticker, the name, the last price, the change and the change in percent, and, as the window widens, the day's range as a bar with the price on it, the day's line, and the volume. The panel's title says whether the markets are open, each exchange once when they differ.
+
+Overview has the indices, the 10-year yield, the dollar, the euro, oil and gold, the eleven sectors of the S&P 500 ordered by the day's move with a bar each, the five shares up most and down most as Yahoo lists them, and the economic figures due. Those come from FRED, which needs a free key: put it in config.toml as `fred_key`. Enter opens any symbol's page, on your list or not, and `f` puts it on your list.
+
+Table is your list in columns. `c` opens `:columns last percent week month ytd pe off_high trend` to change; the others are `change`, `year`, `volume`, `cap`, `ev`, `growth`, `margin`, `yield` and `report`, the days to the next report. A click on a heading sorts by it. A screen is a name and conditions on those columns, and gets a tab: `:screen cheap pe < 20 and month > 0`, `:screen large cap > 200B`. `:screen remove cheap` drops it. A symbol whose figure isn't known passes no condition on it.
+
+Filings is what the companies on your list filed with the SEC in the last 30 days, each in a plain line. The SEC gives the documents themselves only to readers that say who they are, so Enter opens one in the browser until you put your name and email in config.toml as `sec_contact`. With it filings open in the reader, and a symbol's page adds up what insiders bought and sold on the market in the last 90 days. ohmen sends it to www.sec.gov and nowhere else.
 
 A symbol's page has the price and the day's move, the range tabs, a large chart and, beside it or under it, the open, the previous close, the day's and the year's range, the volume and the headlines and stories that name the symbol or its company. With no news it shows the next dividend, estimated from the dates of the last ones. A share that reports in another currency, like SAP, also has its listing at home and the exchange rate.
 
@@ -162,13 +173,14 @@ On the page:
 | `↑` `↓` `j` | the previous or next symbol in the list |
 | `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
 | the mouse wheel over the chart | move the cursor |
-| `1` to `6` | the page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes. A click on one works too |
+| `1` to `7` | the page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes, Filings. A click on one works too |
 | `q` | on Financials, the reports by quarter or by year |
 | `s` `p` | on Peers, sort by the next column, or pick the companies |
 | `a` | set an alert, at the price under the cursor when it is up; `:unwatch SAP` ends a symbol's alerts |
 | `E` | write the range's prices, or on Financials the reports, as a CSV file in `exports` in ohmen's data folder |
 | `n` | write a note, for the day under the chart's cursor or for today |
 | `,` `.` `Enter` `x` | on Notes, select a note, change it, delete it (`u` brings it back) |
+| `,` `.` `Enter` `t` | on Filings, select a filing, open it, make a to-do of it |
 | `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |
 | `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
 | `i` | the next study: trend (50 and 200-day averages, or the day's volume-weighted price on 1D), momentum (RSI 14), volatility (Bollinger bands and the average true range), MACD, then none |
@@ -262,6 +274,8 @@ After `:`:
 | `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
 | `unwatch <word or symbol>` | stop watching |
 | `quote add AAPL` / `quote remove AAPL` | the watchlist |
+| `columns last percent pe` | the watchlist table's columns |
+| `screen cheap pe < 20 and month > 0` / `screen remove cheap` | a saved screen of the table |
 | `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
 | `layout reading` | switch layout |
 | `refresh` | refresh everything |
@@ -333,8 +347,11 @@ refresh_minutes = 20
 [markets]
 watchlist = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
 favourites = []         # starred symbols, kept in step with f in Markets
+columns = ["last", "percent", "week", "month", "ytd", "pe", "off_high", "trend"]
 refresh_seconds = 30
 stale_seconds = 180
+sec_contact = ""        # your name and email, to read filings in ohmen
+fred_key = ""           # a free FRED key, for the economic figures due
 
 [weather]
 place = ""

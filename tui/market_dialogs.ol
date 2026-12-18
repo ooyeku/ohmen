@@ -11,7 +11,7 @@ use tui.market_compare { picker_choices, picked_symbols }
 use tui.market_explain { Explanation, explanation, explained_words, signed_tenths }
 use tui.market_page { news_about }
 use tui.market_state { data_of }
-use tui.model { Model }
+use tui.model { Model, chart_quote }
 
 let PICKER_WIDTH = 72
 let PICKER_LINES = 12
@@ -92,7 +92,7 @@ fn part_lines(model: Model, found: Explanation, width: Int) -> [Map] = {
 }
 
 fn headlines_in(model: Model, symbol: String, found: Explanation) -> [Any] = {
-    let quote = model.quotes[symbol]
+    let quote = chart_quote(model, symbol, "1d")
     if quote == () => return []
     take(filter(news_about(model, symbol, quote), (item) => item.time > found.stretch.from && item.time <= found.stretch.to), MOST_HEADLINES)
 }

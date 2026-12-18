@@ -12,9 +12,11 @@ use core.store { save_meta }
 use core.market_data { data_key }
 use core.providers.quotes { QUOTE_RANGES, with_quote_defaults, price_words }
 use fetch.market_source { fetch_chart }
-use tui.model { Boot, Model, Message, MARKET_SORTS, with_rows, selected_row, with_selection_moved, chart_key, panel_key }
+use tui.model { Boot, Model, Message, MARKET_SORTS, with_rows, selected_row, selected_symbol, with_selection_moved, chart_key, chart_quote, panel_key }
 use tui.common { with_notice, store_effect, fetched_value, next_in }
 use tui.market_needs { with_symbol_shown, with_view }
+use tui.market_lists { cycle_table_sort }
+use tui.market_table { is_table_shown }
 use tui.market_page { range_at_column }
 use tui.market_peers { PEER_SORTS }
 use tui.market_state { CHART_STYLES }
@@ -26,7 +28,7 @@ let SORT_WORDS = #{ "custom": "as added", "change": "by the day's move", "name":
 /// Enter on a symbol: its page, as it was left.
 share fn open_market_page(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
-    if row == () => return (model, [])
+    if row == () || row.kind != "quote" => return (model, [])
     (with_symbol_shown(model, row.id), [focus("detail")])
 }
 
@@ -65,7 +67,7 @@ fn choose_range(boot: Boot, model: Model, index: Int) -> (Model, [Map]) = {
 share fn step_symbol(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = {
     let moved = with_selection_moved(model, "markets", step)
     let row = selected_row(moved, "markets")
-    if row == () || row.id == model.detail_symbol => return (moved, [])
+    if row == () || row.kind != "quote" || row.id == model.detail_symbol => return (moved, [])
     (with_symbol_shown(moved, row.id, true), [])
 }
 
@@ -117,7 +119,7 @@ share fn cycle_peer_sort(boot: Boot, model: Model) -> (Model, [Map]) = with_view
 /// a: the command line with an alert started: at the price under the
 /// cursor, or with the price left to type.
 share fn alert_started(model: Model) -> String = {
-    let quote = model.quotes[model.detail_symbol ?? ""]
+    let quote = chart_quote(model, model.detail_symbol, "1d")
     let drawing = model.market.drawing
     if quote == () || drawing == () || model.chart_cursor == () || model.market.view.tab != "chart" => return `watch ${model.detail_symbol} above `
     let level = drawing.quote.points[model.chart_cursor]
@@ -134,6 +136,8 @@ share fn toggle_events(boot: Boot, model: Model) -> (Model, [Map]) = with_view(b
 /// s in Markets: the next order (as added, by the day's move, by name),
 /// kept for next time.
 share fn cycle_sort(boot: Boot, model: Model) -> (Model, [Map]) = {
+    if is_table_shown(model) => return cycle_table_sort(boot, model)
+    if model.market_tab != "list" => return (model, [])
     let sort = next_in(MARKET_SORTS, model.market_sort ?? "custom", 1)
     let (noticed, effects) = with_notice(with_rows({ ...model, market_sort: sort }), "Sorted " + SORT_WORDS[sort])
     (noticed, effects + store_effect(boot, (store) => save_meta(store, "market_sort", sort)))
@@ -172,4 +176,4 @@ share fn with_charts_loading(model: Model, effects: [Map]) -> Model = {
 // The symbol whose chart is on screen: the page's, or the Markets
 // layout's chart panel's.
 fn shown_symbol(model: Model) -> String | () =
-    if model.mode == "detail" => model.detail_symbol else => (selected_row(model, "markets") ?? {}).id
+    if model.mode == "detail" => model.detail_symbol else => selected_symbol(model)

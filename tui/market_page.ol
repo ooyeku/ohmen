@@ -24,6 +24,7 @@ use tui.market_chart { PageLayout, page_layout, event_words, page_rows_shown, RO
 use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
 use tui.market_company { company_figures, financials_lines, earnings_lines }
 use tui.market_state { data_of, peers_of }
+use tui.market_filings { filings_lines }
 use tui.market_notes { notes_lines }
 use tui.market_peers { peers_lines }
 use tui.market_risk { risk_lines }
@@ -51,7 +52,7 @@ share fn range_at_column(column: Int) -> Int | () = {
 
 /// The page for `symbol`, `size` cells big.
 share fn draw_market_page(model: Model, symbol: String, size: (Int, Int)) -> Map = {
-    let day_quote = model.quotes[symbol]
+    let day_quote = chart_quote(model, symbol, "1d")
     let entries = page_title(model, symbol)
     // The facts go when the tabs need their room.
     let facts = if entries_width(entries) + facts_width(day_quote) + TITLE_EDGES > size[0] => [] else => facts_of(day_quote)
@@ -72,7 +73,7 @@ let TITLE_EDGES = 10
 /// The frame's title, each span with the tab it picks: what is drawn and
 /// what a click reads.
 share fn page_title(model: Model, symbol: String) -> [(Span, String | ())] = {
-    let day_quote = model.quotes[symbol]
+    let day_quote = chart_quote(model, symbol, "1d")
     title_entries(model, symbol, if day_quote == () => "" else => day_quote.name, facts_width(day_quote))
 }
 
@@ -84,9 +85,9 @@ fn facts_width(quote: Quote | ()) -> Int = sum([0] + map(facts_of(quote), (span)
 /// when an answer, a price or the minute changes.
 share fn with_tab_lines(model: Model) -> Model = {
     let market = model.market
-    let quote = model.quotes[model.detail_symbol ?? ""]
+    let quote = chart_quote(model, model.detail_symbol, "1d")
     if model.mode != "detail" || market.view.tab == "chart" || quote == () => return model
-    let key = [quote.symbol, market.view, market.answers, quote.fetched_at, model.size, model.now / SECONDS_A_MINUTE, market.errors, market.notes, market.note_at, peer_times(model, quote.symbol)]
+    let key = [quote.symbol, market.view, market.answers, quote.fetched_at, model.size, model.now / SECONDS_A_MINUTE, market.errors, market.notes, market.note_at, market.filing_at, model.config.markets.sec_contact == "", peer_times(model, quote.symbol)]
     if key == market.lines_key => return model
     { ...model, market: { ...market, lines: tab_lines(model, quote.symbol, quote), lines_key: key } }
 }
@@ -104,6 +105,7 @@ fn tab_lines(model: Model, symbol: String, quote: Quote) -> [[Span]] = {
         "peers" => peers_lines(model, symbol, width),
         "risk" => risk_lines(model, symbol, width),
         "notes" => notes_lines(model, symbol, quote),
+        "filings" => filings_lines(model, symbol, width),
         _ => [],
     }
 }

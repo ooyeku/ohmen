@@ -6,10 +6,13 @@
 
 use heddle { task }
 use core.factors { index_for, sector_fund }
+use core.overview { OVERVIEW_INDICES, OVERVIEW_RATES, OVERVIEW_SECTORS, MOVER_LISTS }
 use core.market_data { data_key, kept_seconds, currency_pair, whole_currency }
 use core.store { save_meta }
 use fetch.market_source { fetch_market_data, fetch_chart }
 use tui.market_state { data_of, view_of, peers_of }
+use tui.market_table { table_kinds, is_company_symbol }
+use tui.plan { panel_sizes }
 use tui.model { Boot, Model, Message, chart_key, chart_quote }
 use tui.common { fetched_value, store_effect }
 
@@ -19,13 +22,32 @@ share type Need = { kind: String, symbol: String }
 let CHART_KIND = "chart:"
 let MARKET_TASK = "market:"
 
-/// What the page on screen wants.
+/// What is on screen wants: a symbol's page, or the Markets panel.
+share fn needs_of(model: Model) -> [Need] = if model.mode == "detail" => page_needs(model) else if is_markets_shown(model) => panel_needs(model) else => []
+
+fn is_markets_shown(model: Model) -> Bool = model.market_tab != "list" && (model.mode == "dashboard" || model.mode == "zoom") && panel_sizes(model).markets != ()
+
+// What the Markets panel's tab shows beyond the watchlist's quotes.
+fn panel_needs(model: Model) -> [Need] = match model.market_tab {
+    "overview" => day_needs(model, map(OVERVIEW_INDICES + OVERVIEW_RATES + OVERVIEW_SECTORS, (named) => named.symbol))
+        + map(MOVER_LISTS, (list) => { kind: "movers", symbol: list[0] }) + release_needs(model),
+    "filings" => filing_needs(model),
+    _ => flatten(map(table_kinds(model), (kind) => map(filter(model.watchlist, (symbol) => kind == "history" || is_company_symbol(symbol)), (symbol) => { kind: kind, symbol: symbol }))),
+}
+
+/// The economic figures due, with FRED's key set.
+share fn release_needs(model: Model) -> [Need] = if model.config.markets.fred_key == "" => [] else => [{ kind: "releases", symbol: "US" }]
+
+/// What each company on the watchlist filed.
+share fn filing_needs(model: Model) -> [Need] = map(filter(model.watchlist, is_company_symbol), (symbol) => { kind: "filings", symbol: symbol })
+
+/// What a symbol's page wants.
 share fn page_needs(model: Model) -> [Need] = {
     let symbol = model.detail_symbol
     if model.mode != "detail" || symbol == () => return []
     [{ kind: "history", symbol: symbol }, { kind: "month", symbol: symbol }, { kind: "profile", symbol: symbol }]
         + chart_needs(model, symbol) + home_needs(model, symbol) + compare_needs(model, symbol) + explain_needs(model, symbol) + company_needs(model, symbol)
-        + (if model.market.view.tab == "peers" => peer_needs(model, symbol) else if model.market.view.tab == "risk" => risk_needs(model, symbol) else => [])
+        + (if model.market.view.tab == "peers" => peer_needs(model, symbol) else if model.market.view.tab == "risk" => risk_needs(model, symbol) else if model.market.view.tab == "filings" => filed_needs(model, symbol) else => [])
 }
 
 // The range's chart; a day's comes with the watchlist's quotes.
@@ -51,6 +73,11 @@ fn company_needs(model: Model, symbol: String) -> [Need] = {
     (if index == symbol => [] else => [{ kind: "history", symbol: index }])
         + (if profile == () || profile.sector == "" => [] else => [{ kind: "financials", symbol: symbol }, { kind: "earnings", symbol: symbol }])
 }
+
+// What it filed, and with the SEC's contact set its insiders' trades.
+fn filed_needs(model: Model, symbol: String) -> [Need] =
+    if !is_company_symbol(symbol) => []
+    else => [{ kind: "filings", symbol: symbol }] + (if model.config.markets.sec_contact == "" => [] else => [{ kind: "insiders", symbol: symbol }])
 
 // What a move is split by: the market's and the sector's prices.
 fn explain_needs(model: Model, symbol: String) -> [Need] = {
@@ -98,7 +125,7 @@ fn risk_needs(model: Model, symbol: String) -> [Need] = {
 
 /// `model` with what its page needs marked as asked for, and the fetches.
 share fn with_needs_asked(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let due = filter(col.unique(page_needs(model)), (need) => is_due(model, need))
+    let due = a_few_at_a_time(model, filter(col.unique(needs_of(model)), (need) => is_due(model, need)))
     if len(due) == 0 => return (model, [])
     let keys = map(due, (need) => data_key(need.kind, need.symbol))
     let market = model.market
@@ -108,6 +135,16 @@ share fn with_needs_asked(boot: Boot, model: Model) -> (Model, [Map]) = {
     let loading = market.loading + filter(keys, (key) => !str.starts_with(key, CHART_KIND))
     ({ ...model, market: { ...market, asked: asked, errors: errors, loading: loading } }, map(due, (need) => need_effect(boot, model, need)))
 }
+
+// The SEC asks for few requests a second, so a list of companies is asked
+// about a few at a time; each answer's turn asks for the next.
+fn a_few_at_a_time(model: Model, due: [Need]) -> [Need] = {
+    let asking = len(filter(model.market.loading, (key) => str.starts_with(key, "filings ")))
+    let from_sec = filter(due, (need) => need.kind == "filings")
+    filter(due, (need) => need.kind != "filings") + take(from_sec, max(0, MOST_ASKED_OF_SEC - asking))
+}
+
+let MOST_ASKED_OF_SEC = 3
 
 fn is_due(model: Model, need: Need) -> Bool = {
     let key = data_key(need.kind, need.symbol)
@@ -136,7 +173,16 @@ share fn on_market_fetched(model: Model, message: Message) -> (Model, [Map]) = {
         Err(why) => { ...settled, errors: map_set(market.errors, key, why) },
         Ok(kept) => { ...settled, data: map_set(market.data, data_key(kept.kind, kept.symbol), kept) },
     }
-    ({ ...model, market: changed }, [])
+    (with_movers_priced({ ...model, market: changed }, message), [])
+}
+
+// A mover's page opens on the price its list gave until its own comes.
+fn with_movers_priced(model: Model, message: Message) -> Model = match fetched_value(message, ["kind", "value"]) {
+    Ok(kept) if kept.kind == "movers" => {
+        let is_bare = (quote) => len((model.charts[chart_key(quote.symbol, "1d")] ?? { points: [] }).points) == 0
+        { ...model, charts: fold(filter(kept.value, is_bare), model.charts, (all, quote) => map_set(all, chart_key(quote.symbol, "1d"), quote)) }
+    },
+    _ => model,
 }
 
 /// r on a symbol's page: everything it shows is asked for again.
@@ -152,7 +198,7 @@ share fn with_symbol_shown(model: Model, symbol: String, keeps_range: Bool = fal
     let view = if keeps_range => { ...left, tab: model.market.view.tab } else => left
     { ...model, mode: "detail", detail_symbol: symbol, chart_cursor: (),
       quote_range: if keeps_range => model.quote_range else => left_range ?? model.quote_range,
-      market: { ...model.market, view: view, scroll: 0, note_at: 0, anchor: () } }
+      market: { ...model.market, view: view, scroll: 0, note_at: 0, filing_at: 0, anchor: () } }
 }
 
 /// The page's view changed by `changes` and remembered for its symbol.

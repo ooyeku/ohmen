@@ -343,3 +343,57 @@ test "prices and reports as comma-separated values" {
     assert(str.starts_with(str.lines(prices_csv({ ...quote, range: "1y" }, 0))[1], "2026-12-18,1"))
     assert_eq(str.lines(reports_csv(unwrap(parse_financials(YAHOO_SERIES)), true))[0], "in EUR,2025-12-31")
 }
+
+use core.overview { parse_movers }
+use core.providers.filings { NO_TRADES, parse_filings, with_insider_report }
+use core.providers.releases { parse_release_days, parse_last_reading, MAIN_RELEASES }
+use core.screens { parse_screen, meets_screen }
+use fetch.net { with_access }
+
+test "a company's filings are listed in plain words, its insiders' reports apart" {
+    let filed = unwrap(parse_filings(fixture("sec_filings_crm.json"), "0001108524"))
+    assert_eq(map(filed.filings, (filing) => (filing.form, filing.words)), [
+        ("10-Q", "Quarterly report to 2026-10-31"), ("8-K", "Results"), ("8-K", "A disclosure to investors"),
+        ("DEF 14A", "Proxy statement for the shareholders' meeting"), ("10-K", "Annual report to 2026-01-31"),
+    ])
+    assert_eq(first(filed.filings).url, "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000260/crm-20261031.htm")
+    assert_eq(len(filed.insider_reports), 2)
+    assert(str.ends_with(first(filed.insider_reports).url, "/000110852426000266/form4.xml"), "the data, without the folder of the page made from it")
+}
+
+test "an insider's trades on the market are added up; a grant is none" {
+    let trade = (code, shares, price) => `<nonDerivativeTransaction><transactionCoding><transactionFormType>4</transactionFormType><transactionCode>${code}</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>${shares}</value></transactionShares><transactionPricePerShare><value>${price}</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction>`
+    let trades = with_insider_report(NO_TRADES, "<ownershipDocument>" + trade("S", "100", "250.5") + trade("A", "900", "0") + trade("P", "10", "200") + "</ownershipDocument>")
+    assert_eq((trades.sold, trades.sold_value, trades.bought_value, trades.reports), (100.0, 25050.0, 2000.0, 1))
+}
+
+test "a screen is a name and conditions on the table's columns; an unknown value meets none" {
+    let screen = unwrap(parse_screen("cheap pe < 20 and cap > 200B", ["pe", "cap"]))
+    assert_eq(screen.name, "cheap")
+    assert(meets_screen(screen, #{ "pe": 12.0, "cap": 300000000000.0 }))
+    assert(!meets_screen(screen, #{ "pe": 12.0, "cap": 100000000000.0 }))
+    assert(!meets_screen(screen, #{ "cap": 300000000000.0 }))
+    assert(str.contains(show(parse_screen("cheap price < 20", ["pe"])), "price is no column"))
+    assert(is_err(parse_screen("cheap pe", ["pe"])))
+}
+
+test "the main economic releases are kept, with what they last said" {
+    let days = unwrap(parse_release_days("{\"release_dates\": [{\"release_id\": 10, \"release_name\": \"Consumer Price Index\", \"date\": \"2027-01-13\"}, {\"release_id\": 50, \"release_name\": \"Employment Situation\", \"date\": \"2027-01-08\"}, {\"release_id\": 7, \"release_name\": \"Coinbase Cryptocurrencies\", \"date\": \"2027-01-02\"}]}"))
+    assert_eq(map(days, (release) => release.label), ["Jobs and unemployment", "Consumer prices"])
+    assert_eq(parse_last_reading("{\"observations\": [{\"date\": \"2026-11-01\", \"value\": \"2.7431\"}]}", MAIN_RELEASES[0]), "2.7% on the year")
+    assert_eq(parse_last_reading("{\"observations\": [{\"date\": \"2026-11-01\", \"value\": \".\"}]}", MAIN_RELEASES[0]), "")
+}
+
+test "the SEC's contact goes to its documents only, and FRED's key never into an error" {
+    let echo = (url, headers) => Err(url + " " + show(headers["user-agent"] ?? "none"))
+    let get = with_access(echo, "A Reader reader@example.com", "secret")
+    assert(str.contains(show(get("https://www.sec.gov/Archives/x.htm", #{})), "reader@example.com"))
+    assert(!str.contains(show(get("https://data.sec.gov/submissions/x.json", #{})), "reader@example.com"))
+    assert(!str.contains(show(get("https://api.stlouisfed.org/fred/releases/dates?file_type=json", #{})), "secret"))
+}
+
+test "the day's movers come with a price and no chart" {
+    let movers = unwrap(parse_movers(fixture("yahoo_day_gainers.json"), NOW))
+    assert_eq(len(movers), 3)
+    assert(all(movers, (quote) => quote.change_percent > 0.0 && quote.price > 0.0 && len(quote.points) == 0))
+}

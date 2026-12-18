@@ -57,16 +57,21 @@ fn remove_symbols(boot: Boot, model: Model, symbols: [String]) -> (Model, [Map])
 /// d: remove the symbol under the cursor.
 share fn remove_selected_symbol(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
-    if row == () => (model, []) else => remove_symbols(boot, model, [row.id])
+    if row == () || row.kind != "quote" => (model, [])
+    else if !contains(model.watchlist, row.id) => with_notice(model, `${row.id} is not on your list`)
+    else => remove_symbols(boot, model, [row.id])
 }
 
 /// f: star the symbol under the cursor, or take its star away.
 share fn toggle_favourite(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
     if row == () => return (model, [])
+    if row.kind != "quote" => return (model, [])
+    // a symbol of the Overview's joins the list when it is starred
+    let watchlist = if contains(model.watchlist, row.id) => model.watchlist else => model.watchlist + [row.id]
     let starred = contains(model.favourites, row.id)
     let favourites = if starred => filter(model.favourites, (symbol) => symbol != row.id) else => model.favourites + [row.id]
-    set_watchlist(boot, model, model.watchlist, if starred => `${row.id} unstarred` else => `${row.id} starred`, favourites)
+    set_watchlist(boot, model, watchlist, if starred => `${row.id} unstarred` else => `${row.id} starred`, favourites)
 }
 
 /// J and K: move a starred symbol down or up among the stars.
@@ -84,7 +89,7 @@ share fn move_favourite(boot: Boot, model: Model, step: Int) -> (Model, [Map]) =
 /// p: the chart the Markets layout opens on.
 share fn pin_chart(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = selected_row(model, "markets")
-    if row == () => return (model, [])
+    if row == () || row.kind != "quote" => return (model, [])
     let (noticed, effects) = with_notice({ ...model, chart_symbol: row.id }, `The Markets layout opens on ${row.id}`)
     (noticed, effects + store_effect(boot, (store) => save_meta(store, "chart_symbol", row.id)))
 }

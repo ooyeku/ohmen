@@ -21,6 +21,7 @@ use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
+use core.screens { Screen }
 
 /// What main.ol reads before the first frame: the settings, the clock,
 /// what the store holds, and the way to the network (`get`, a fixture's
@@ -73,6 +74,9 @@ share type Row = {
     is_new: Bool,
     ids: [String],
     sources: Int,
+    // what a row of the Markets panel's other tabs shows: a symbol's
+    // values by column, a sector's widest move, a filing, a release
+    data: Any,
 }
 
 /// What the reader shows: an article's page or a story's comments.
@@ -143,6 +147,13 @@ share type Model = {
     // a symbol's page: how its chart is drawn and the data behind it
     market: MarketPage,
     market_sort: String,
+    // the Markets panel's tab: "list", "overview", "table", "filings" or
+    // a screen's ("screen:cheap"); the table's order, the screens saved,
+    // and what the rows of a tab but the list were worked out from
+    market_tab: String,
+    table_sort: { column: String, is_reversed: Bool },
+    screens: [Screen],
+    market_rows_key: Any,
     // the System view's samples, history, table and dialogs
     system: SystemState,
     // the columns' shares (thousandths) where a gutter was dragged, by
@@ -239,7 +250,7 @@ share fn panel_of_key(key: Any) -> String | () = {
 
 // Row kinds a selection can rest on; the others (a group's heading, a
 // divider) are skipped over.
-let SELECTABLE_KINDS = ["item", "story", "quote", "todo"]
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing"]
 let SECONDS_A_MINUTE = 60
 
 /// The first model, from what main.ol read before the first frame:
@@ -273,6 +284,10 @@ share fn new_model(boot: Boot) -> Model = {
         chart_cursor: (),
         market: new_market_page(meta.market_views ?? #{}, meta.market_notes ?? #{}),
         market_sort: meta.market_sort ?? "custom",
+        market_tab: "list",
+        table_sort: meta.table_sort ?? { column: "", is_reversed: false },
+        screens: meta.screens ?? [],
+        market_rows_key: (),
         system: new_system_state(meta.process_sort ?? "cpu"),
         splits: meta.splits ?? #{},
         resizing: (),
@@ -364,7 +379,8 @@ share fn with_rows(unworded: Model) -> Model = {
         "hn": hn_rows(model),
         "headlines": if model.headline_key == headline_key(model) => model.rows.headlines ?? [] else => headline_rows(model),
         "feeds": feed_rows(model),
-        "markets": market_rows(model),
+        // the other tabs' rows are worked out by tui/market_lists.ol
+        "markets": if model.market_tab == "list" => market_rows(model) else => model.rows.markets ?? [],
         "todos": todo_rows(model),
         // The System panel is a summary, not a list; its view has its own table.
         "system": [],
@@ -397,6 +413,13 @@ share fn selected_row(model: Model, panel: String) -> Row | () = {
     let rows = model.rows[panel] ?? []
     let index = model.at[panel] ?? 0
     if index >= 0 && index < len(rows) && contains(SELECTABLE_KINDS, rows[index].kind) => rows[index] else => ()
+}
+
+/// The symbol Markets' selection is on: a row's own, or whose filing it
+/// is; `()` for neither.
+share fn selected_symbol(model: Model) -> String | () = {
+    let row = selected_row(model, "markets")
+    if row == () => () else if row.kind == "filing" => row.text else => row.id
 }
 
 /// The item a panel's selection is on (an HN story, a feed's entry, a
@@ -591,7 +614,8 @@ fn matches_text(model: Model, panel: String, text: String) -> Bool = {
 
 fn row_identity(row: Row) -> String = row.id ?? row.text ?? ""
 
-fn index_of_selection(rows: [Row], identity: String | ()) -> Int = {
+/// Where a list's selection is: on the row it was on, else the first.
+share fn index_of_selection(rows: [Row], identity: String | ()) -> Int = {
     if identity != () => {
         for (index, row) in enumerate(rows) {
             if row_identity(row) == identity && contains(SELECTABLE_KINDS, row.kind) => return index

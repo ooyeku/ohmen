@@ -1,0 +1,56 @@
+{
+ "finance": {
+  "result": [
+   {
+    "id": "day_gainers",
+    "quotes": [
+     {
+      "currency": "USD",
+      "exchange": "NYQ",
+      "regularMarketChangePercent": 13.663538,
+      "marketState": "REGULAR",
+      "shortName": "BlackBerry Limited",
+      "regularMarketChange": 1.6000004,
+      "regularMarketTime": 1797609685,
+      "regularMarketPrice": 13.31,
+      "regularMarketVolume": 29249142,
+      "regularMarketPreviousClose": 11.71,
+      "fullExchangeName": "NYSE",
+      "longName": "BlackBerry Limited",
+      "symbol": "BB"
+     },
+     {
+      "currency": "USD",
+      "exchange": "NGM",
+      "regularMarketChangePercent": 11.280899,
+      "marketState": "REGULAR",
+      "shortName": "Quantinuum Inc.",
+      "regularMarketChange": 6.569996,
+      "regularMarketTime": 1797609683,
+      "regularMarketPrice": 64.81,
+      "regularMarketVolume": 2119154,
+      "regularMarketPreviousClose": 58.24,
+      "fullExchangeName": "NasdaqGM",
+      "longName": "Quantinuum Inc.",
+      "symbol": "QNT"
+     },
+     {
+      "currency": "USD",
+      "exchange": "NCM",
+      "regularMarketChangePercent": 10.2222185,
+      "marketState": "REGULAR",
+      "shortName": "Rigetti Computing, Inc.",
+      "regularMarketChange": 1.1499996,
+      "regularMarketTime": 1797609685,
+      "regularMarketPrice": 12.4,
+      "regularMarketVolume": 11440170,
+      "regularMarketPreviousClose": 11.25,
+      "fullExchangeName": "NasdaqCM",
+      "longName": "Rigetti Computing, Inc.",
+      "symbol": "RGTI"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -25,3 +25,22 @@ share fn web_get(url: String, headers: Map = #{}) -> Result<Response, String> = 
 
 /// The body of a response that went well, or `Err` naming the status.
 share fn body_of(response: Response) -> Result<String, String> = if response.status >= 200 && response.status < 300 => Ok(response.body) else => Err(`HTTP ${response.status}`)
+
+// The SEC's documents, which it gives only to readers that say who they
+// are, and FRED, which wants a key.
+let SEC_DOCUMENTS = "https://www.sec.gov/"
+let FRED_API = "https://api.stlouisfed.org/"
+
+/// `get` with what two sources ask for, when the settings have it: the
+/// contact the SEC wants in the user agent, sent to www.sec.gov and
+/// nowhere else, and FRED's key, kept out of any error's words.
+share fn with_access(get: (String, Map) -> Result<Response, String>, sec_contact: String, fred_key: String) -> (String, Map) -> Result<Response, String> = {
+    if sec_contact == "" && fred_key == "" => return get
+    (url, headers) =>
+        if sec_contact != "" && str.starts_with(url, SEC_DOCUMENTS) => get(url, map_merge(headers, #{ "user-agent": "ohmen/0.1 " + sec_contact }))
+        else if fred_key != "" && str.starts_with(url, FRED_API) => match get(url + "&api_key=" + fred_key, headers) {
+            Err(why) => Err(str.replace(show(why), fred_key, "(key)")),
+            answer => answer,
+        }
+        else => get(url, headers)
+}

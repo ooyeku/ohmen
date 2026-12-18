@@ -5,8 +5,10 @@
 
 use core.market_data { KeptData, kept_seconds, history_url, month_url, parse_history, parse_month, peers_url, parse_peers, company_profile }
 use core.providers.quotes { Quote, yahoo_search_url }
-use core.providers.filings { Earnings, NO_FILINGS, company_search_url, parse_company_number, earnings_url, filings_url, parse_quarters, parse_reports }
+use core.overview { movers_url, parse_movers }
+use core.providers.filings { Earnings, CompanyFilings, InsiderTrades, NO_FILINGS, NOTHING_FILED, NO_TRADES, company_search_url, parse_company_number, earnings_url, filings_url, parse_quarters, parse_reports, parse_filings, with_insider_report }
 use core.providers.fundamentals { financials_url, parse_financials, reporting_currency_url, parse_reporting_currency }
+use core.providers.releases { EconomicRelease, MAIN_RELEASES, release_days_url, parse_release_days, last_reading_url, parse_last_reading }
 use core.store { save_market_data, load_market_data }
 use fetch.markets { QuotesFetched, fetch_quotes }
 use fetch.net { Response, body_of }
@@ -54,6 +56,10 @@ fn fetch_kind(get: Getter, kind: String, symbol: String, currency: String, now: 
     "financials" => parse_financials(text_at(get, financials_url(symbol))?),
     "earnings" => fetch_earnings(get, symbol),
     "profile" => fetch_profile(get, symbol, currency),
+    "filings" => fetch_filings(get, symbol),
+    "insiders" => fetch_insiders(get, symbol, now),
+    "movers" => parse_movers(text_at(get, movers_url(symbol))?, now),
+    "releases" => fetch_releases(get, now),
     _ => Err("no source for " + kind),
 }
 
@@ -66,6 +72,38 @@ fn fetch_earnings(get: Getter, symbol: String) -> Result<Earnings, String> = {
     let reports = parse_reports(text_at(get, filings_url(number))?)?
     let quarters = if reports.is_abroad => [] else => parse_quarters(text_at(get, earnings_url(number))?)?
     Ok({ quarters: quarters, reports: reports.moments, is_abroad: reports.is_abroad })
+}
+
+fn fetch_filings(get: Getter, symbol: String) -> Result<CompanyFilings, String> = {
+    if str.contains(symbol, ".") => return Ok(NOTHING_FILED)
+    let number = parse_company_number(text_at(get, company_search_url(symbol))?, symbol)
+    if number == "" => Ok(NOTHING_FILED) else => parse_filings(text_at(get, filings_url(number))?, number)
+}
+
+// The insiders' trades of the last three months, a report at a time: the
+// SEC asks for no more than ten requests a second.
+fn fetch_insiders(get: Getter, symbol: String, now: Int) -> Result<InsiderTrades, String> = {
+    let filed = fetch_filings(get, symbol)?
+    let recent = filter(filed.insider_reports, (report) => report.moment > now - INSIDER_SECONDS)
+    let mut trades = NO_TRADES
+    for report in recent {
+        trades = with_insider_report(trades, text_at(get, report.url)?)
+        time.sleep(SEC_PAUSE_MS)
+    }
+    Ok(trades)
+}
+
+/// How far back the insiders' trades go.
+share let INSIDER_SECONDS = 90 * 86400
+let SEC_PAUSE_MS = 120
+
+// The main releases ahead, each with its last figure. A figure that does
+// not come leaves its day.
+fn fetch_releases(get: Getter, now: Int) -> Result<[EconomicRelease], String> = {
+    let due = parse_release_days(text_at(get, release_days_url(now))?)?
+    let readings = fold(filter(MAIN_RELEASES, (release) => any(due, (each) => each.label == release.label)), #{}, (all, release) =>
+        map_set(all, release.label, parse_last_reading(unwrap_or(text_at(get, last_reading_url(release)), ""), release)))
+    Ok(map(due, (release) => { ...release, reading: readings[release.label] ?? "" }))
 }
 
 // The company and, when it reports in another currency than it trades

@@ -15,12 +15,13 @@ use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.market_notes { is_note_purpose, note_prompt }
-use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row }
+use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol }
 use tui.frame { lit_if, framed, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_dialogs { draw_market_dialogs }
+use tui.market_lists { market_tabs, market_tab_row }
 use tui.market_page { draw_market_page }
 use tui.help { draw_help }
 use tui.hints { Hint, hints_for, hints_key, hint_spans, kept_hints, spans_of_hint, HINT_GAP_WORDS }
@@ -70,7 +71,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     "reader" => {
         let reader = model.reader
         let item = model.items[reader.item_id] ?? reader.item
-        let panel = PANEL_TITLES[if item.kind == "hn" => "hn" else if item.kind == "headline" => "headlines" else => "feeds"]
+        let panel = PANEL_TITLES[if item.kind == "hn" => "hn" else if item.kind == "headline" => "headlines" else if item.kind == "filing" => "markets" else => "feeds"]
         let what = if reader.kind == "discussion" => "Comments" else => "Article"
         [panel, item.title, what]
     },
@@ -311,7 +312,7 @@ share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) ->
     panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, model.market_sort, if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else => (), if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 // The row the pointer lights in `panel`: none on the selected row, which
@@ -322,8 +323,7 @@ fn lit_hover(model: Model, panel: String) -> Int | () =
 fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let focused = model.focus == panel
     if panel == "chart" => {
-        let row_entry = selected_row(model, "markets")
-        let symbol = if row_entry == () => model.chart_symbol else => row_entry.id
+        let symbol = selected_symbol(model) ?? model.chart_symbol
         return draw_chart_panel(model, symbol, (width, height), false)
     }
     if panel == "system" => {
@@ -338,12 +338,15 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let row_width = framed_row_width(width) - MARKER_WIDTH
     let hovered = if model.hover != () && model.hover.place == panel => model.hover.index else => ()
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
-        else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at, panel_rows_key(model, panel, width, height))
-        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
+        else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, panel_row(model, panel, rows[index], row_width), row_width), at, panel_rows_key(model, panel, width, height))
+        else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(panel_row(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
     let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel, width), (entry) => entry[0])
     let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
     framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
 }
+
+fn panel_row(model: Model, panel: String, entry: Row, width: Int) -> [(String, Any)] =
+    if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width) else => row_content(model, panel, entry, width)
 
 // The columns a list's marker takes: "› " on the selected row.
 let MARKER_WIDTH = 2
@@ -418,7 +421,11 @@ share type TabEntry = ((String, Any), String | ())
 let TAB_EDGES = 8
 let EARLIER_TABS_WIDTH = 2
 
-fn chosen_tab(model: Model, panel: String) -> String = if panel == "hn" => model.hn_tab else => model.feed_folder
+fn chosen_tab(model: Model, panel: String) -> String = match panel {
+    "hn" => model.hn_tab,
+    "markets" => model.market_tab,
+    _ => model.feed_folder,
+}
 
 // Each tab as its spans.
 fn panel_tabs(model: Model, panel: String) -> [[TabEntry]] = match panel {
@@ -435,6 +442,7 @@ fn panel_tabs(model: Model, panel: String) -> [[TabEntry]] = match panel {
             [(("  ", ()), ()), ((if folder == "" => "All" else => folder, style), folder)] + count
         })
     },
+    "markets" => map(market_tabs(model), ((tab, label)) => [(("  ", ()), ()), ((label, if tab == model.market_tab => { fg: "fg", underline: true } else => "muted"), tab)]),
     _ => [],
 }
 
@@ -464,7 +472,7 @@ fn late_words(model: Model) -> [(String, Any)] = {
 // exchange's in `width` cells, as many as fit.
 fn market_words(model: Model, width: Int) -> [(String, Any)] = {
     let quotes = filter(map(model.watchlist, (symbol) => model.quotes[symbol]), (quote) => quote != ())
-    let sorted = match model.market_sort { "change" => [("by move  ", "accent")], "name" => [("by name  ", "accent")], _ => [] }
+    let sorted = if model.market_tab != "list" => [] else => match model.market_sort { "change" => [("by move  ", "accent")], "name" => [("by name  ", "accent")], _ => [] }
     let states = col.unique(map(quotes, (quote) => quote.market_state))
     if len(states) <= 1 => return sorted + map(states, (state) => (market_state_words(state), "muted"))
     let exchanges = col.unique(map(quotes, (quote) => quote.exchange))

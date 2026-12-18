@@ -29,10 +29,14 @@ fn fixture_get(url, headers) =
     else if str.contains(url, "/item/9001.json") => ok_response("{\"id\": 9001, \"type\": \"comment\", \"by\": \"ada\", \"text\": \"Nice\", \"time\": 1797350100}")
     else if str.contains(url, "hn.algolia.com") => ok_response(fixture("hn_algolia_search.json"))
     else if url == FEED_URL => ok_response(fixture("rss.xml"))
+    else if str.contains(url, "screener/predefined") => ok_response(fixture("yahoo_day_gainers.json"))
     else if str.contains(url, "query1.finance.yahoo.com") && !str.contains(url, "ZZZQ") => ok_response(fixture("yahoo_chart_aapl.json"))
     else if str.contains(url, "finance/search?q=apple") => ok_response(fixture("yahoo_search_apple.json"))
     else if str.contains(url, "finance/search?q=") => ok_response("{\"count\": 0, \"quotes\": []}")
     else if str.contains(url, "query1.finance.yahoo.com") && str.contains(url, "ZZZQ") => Ok({ status: 404, body: "{\"chart\": {\"result\": null, \"error\": {\"code\": \"Not Found\", \"description\": \"No data found, symbol may be delisted\"}}}", headers: #{} })
+    else if str.contains(url, "efts.sec.gov") => ok_response(if str.ends_with(url, "=AAPL") => "{\"hits\": {\"hits\": [{\"_id\": \"1108524\", \"_source\": {\"tickers\": \"AAPL\"}}]}}" else => "{\"hits\": {\"hits\": []}}")
+    else if str.contains(url, "data.sec.gov/submissions") => ok_response(fixture("sec_filings_crm.json"))
+    else if str.contains(url, "www.sec.gov/Archives") => if str.contains(headers["user-agent"] ?? "", "@") => ok_response("<html><body><p>The quarterly report itself.</p></body></html>") else => Ok({ status: 403, body: "", headers: #{} })
     else if str.contains(url, "api.open-meteo.com") => ok_response(fixture("open_meteo.json"))
     else => Ok({ status: 404, body: "", headers: #{} })
 
@@ -1149,4 +1153,69 @@ test "z on the System panel opens the full page at every size: tiles, detail and
         assert(!str.contains(words, "enter for more"))
         assert_eq((page |> press("z")).model().mode, "dashboard")
     }
+}
+
+fn symbols_shown(screen) = map(filter(screen.model().rows.markets, (entry) => entry.kind == "quote"), (entry) => entry.id)
+
+test "Markets has an overview: indices, rates, sectors by their move, the day's movers; Enter opens any of them" {
+    let overview = started() |> press("4") |> press("z") |> press("]") |> settle()
+    assert_eq(overview.model().market_tab, "overview")
+    let text = overview.text()
+    assert(str.contains(text, "Nasdaq") && str.contains(text, "10-year yield"), text)
+    assert_eq(len(symbols_shown(overview)), 5 + 5 + 11 + 6)
+    assert(any(overview.model().rows.markets, (entry) => entry.kind == "note" && str.contains(entry.text, "fred_key")), "without a key it says how to have the economic figures")
+    let mover = overview |> press("G")
+    let page = mover |> press("enter") |> settle()
+    assert_eq(page.model().mode, "detail")
+    assert_eq(page.model().detail_symbol, last(symbols_shown(overview)))
+    assert_eq((page |> press("esc")).model().market_tab, "overview")
+}
+
+test "the watchlist as a table: s sorts it by its columns, S turns it round, a heading click sorts too" {
+    let table = started() |> press("4") |> press("z") |> press("]") |> press("]") |> settle()
+    assert(str.contains(table.text(), "Off high"), table.text())
+    assert_eq(len(symbols_shown(table)), len(table.model().watchlist))
+    let sorted = table |> press("s")
+    assert_eq(sorted.model().table_sort, { column: "last", is_reversed: false })
+    assert((sorted |> press("S")).model().table_sort.is_reversed)
+    let (x, y) = find(table, "1M")
+    assert_eq((table |> click((x, y))).model().table_sort.column, "month")
+    let columns = table |> press(":") |> type("columns last volume") |> press("enter")
+    assert(str.contains(columns.text(), "Volume") && !str.contains(columns.text(), "Off high"))
+}
+
+test "a screen is a tab of the table with the symbols that pass it, until it is dropped" {
+    let markets = started() |> press("4") |> press("z")
+    let screened = markets |> press("v") |> type("rising percent > 50") |> press("enter") |> settle()
+    assert_eq(screened.model().market_tab, "screen:rising")
+    assert_eq(symbols_shown(screened), [])
+    assert(str.contains(screened.text(), "None of your symbols has percent > 50 now"))
+    let falling = screened |> press("v") |> type("falling percent < 0") |> press("enter") |> settle()
+    assert_eq(len(symbols_shown(falling)), len(falling.model().watchlist))
+    let dropped = falling |> press(":") |> type("screen remove rising") |> press("enter")
+    assert_eq(map(dropped.model().screens, (screen) => screen.name), ["falling"])
+}
+
+test "Filings lists what the watchlist filed; a filing opens in the browser, or in the reader with the SEC's contact set" {
+    let filings = started() |> press("4") |> press("z") |> press("[") |> settle()
+    assert(str.contains(filings.text(), "Quarterly report to 2026-10-31"), filings.text())
+    let browsed = filings |> press("enter")
+    assert(any(performed(browsed), (effect) => effect.tag == "opened"))
+    assert_eq(len((filings |> press("t")).model().todos), 1)
+    let config = default_config()
+    let with_contact = ohmen_program({ ...TEST_BOOT, config: { ...config, markets: { ...config.markets, sec_contact: "A Reader reader@example.com" } } })
+    let read = drive(with_contact, #{ "size": (120, 40), "effects": STUBS }) |> settle() |> press("4") |> press("z") |> press("[") |> settle() |> press("enter") |> settle()
+    assert_eq(read.model().mode, "reader")
+    assert(str.contains(read.text(), "The quarterly report itself."), read.text())
+}
+
+test "7 on a company's page is what it filed and its insiders; . and Enter open one" {
+    let markets = started() |> press("4")
+    let page = fold(0..len(filter(take(markets.model().rows.markets, col.index_of(map(markets.model().rows.markets, (entry) => entry.id), "AAPL")), (entry) => entry.kind == "quote")), markets, (screen, unused) => screen |> press("j")) |> press("enter") |> settle() |> press("7") |> settle()
+    let text = page.text()
+    assert(str.contains(text, "Insiders, 90 days") && str.contains(text, "2 reports of trades") && str.contains(text, "Results"), text)
+    let next = page |> press(".")
+    assert_eq(next.model().market.filing_at, 1)
+    assert(any(performed(next |> press("enter")), (effect) => effect.tag == "opened"))
+    assert_eq(len((next |> press("t")).model().todos), 1)
 }

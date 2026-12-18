@@ -45,12 +45,12 @@ let LIST_VERBS = #{
 // A run of digits that do one thing is one line.
 let DIGIT_WORDS = #{
     "focus_panel": "Focus a panel: its number is before its title",
-    "page.tab": "The page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes",
+    "page.tab": "The page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes, Filings",
     "reader.link": "Open that numbered link",
 }
 
 // The symbol page's tabs that have keys of their own.
-let PAGE_GROUPS = [("financials", "On Financials"), ("peers", "On Peers"), ("notes", "On Notes")]
+let PAGE_GROUPS = [("financials", "On Financials"), ("peers", "On Peers"), ("notes", "On Notes"), ("filings", "On Filings")]
 
 // ── which tab ───────────────────────────────────────────────────────
 
