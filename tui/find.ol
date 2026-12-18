@@ -6,10 +6,12 @@
 //! empty. Tab narrows the panel to the query instead: the panel's own
 //! filter.
 
+use tui.page_topics { open_topics, topics_of }
+use tui.page_today { open_today }
 use heddle { task, focus, input_state, input_edit, input_value }
 use core.search { Candidate, Found, SearchQuery, SEARCH_SCOPES, parse_search, fts_expression, ranked, in_scope, grouped }
 use core.store { search_candidates, save_meta }
-use tui.model { Boot, Model, Message, panel_key, with_rows, with_selected_index, home_key }
+use tui.model { Boot, Model, Message, panel_key, with_rows, with_selected_index, home_key, is_page }
 use tui.common { store_effect }
 
 /// The search box: what is typed, the answer for it, the recent
@@ -59,11 +61,25 @@ fn with_input(boot: Boot, model: Model, input: Map) -> (Model, [Map]) = {
 fn find_effect(boot: Boot, model: Model, text: String) -> Map = {
     let query = parse_search(text)
     let store = boot.store
+    let places = filter(page_candidates(model), (candidate) => in_scope(query, candidate.kind))
     task("find.found", () => {
         let kinds = if query.scope == () => () else => SEARCH_SCOPES[query.scope]
         let candidates = if store != () => search_candidates(store, query.words, fts_expression(query.words), MOST_CANDIDATES, kinds) else => held_candidates(model, query)
-        { text: text, found: ranked(candidates, query, MOST_FOUND) }
+        { text: text, found: ranked(places + candidates, query, MOST_FOUND) }
     }, { key: "find" })
+}
+
+// The pages and the topics followed, by what one would call them. `ref`
+// is the page's name and the tab to open.
+fn page_candidates(model: Model) -> [Candidate] = {
+    let place = (kind, ref, title, words) => { kind: kind, ref: ref, title: title, words: words, state: "", time: 0 }
+    [
+        place("view", "today:brief", "Today", "brief home morning day"),
+        place("view", "today:agenda", "Agenda", "today calendar week month due"),
+        place("view", "today:weather", "Weather", "today forecast rain"),
+        place("view", "topics:topics", "Topics", "watched words industries industry follow"),
+        place("view", "topics:saved", "Saved", "topics library reading queue later highlights"),
+    ] + map(topics_of(model), (topic) => place("topic", "topics:topic:" + topic.name, topic.name, str.join(topic.words, " ")))
 }
 
 /// What the model holds, as candidates: its items, to-dos and symbols.
@@ -117,14 +133,16 @@ share fn open_found(boot: Boot, model: Model, index: Any, open_item: Opener) -> 
     let searches = take(col.unique([str.trim(box.query)] + (model.searches ?? [])), MOST_RECENT)
     let kept = store_effect(boot, (store) => save_meta(store, "searches", searches))
     let (closed, close_effects) = close_find({ ...model, searches: searches })
-    let (opened, open_effects) = open_candidate(closed, candidate, open_item)
+    let (opened, open_effects) = open_candidate(boot, closed, candidate, open_item)
     (opened, close_effects + kept + open_effects)
 }
 
 // A candidate opened where it lives: a story or an article in the
 // reader, a to-do selected in its panel, a symbol's page.
-fn open_candidate(model: Model, candidate: Candidate, open_item: Opener) -> (Model, [Map]) = match candidate.kind {
+fn open_candidate(boot: Boot, model: Model, candidate: Candidate, open_item: Opener) -> (Model, [Map]) = match candidate.kind {
     "todo" => selected_in(model, "todos", candidate.ref),
+    "view" => open_page(boot, model, candidate.ref),
+    "topic" => open_page(boot, model, candidate.ref),
     "symbol" => {
         let (chosen, effects) = selected_in(model, "markets", candidate.ref)
         let (opened, open_effects) = open_item(chosen, { panel: "markets" })
@@ -136,6 +154,13 @@ fn open_candidate(model: Model, candidate: Candidate, open_item: Opener) -> (Mod
         let panel = PANEL_OF_KIND[candidate.kind] ?? "feeds"
         open_item({ ...model, focus: panel, mode: "dashboard" }, { panel: panel, item: item })
     },
+}
+
+// A page at the tab its candidate names: `today:agenda`.
+fn open_page(boot: Boot, model: Model, ref: String) -> (Model, [Map]) = {
+    let at = str.index_of(ref, ":")
+    let tab = str.substring(ref, at + 1, str.length(ref))
+    if str.starts_with(ref, "today:") => open_today(model, tab) else => open_topics(boot, model, tab)
 }
 
 let PANEL_OF_KIND = #{ "hn": "hn", "feed": "feeds", "headline": "headlines" }
@@ -165,6 +190,6 @@ share fn narrow_to_panel(model: Model) -> (Model, [Map]) = {
     let words = parse_search(box.query).words
     let candidate = if box.at < len(box.found) => box.found[box.at].candidate else => ()
     let panel = if candidate == () => model.focus else if candidate.kind == "todo" => "todos" else if candidate.kind == "symbol" => "markets" else => PANEL_OF_KIND[candidate.kind] ?? model.focus
-    let narrowed = with_rows({ ...model, find_box: (), mode: if model.mode == "zoom" => "zoom" else => "dashboard", focus: panel, filters: map_set(model.filters, panel, words) })
+    let narrowed = with_rows({ ...model, find_box: (), mode: if is_page(panel) => panel else if model.mode == "zoom" => "zoom" else => "dashboard", focus: panel, filters: map_set(model.filters, panel, words) })
     (narrowed, [focus(panel_key(panel))])
 }

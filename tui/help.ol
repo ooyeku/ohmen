@@ -21,12 +21,12 @@ share let HELP_TABS: [HelpTab] = [
     { digit: "4", name: "markets", label: "Markets" },
     { digit: "5", name: "todos", label: "To-dos" },
     { digit: "6", name: "system", label: "System" },
-    { digit: "7", name: "reader", label: "Reader" },
-    { digit: "8", name: "symbol", label: "Symbol" },
-    { digit: "9", name: "chart", label: "Chart" },
-    { digit: "d", name: "today", label: "Today" },
-    { digit: "w", name: "topics", label: "Topics" },
-    { digit: "0", name: "general", label: "General" },
+    { digit: "0", name: "today", label: "Today" },
+    { digit: "7", name: "topics", label: "Topics" },
+    { digit: "r", name: "reader", label: "Reader" },
+    { digit: "s", name: "symbol", label: "Symbol" },
+    { digit: "c", name: "chart", label: "Chart" },
+    { digit: "e", name: "general", label: "Everywhere" },
     { digit: "i", name: "dialogs", label: "Dialogs" },
 ]
 

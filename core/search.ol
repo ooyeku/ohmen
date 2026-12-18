@@ -10,7 +10,7 @@
 share type SearchQuery = { scope: String | (), words: String }
 
 /// Something that can be found: its kind ("hn", "feed", "headline",
-/// "todo", "symbol"), the id it opens by, its title, the other words it
+/// "todo", "symbol", or a "view" or "topic" of the program), the id it opens by, its title, the other words it
 /// is found by (its source, author, a symbol's name), its state
 /// ("saved" or not) and when it is from (seconds, 0 for never).
 share type Candidate = { kind: String, ref: String, title: String, words: String, state: String, time: Int }
@@ -188,6 +188,8 @@ share fn ranked(candidates: [Candidate], query: SearchQuery, limit: Int) -> [Fou
 
 /// The kinds in the order the results show them, each with its heading.
 share let SEARCH_GROUPS = [
+    ("view", "Go to"),
+    ("topic", "Topics"),
     ("saved", "Saved"),
     ("hn", "Hacker News"),
     ("feed", "Feeds"),

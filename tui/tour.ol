@@ -14,8 +14,8 @@ share type TourCard = { title: String, lines: [String] }
 /// The cards, in order.
 share let TOUR_CARDS = [
     { title: "The panels", lines: [
-        "1 to 6 focus a panel: each one's number is before its title.",
-        "Tab walks them; a click works too.",
+        "The line under the clock has every view and its key: 0 to 7.",
+        "Tab walks the panels; a click on a name works too.",
         "z zooms the panel you are on, L changes the layout.",
     ] },
     { title: "In and back", lines: [
@@ -24,9 +24,9 @@ share let TOUR_CARDS = [
         "Esc never quits. g r lists the places you have been.",
     ] },
     { title: "Today and Topics", lines: [
-        "g d is the day: the brief, the agenda and the weather.",
-        "g w is the words and industries you follow, and what you saved.",
-        "[ and ] go through a page's tabs.",
+        "0 is Today: the brief, the agenda and the weather.",
+        "7 is Topics: the words and industries you follow, and what you saved.",
+        "[ and ] go through their tabs. W on a story or symbol opens its topic.",
     ] },
     { title: "A symbol's page", lines: [
         "Enter on a symbol in Markets opens its page.",

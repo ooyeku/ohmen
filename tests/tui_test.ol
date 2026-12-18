@@ -647,12 +647,12 @@ test "the help shows one view at a time, and its keys stay in it" {
     let system = chart |> press("6")
     assert(str.contains(system.text(), "Sort by CPU") && !str.contains(system.text(), "Measure from the cursor"))
     for tab in HELP_TABS { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
-    assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["today", "today", "symbol", "symbol"])
+    assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["general", "general", "symbol", "symbol"])
     assert_eq((chart |> press("i") |> press("right")).model().help, "hn", "around the end")
-    let (x, y) = find(chart, "7 Reader")
+    let (x, y) = find(chart, "r Reader")
     assert_eq((chart |> click((x + 3, y))).model().help, "reader")
-    // x, s, n and enter do something on the page under it
-    let after = fold(["x", "s", "n", "enter", "c", "r", "z"], chart, (screen, chord) => screen |> press(chord))
+    // x, n and enter do something on the page under it
+    let after = fold(["x", "n", "enter", "z"], chart, (screen, chord) => screen |> press(chord))
     assert_eq((after.model().help, after.model().command, after.model().market.view, after.model().mode), ("chart", (), chart.model().market.view, "detail"))
 }
 
@@ -949,8 +949,10 @@ test "each panel's title starts with the digit that focuses it, at every width; 
         }
     }
     let screen = started((180, 45))
-    let (focused_x, focused_y) = find(screen, "1 Hacker News")
-    let (other_x, other_y) = find(screen, "2 Headlines")
+    // under the strip of views, which has the same words
+    let in_the_panels = (words) => first(filter(map(2..45, (y) => (str.index_of(screen_line(screen, y), words), y)), (place) => place[0] != ()))
+    let (focused_x, focused_y) = in_the_panels("1 Hacker News")
+    let (other_x, other_y) = in_the_panels("2 Headlines")
     let grid = cells(screen)
     // the focused digit is in the title's light; another's is quiet, not bold
     assert_eq(grid.st[focused_y][focused_x], grid.st[focused_y][focused_x - 1])
@@ -1229,7 +1231,7 @@ test "F gives a to-do the window: its time counts down, also from elsewhere, and
     assert_eq(working.model().mode, "work")
     let text = working.text()
     assert(str.contains(text, "write the report") && str.contains(text, "25:00") && str.contains(text, "No notes yet"), text)
-    assert(!str.contains(text, "Hacker News"), "the panels are gone")
+    assert(!str.contains(text, "Second story"), "the panels are gone")
     let counted = working |> send({ tag: "now", result: NOW + 90 })
     assert(str.contains(counted.text(), "23:30"), counted.text())
     let noted = counted |> press("n") |> type("ask Ada for the numbers") |> press("enter") |> press("n") |> type("then the summary") |> press("enter")
@@ -1248,6 +1250,9 @@ test "F gives a to-do the window: its time counts down, also from elsewhere, and
     let done = changed |> press("d")
     assert_eq((done.model().mode, done.model().todos[0].done_at > 0, done.model().work), ("dashboard", true, ()))
 }
+
+// Row `y` of the screen as text, a character a cell.
+fn screen_line(screen, y) = str.join(cells(screen).ch[y], "")
 
 // Today's rows of one kind.
 fn today_rows_of(screen, kind) = filter(screen.model().rows.today, (entry) => entry.kind == kind)
@@ -1373,4 +1378,48 @@ test "v in the reader highlights a paragraph, with a note, and Saved lists it" {
     assert_eq((stopped.model().marking, stopped.model().mode), ((), "reader"))
     let listed = fold(0..3, stopped |> press("g") |> press("w") |> press("]"), (screen, unused) => screen |> press("v"))
     assert(str.contains(listed.text(), "worth quoting"), listed.text())
+}
+
+test "every view is on the line under the top bar, a click or its digit away, at every width" {
+    use tui.view_strip { VIEWS }
+    use tui.keys { VIEW_DIGITS }
+    let place_of_screen = (screen) => if contains(["today", "topics"], screen.model().mode) => screen.model().mode else => screen.model().focus
+    for size in [(160, 45), (120, 40), (80, 24), (60, 20)] {
+        let screen = started(size)
+        let strip = screen_line(screen, 1)
+        for view in VIEWS {
+            assert(str.contains(strip, VIEW_DIGITS[view.name]), `${show(size)}: ${view.name} in ${strip}`)
+            assert_eq(place_of_screen(screen |> press(VIEW_DIGITS[view.name])), view.name)
+            let x = str.index_of(strip, VIEW_DIGITS[view.name])
+            assert_eq(place_of_screen(screen |> click((x, 1))), view.name)
+        }
+        if size[0] >= 80 => { assert(str.contains(strip, "7 Topics"), strip) }
+    }
+    let page = market_page(started((80, 24)))
+    assert(!str.contains(screen_line(page, 1), "7 Topics"), "7 is Filings there")
+    assert_eq((page |> click(find(page, "Topics"))).model().mode, "topics")
+}
+
+test "the palette and the search go to Today, Topics and Saved" {
+    for (words, mode) in [("go to today", "today"), ("go to topics", "topics"), ("library", "topics")] {
+        assert_eq((started() |> press("ctrl+p") |> type(words) |> press("enter")).model().mode, mode, words)
+    }
+    for (words, mode, tab) in [("today", "today", "brief"), ("brief", "today", "brief"), ("agenda", "today", "agenda"), ("topics", "topics", "topics"), ("saved", "topics", "saved"), ("library", "topics", "saved")] {
+        let model = (started() |> press("/") |> type(words) |> settle() |> press("enter")).model()
+        assert_eq((model.mode, if mode == "today" => model.today_tab else => model.topics_tab), (mode, tab), words)
+    }
+    assert_eq((started() |> press("/") |> type("salesforce") |> settle() |> press("enter")).model().topic_name, "CX / CRM")
+}
+
+test "W opens the topic a story or a symbol belongs to, and Esc comes back" {
+    let following = started() |> press(":") |> type("watch second story") |> press("enter")
+    let topic = following |> press("j") |> press("W")
+    assert_eq((topic.model().mode, topic.model().topic_name), ("topics", "second story"))
+    assert_eq((topic |> press("esc")).model().focus, "hn")
+    let nothing = following |> press("W")
+    assert_eq(nothing.model().mode, "dashboard")
+    assert(str.contains(nothing.text(), "In none of your topics"), nothing.text())
+    let symbol = fold(0..4, started() |> press("4"), (screen, unused) => if screen.model().selected.markets == "MSFT" => screen else => screen |> press("j")) |> press("enter") |> settle()
+    assert(str.contains(symbol.text(), "CX / CRM  W"), symbol.text())
+    assert_eq((symbol |> press("W")).model().topic_name, "CX / CRM")
 }

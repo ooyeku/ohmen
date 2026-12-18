@@ -46,8 +46,7 @@ share fn suggestion_rows(model: Model) -> Int = {
     if model.command_purpose != "symbol" => return 0
     let available = max(FRAME_ROWS + 1, model.size[1] - CHROME_ROWS)
     let wanted = max(1, len(model.symbol_choices ?? [])) + FRAME_ROWS
-    // The narrow view's strip of panels takes a row of the body too.
-    if available - wanted >= LEAST_PANEL_ROWS + 1 => wanted else => available
+    if available - wanted >= LEAST_PANEL_ROWS => wanted else => available
 }
 
 /// The rows under the top bar left for panels.
@@ -63,7 +62,7 @@ share fn plan_columns(model: Model) -> [ColumnPlan] = {
     if count == 1 => {
         let panels = layout_panels(model.layout)
         let shown = if contains(PANELS, model.focus) => model.focus else => first(panels) ?? "hn"
-        return [{ width: width, panels: [{ panel: shown, height: max(LEAST_PANEL_ROWS, height - 1) }] }]
+        return [{ width: width, panels: [{ panel: shown, height: max(LEAST_PANEL_ROWS, height) }] }]
     }
     let regrouped = regroup_columns(columns, count)
     let widths = column_widths(len(regrouped), width, (model.splits ?? #{})[split_key(model.layout, len(regrouped))])

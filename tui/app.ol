@@ -14,7 +14,7 @@ use core.topics { title_text }
 use core.library { entry_of }
 use tui.highlights { HIGHLIGHT_NOTE, start_marking, move_marking, stop_marking, toggle_highlight, keep_highlight_note, picked_note }
 use tui.page_saved { next_show, on_measured, selected_saved, toggle_finished, set_tags, with_end_noted, with_saved_measured, with_entry, export_saved }
-use tui.page_topics { open_topics, step_topic, step_topics_tab, keep_industry, change_selected, note_purpose, is_topic_purpose, keep_topic_words, drop_selected, drop_topic, export_topic, with_topics, with_topics_rows }
+use tui.page_topics { open_topics, step_topic, step_topics_tab, keep_industry, change_selected, note_purpose, is_topic_purpose, keep_topic_words, drop_selected, drop_topic, export_topic, with_topics, with_topics_rows, open_topic_of_this }
 use tui.page_today { open_today, pick_today_tab, step_today_tab, next_agenda_span, shift_agenda, change_places, drop_place, with_today_rows, dated_item }
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
 use core.feed { feed_asked_for }
@@ -97,7 +97,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -253,6 +253,8 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "peers.sort" => cycle_peer_sort(boot, model),
     "page.export" => if model.mode == "topics" => (if model.topics_tab == "saved" => export_saved(model) else => export_topic(model)) else => export_page(boot, model),
     "page.exported" => on_exported(model, message),
+    "go" => go_to_view(boot, model, message.arg),
+    "topics.of_this" => open_topic_of_this(boot, model),
     "topics.open" => open_topics(boot, model, message.arg),
     "topics.step" => step_topic(boot, model, message.arg),
     "topics.add" => open_command_line(model, "topic ", ()),
@@ -675,6 +677,13 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
     "today" => step_today_tab(model, step),
     "topics" => step_topics_tab(boot, model, step),
     _ => (model, []),
+}
+
+// A view by its digit or a click on its name in the strip.
+fn go_to_view(boot: Boot, model: Model, name: String) -> (Model, [Map]) = match name {
+    "today" => open_today(model, "brief"),
+    "topics" => open_topics(boot, model, "topics"),
+    _ => if contains(PANELS, name) => focus_panel({ ...model, reader: (), command: (), filter: () }, name) else => (model, []),
 }
 
 fn focus_panel(model: Model, panel: String) -> (Model, [Map]) = {

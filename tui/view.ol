@@ -5,6 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.view_strip { draw_view_strip }
 use tui.highlights { marked_lines, picked_note }
 use tui.page_topics { TOPICS_TABS, topics_row, is_topic_purpose, topic_prompt }
 use tui.page_today { TODAY_TABS, today_row, today_facts }
@@ -107,7 +108,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
     }
     column([
         top_bar(model, width),
-        text("gap", ""),
+        draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
         bottom_line(model, width),
     ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
@@ -131,15 +132,7 @@ fn symbol_suggestions(model: Model, width: Int, rows: Int) -> Map = {
 fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     let planned = plan_columns(model)
     let drawn = map(planned, (placed) => column(map(placed.panels, (spot) => draw_panel(model, spot.panel, placed.width, spot.height)), { width: placed.width, height: height }))
-    if len(planned) > 1 => return row(with_gutters(drawn, height), { width: "fill", height: height })
-    if model.mode == "zoom" || is_page(model.mode) || width >= TWO_COLUMNS_FROM => return row(drawn, { width: "fill", height: height })
-    // Under 100 columns: one panel at a time, a strip of the panels above.
-    let strip = flatten(map(PANELS, (panel) => {
-        let chosen = panel == model.focus
-        let digit = PANEL_DIGITS[panel]
-        [((if digit == () => " " else => " " + digit + " "), if chosen => "accent" else => "muted"), (PANEL_TITLES[panel], if chosen => { fg: "focus", bold: true } else => "muted"), ("  ", ())]
-    }))
-    column([rich(strip, { key: "strip", truncate: "end" })] + drawn, { width: width, height: height })
+    row(if len(planned) > 1 => with_gutters(drawn, height) else => drawn, { width: "fill", height: height })
 }
 
 // Between columns, a gutter a cell wide: dragged, it moves the columns'
@@ -172,7 +165,7 @@ let FIND_LINES = 16
 let KEY_WORDS_STYLE = { fg: "accent" }
 
 fn recent_lines(box: Map, width: Int) -> [Map] = {
-    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos and symbols, as you type.", "muted")], { key: "find:empty" })]
+    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos, symbols, topics and views, as you type.", "muted")], { key: "find:empty" })]
     [rich([("Recent", { fg: "muted", bold: true })], { key: "find:recent" })] + map(enumerate(box.recent), ((index, words)) =>
         found_line(index, index == box.at, [(words, "fg")], [], width))
 }
@@ -665,7 +658,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         { context: if model.marking == () => "reader" else => "reader:mark", label: "Reader" })
     column([
         top_bar(model, width),
-        text("gap", ""),
+        draw_view_strip(model, width),
         box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]),
         bottom_line(model, width),
     ] + draw_tour(model) + draw_help(model, width, height))

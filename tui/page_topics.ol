@@ -88,6 +88,23 @@ share fn step_topics_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) 
 share fn step_topic(boot: Boot, model: Model, step: Int) -> (Model, [Map]) =
     if model.topics_tab != "topics" || model.topic_name == () => (model, []) else => open_topics(boot, model, "topic:" + next_in(map(topics_of(model), (topic) => topic.name), model.topic_name, step))
 
+/// The topic the story or the symbol in hand belongs to, or `()`: the one
+/// whose words its title has, or whose companies it is one of.
+share fn topic_of_this(model: Model) -> Topic | () = {
+    let row = if model.mode == "detail" => { kind: "quote", id: model.detail_symbol } else if model.mode == "reader" => { kind: "item", id: model.reader.item_id } else => selected_row(model, model.focus)
+    if row == () => return ()
+    let item = model.items[row.id] ?? (if model.mode == "reader" => model.reader.item else => ())
+    let symbol = if contains(["quote", "company", "alert"], row.kind) => row.id else if row.kind == "filing" => row.text else => ()
+    let text = if item == () => "" else => title_text(item.title)
+    first(filter(topics_of(model), (topic) => contains(topic.symbols, symbol) || any(topic.words, (words) => has_words(text, words))))
+}
+
+/// W: that topic's page.
+share fn open_topic_of_this(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let topic = topic_of_this(model)
+    if topic == () => with_notice(model, "In none of your topics. 7 lists them, and a there adds one") else => open_topics(boot, model, "topic:" + topic.name)
+}
+
 // ── adding, changing, dropping ──────────────────────────────────────
 
 /// An industry as typed, kept in place of the one called `was` or of one

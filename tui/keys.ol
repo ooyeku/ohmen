@@ -3,8 +3,8 @@
 //! the link, m marks read or unread, a adds what the panel holds (a
 //! symbol, a to-do, a feed). Everywhere: / searches everything (Tab
 //! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
-//! r refreshes, u undoes, z zooms, L changes the layout, 1–5
-//! reach the panels, h or Backspace goes back and l forward, g r lists
+//! r refreshes, u undoes, z zooms, L changes the layout, 0 is Today, 1–6
+//! reach the panels, 7 is Topics, h or Backspace goes back and l forward, g r lists
 //! the recent places, ? shows the keys of the view you are in (tui/help.ol),
 //! q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
@@ -188,12 +188,12 @@ share let OHMEN_KEYS = [
     key(["4"], "Markets' keys", "help.tab:3", { when: "help", hidden: true }),
     key(["5"], "To-dos' keys", "help.tab:4", { when: "help", hidden: true }),
     key(["6"], "System's keys", "help.tab:5", { when: "help", hidden: true }),
-    key(["7"], "The reader's keys", "help.tab:6", { when: "help", hidden: true }),
-    key(["8"], "A symbol page's keys", "help.tab:7", { when: "help", hidden: true }),
-    key(["9"], "The chart's keys", "help.tab:8", { when: "help", hidden: true }),
-    key(["0"], "The keys that work everywhere", "help.tab:11", { when: "help", hidden: true }),
-    key(["d"], "Today's keys", "help.tab:9", { when: "help", hidden: true }),
-    key(["w"], "Topics' keys", "help.tab:10", { when: "help", hidden: true }),
+    key(["0"], "Today's keys", "help.tab:6", { when: "help", hidden: true }),
+    key(["7"], "Topics' keys", "help.tab:7", { when: "help", hidden: true }),
+    key(["r"], "The reader's keys", "help.tab:8", { when: "help", hidden: true }),
+    key(["s"], "A symbol page's keys", "help.tab:9", { when: "help", hidden: true }),
+    key(["c"], "The chart's keys", "help.tab:10", { when: "help", hidden: true }),
+    key(["e"], "The keys that work everywhere", "help.tab:11", { when: "help", hidden: true }),
     key(["i"], "The dialogs' keys", "help.tab:12", { when: "help", hidden: true }),
 
     hinted(key(["down"], "Next suggestion", "choice.move:1", { when: "input" }), "choose", 2),
@@ -220,7 +220,7 @@ share let OHMEN_KEYS = [
     hinted(key(["v"], "The Agenda by week, month or day", "agenda.span", { when: "today" }), "week month day", 4),
     key(["left"], "On the Agenda, the week, month or day before", "agenda.shift:-1", { when: "today" }),
     key(["right"], "The one after", "agenda.shift:1", { when: "today" }),
-    key(["0"], "Back to today's", "agenda.shift:0", { when: "today" }),
+    key(["0"], "Back to this day, then to the Brief", "agenda.shift:0", { when: "today" }),
     hinted(key(["a"], "Add a to-do; on Weather, a place", "today.add", { when: "today" }), "add", 5),
     key(["d"], "On Weather, drop a place you added", "today.drop", { when: "today" }),
     hinted(key(["space"], "A to-do done or not", "toggle", { when: "today" }), "done", 6),
@@ -285,8 +285,10 @@ share let OHMEN_KEYS = [
     key(["l", "alt+right", "forward"], "Go forward", "forward"),
     key(["g r"], "Recent places", "history.recent"),
     key(["g t"], "Take the tour again", "tour.open"),
-    key(["g d"], "Today: the brief, the agenda, the weather", "today.open:brief"),
-    key(["g w"], "Topics: the words and industries you follow, and what you saved", "topics.open:topics"),
+    key(["0", "g d"], "Go to Today: the brief, the agenda, the weather", "go:today"),
+    key(["7", "g w"], "Go to Topics: the words and industries you follow", "go:topics"),
+    key(["g l"], "Go to Saved, your library: what you kept to read", "topics.open:saved"),
+    key(["W"], "Open the topic this story or symbol belongs to", "topics.of_this"),
     key(["g s"], "The System view", "system.open"),
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     hinted(key(["?"], "The keys of the view you are in", "help.open"), "keys", 0),
@@ -300,3 +302,8 @@ share let PANEL_DIGITS: Map<String, String> = fold(OHMEN_KEYS, #{}, (digits, bin
     if binding.when == () && binding.msg.tag == "focus_panel" && len(binding.keys) == 1 && str.length(binding.keys[0]) == 1 && str.contains("123456789", binding.keys[0])
         => map_set(digits, binding.msg.arg, binding.keys[0])
     else => digits)
+
+/// The digit of every view, the panels' with Today's and Topics', read
+/// from the bindings too.
+share let VIEW_DIGITS: Map<String, String> = fold(OHMEN_KEYS, PANEL_DIGITS, (digits, binding) =>
+    if binding.when == () && binding.msg.tag == "go" => map_set(digits, binding.msg.arg, binding.keys[0]) else => digits)

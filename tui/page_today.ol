@@ -54,8 +54,10 @@ share fn step_today_tab(model: Model, step: Int) -> (Model, [Map]) = pick_today_
 /// v: the Agenda by week, month or day.
 share fn next_agenda_span(model: Model) -> (Model, [Map]) = ({ ...model, today_tab: "agenda", agenda_span: next_in(AGENDA_SPANS, model.agenda_span) }, [])
 
-/// ← and →: the week, month or day before or after; 0 for today's.
+/// ← and →: the week, month or day before or after; 0 for today's,
+/// and from there the Brief.
 share fn shift_agenda(model: Model, step: Int) -> (Model, [Map]) = {
+    if step == 0 && (model.today_tab != "agenda" || model.agenda_day == ()) => return pick_today_tab(model, "brief")
     if model.today_tab != "agenda" => return (model, [])
     let day = if step == 0 => () else => shifted_day(model.agenda_span, model.agenda_day ?? today_of(model), step)
     ({ ...model, agenda_day: day }, [])

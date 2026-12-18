@@ -3,6 +3,7 @@
 //! the actions menu offers what the keys do to the selected row, for a
 //! click (Heddle hears no right button, so `.` or the hint opens it).
 
+use tui.page_topics { topic_of_this }
 use heddle { focus }
 use core.store { save_meta }
 use tui.model { Boot, Model, Message, PANELS, panel_key, panel_of_key, selected_row, selected_item, home_key }
@@ -102,14 +103,14 @@ share fn reset_split(boot: Boot, model: Model) -> (Model, [Map]) = {
 
 // The keys the menu offers, by where the focus is, in this order.
 let MENU_CHORDS = #{
-    "hn": ["enter", "o", "s", "t", "y", "m", "x"],
-    "headlines": ["enter", "o", "s", "t", "y", "m", "x"],
-    "feeds": ["enter", "o", "s", "t", "y", "m", "x"],
-    "markets": ["enter", "f", "p", "d"],
+    "hn": ["enter", "o", "s", "t", "y", "m", "W", "x"],
+    "headlines": ["enter", "o", "s", "t", "y", "m", "W", "x"],
+    "feeds": ["enter", "o", "s", "t", "y", "m", "W", "x"],
+    "markets": ["enter", "W", "f", "p", "d"],
     "todos": ["space", "F", "e", "x"],
     "system": ["enter"],
     "topics": ["enter", "m", "o", "s", "t", "y", "e", "n", "d"],
-    "today": ["enter", "space", "F", "o", "s", "t", "y", "m"],
+    "today": ["enter", "space", "F", "o", "s", "t", "y", "m", "W"],
     "system:page": ["enter", "x"],
 }
 
@@ -121,7 +122,7 @@ share fn open_menu(model: Model) -> (Model, [Map]) = {
     let place = if model.mode == "system" => "system:page" else => model.focus
     let entries = flatten(map(MENU_CHORDS[place] ?? [], (chord) => {
         let binding = binding_fired(model, chord)
-        if binding == () || binding.builtin == true => [] else => [{ label: binding.desc, chord: chord, msg: binding.msg }]
+        if binding == () || binding.builtin == true || chord == "W" && topic_of_this(model) == () => [] else => [{ label: binding.desc, chord: chord, msg: binding.msg }]
     }))
     if len(entries) == 0 => return (model, [])
     ({ ...model, menu: { title: menu_title(model), entries: entries } }, [focus("menu:entry:0")])

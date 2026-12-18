@@ -55,7 +55,9 @@ The width decides the layout:
 
 - 160 columns or more: three columns.
 - 100 to 159: two columns.
-- Under 100: one panel at a time, with a strip of the panels above it.
+- Under 100: one panel at a time.
+
+The line under the clock has every view and its key: `0 Today`, the six panels as `1` to `6`, and `7 Topics`. The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
 
 Feeds has a tab for each folder. Two come filled in: `Research` has the day's new papers from arXiv (AI, language and human-computer interaction), the abstract opening in the reader, and `Releases` has the new versions of a few projects on GitHub. Papers only show on their own tab, since a day brings a couple of hundred, and they are dropped after a week unless saved. `:feed add arxiv cs.LG` follows another category, `:feed add arxiv agent memory` follows new papers with those words, `:feed add ziglang/zig` follows a project's releases, and `:feed remove` stops following the feed of the selected entry.
 
@@ -63,15 +65,15 @@ A column too short for all its panels shows the focused one first, and the rest 
 
 A link is shown once. A feed entry whose link is on the Hacker News list only appears there, beside its discussion. A story several publishers carry is one headline, ranked by how many carry it, and it appears in one group only.
 
-`g d` opens Today, the day on one page with three tabs.
+`0` opens Today, the day on one page with three tabs.
 
 - Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
-- Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one.
+- Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one, and `0` again to the Brief.
 - Weather has the next 24 hours and seven days for the place in the settings, one for each clock in another zone, and any you add with `a` or `:weather Berlin`. A click on the weather in the top bar opens it.
 
 With `layout = "today"` in the settings ohmen opens on it.
 
-`g w` opens Topics: the words, phrases and industries you follow, each with its mentions a day over two weeks and how many are new since you last opened it. `a` adds one: `rust`, `customer experience`, or an industry as `Chips: gpu, chip maker; NVDA AMD`, which is a name, its words and its companies. Mentions are found in titles.
+`7` opens Topics: the words, phrases and industries you follow, each with its mentions a day over two weeks and how many are new since you last opened it. `a` adds one: `rust`, `customer experience`, or an industry as `Chips: gpu, chip maker; NVDA AMD`, which is a name, its words and its companies. Mentions are found in titles.
 
 A topic's page has what is new by source, what came before, the symbols on your list named with it, and your notes (`n`). An industry's page also has a board of its companies: price and move, the days to the next report, the last filing and the newest headline, with the group's average move beside the S&P 500 over a day, a month and a year. Its news puts the stories most sources carry first. ohmen starts with one industry, CX / CRM: SAP, CRM, NOW, ORCL, MSFT, HUBS and FRSH (Zendesk is no longer listed). `e` changes it and `d` drops it.
 
@@ -122,12 +124,16 @@ In a panel:
 | `F` | work on the to-do: a timer and its notes (below) |
 | `[` `]` | the panel's tabs: HN tab, feed folder |
 
-`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `7` the reader, `8` a symbol's page, `9` its chart, `d` Today, `w` Topics, `0` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
+`?` opens on the view you are in and shows only its keys. The other views are tabs above them: `1` to `6` are the panels, under the numbers they always have, `0` is Today, `7` Topics, `r` the reader, `s` a symbol's page, `c` its chart, `e` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
 
 Everywhere:
 
 | key | does |
 |---|---|
+| `0` | Today: the brief, the agenda, the weather (`g d` too) |
+| `7` | Topics: the words and industries you follow (`g w` too) |
+| `g l` | Saved, your library |
+| `W` | the topic the selected story or symbol belongs to |
 | `1` to `6` | focus a panel: each shows its number before its title (1 Hacker News … 6 System) |
 | `Tab` `Shift+Tab` | the next or previous panel |
 | `/` | search everything (below) |
@@ -146,8 +152,6 @@ Everywhere:
 | `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
 | `l` `alt+Right` | go forward |
 | the mouse's back and forward buttons | go back, forward |
-| `g d` | Today: the brief, the agenda, the weather |
-| `g w` | Topics: the words and industries you follow, and what you saved |
 | `g r` | recent places, to jump back to one |
 | `g s` | the System view |
 | `g t` | the tour again |
@@ -232,7 +236,7 @@ A symbol you add shows at once, marked loading, and its quote is fetched straigh
 
 ## Search
 
-`/` opens a search over everything ohmen keeps: Hacker News stories, feed items, headlines, to-dos and symbols. The answers come as you type, grouped by kind with saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:` or `$` (a symbol) to look in one place.
+`/` opens a search over everything ohmen keeps: Hacker News stories, feed items, headlines, to-dos and symbols, with the topics you follow and the views themselves: `brief`, `weather`, `saved` and `library` all go to their page. The answers come as you type, grouped by kind with views, topics and saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:` or `$` (a symbol) to look in one place.
 
 | key | does |
 |---|---|

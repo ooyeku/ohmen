@@ -11,6 +11,7 @@
 //! tui/market_chart.ol lays the chart out and says where things are, so a
 //! click lands where the view drew.
 
+use tui.page_topics { topic_of_this }
 use heddle { box, column, row, text, rich, memo, text_width, pad_right }
 use core.item { Item, age_words }
 use core.market_data { DailyHistory, usual_volume_by, average_daily_volume, next_dividend, currency_pair }
@@ -258,7 +259,7 @@ fn measured_reading(model: Model, drawing: ChartDrawing, anchor: Int, cursor: In
 // The figures as rows, each label then its value with what it is
 // measured against.
 fn figure_rows(model: Model, symbol: String, quote: Quote, width: Int) -> [Map] = {
-    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote) + company_figures(model, quote) + alert_figures(model, symbol)
+    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote) + topic_figures(model) + company_figures(model, quote) + alert_figures(model, symbol)
     map(enumerate(figures), ((index, figure)) => rich(truncate_spans([(pad_right(figure[0], FIGURE_LABEL_WIDTH), "muted")] + figure[1], width), { key: "detail:figure:" + to_string(index) }))
 }
 
@@ -365,4 +366,10 @@ fn state_words(state: String) -> String = match state {
     "pre" => "pre-market",
     "post" => "after hours",
     _ => "closed",
+}
+
+// The industry you follow that the symbol is in, and the key to it.
+fn topic_figures(model: Model) -> [(String, [Span])] = {
+    let topic = topic_of_this(model)
+    if topic == () => [] else => [("Topic", [(topic.name, "fg"), ("  W", "muted")])]
 }
