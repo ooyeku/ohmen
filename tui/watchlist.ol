@@ -7,6 +7,7 @@
 //! The watchlist and the favourites are kept in the store and written
 //! into config.toml's [markets], so the file says what the panel shows.
 
+use tui.settings { settings_effect }
 use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.store { save_meta }
 use core.config { config_text_with_list }
@@ -162,10 +163,4 @@ share fn on_symbols_found(boot: Boot, model: Model, message: Message) -> (Model,
 fn kept_effects(boot: Boot, watchlist: [String], favourites: [String]) -> [Map] =
     store_effect(boot, (store) => save_meta(store, "watchlist", watchlist))
     + store_effect(boot, (store) => save_meta(store, "favourites", favourites))
-    + (if boot.config_path == () => [] else => [task("config.saved", () => write_markets_settings(boot.config_path, watchlist, favourites))])
-
-fn write_markets_settings(path: String, watchlist: [String], favourites: [String]) -> Result<(), String> = {
-    let text = fs.read_file(path)?
-    let changed = text |> config_text_with_list("markets", "watchlist", watchlist) |> config_text_with_list("markets", "favourites", favourites)
-    if changed == text => Ok(()) else => fs.write_file(path, changed)
-}
+    + settings_effect(boot, (text) => text |> config_text_with_list("markets", "watchlist", watchlist) |> config_text_with_list("markets", "favourites", favourites))

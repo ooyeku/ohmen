@@ -8,7 +8,7 @@ use tui.app { ohmen_program }
 use tui.readings { prefetch_idle }
 use heddle.lib.theme { style_bg }
 use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
-use core.config { default_config }
+use core.config { default_config, config_from_text }
 use core.item { new_item }
 use core.store { new_stored_feed }
 use heddle { focus }
@@ -37,7 +37,7 @@ fn fixture_get(url, headers) =
     else if str.contains(url, "efts.sec.gov") => ok_response(if str.ends_with(url, "=AAPL") => "{\"hits\": {\"hits\": [{\"_id\": \"1108524\", \"_source\": {\"tickers\": \"AAPL\"}}]}}" else => "{\"hits\": {\"hits\": []}}")
     else if str.contains(url, "data.sec.gov/submissions") => ok_response(fixture("sec_filings_crm.json"))
     else if str.contains(url, "www.sec.gov/Archives") => if str.contains(headers["user-agent"] ?? "", "@") => ok_response("<html><body><p>The quarterly report itself.</p></body></html>") else => Ok({ status: 403, body: "", headers: #{} })
-    else if str.contains(url, "geocoding-api.open-meteo.com") => ok_response(if str.contains(url, "name=Boston") => "{\"results\": [{\"name\": \"Boston\", \"latitude\": 42.36, \"longitude\": -71.06, \"timezone\": \"America/New_York\"}]}" else => "{}")
+    else if str.contains(url, "geocoding-api.open-meteo.com") => ok_response(if str.contains(url, "name=Boston") => "{\"results\": [{\"name\": \"Boston\", \"latitude\": 42.36, \"longitude\": -71.06, \"timezone\": \"America/New_York\", \"country_code\": \"US\", \"country\": \"United States\", \"admin1\": \"Massachusetts\"}]}" else => "{}")
     else if str.contains(url, "api.open-meteo.com") && str.contains(url, "hourly=") => ok_response(fixture("open_meteo_place.json"))
     else if str.contains(url, "api.open-meteo.com") => ok_response(fixture("open_meteo.json"))
     else => Ok({ status: 404, body: "", headers: #{} })
@@ -100,6 +100,7 @@ let STUBS = #{
     "market.fetched": run_task,
     "picker.found": run_task,
     "symbols.found": run_task,
+    "setup.found": run_task,
     "find.found": run_task,
     "opened": Ok(""),
 }
@@ -1515,4 +1516,145 @@ test "ohmen starts where the views allow, and with no panels the first page is h
         assert_eq((found.model().mode, found.model().focus), ("zoom", "markets"))
         assert_eq((found |> press("esc")).model().mode, "topics")
     }
+}
+
+// The setup over a store and a settings folder of its own, as a first
+// run or with settings there already; `with_folder` gets both and the
+// folder goes afterwards.
+fn with_setup_home(config_text: String | (), check: (Any, Map) -> Any) = {
+    use core.store { open_store, save_feed, load_feeds }
+    use core.config { DEFAULT_FEEDS }
+    let folder = fs.join([os.temp_dir(), "ohmen-setup-test-" + to_string(os.pid())])
+    unwrap(fs.create_dir_all(folder))
+    let path = fs.join([folder, "config.toml"])
+    if config_text != () => { unwrap(fs.write_file(path, config_text)) }
+    let store = unwrap(open_store(":memory:"))
+    for feed in DEFAULT_FEEDS { unwrap(save_feed(store, new_stored_feed({ ...feed, kind: "feed" }))) }
+    let config = if config_text == () => default_config() else => unwrap(config_from_text(config_text))
+    let boot = { ...TEST_BOOT, config: config, config_path: path, store: store, feeds: load_feeds(store), meta: #{ "tour_seen": config_text != () }, setup: if config_text == () => "first" else => () }
+    let place = { path: path, store: store }
+    for size in [(80, 24), (150, 45)] {
+        if config_text == () && fs.exists(path) => { unwrap(fs.remove_file(path)) }
+        check(drive(ohmen_program(boot), #{ "size": size, "effects": #{ ...STUBS, "stored": run_task, "config.saved": run_task } }) |> settle(), place)
+    }
+    unwrap(fs.remove_dir_all(folder))
+}
+
+// The search's pause over and its answer in.
+fn searched(screen) = screen |> advance(260) |> settle()
+
+test "a first run is set up in five steps, then opens where you chose with everything written" {
+    use core.store { load_meta }
+    with_setup_home((), (screen, place) => {
+        for words in ["Set up ohmen", "City   Interests   Stocks   Views   Look", "Where are you?", "[ Next ]", "next", "esc stop"] { assert(str.contains(screen.text(), words), words + screen.text()) }
+        assert_eq((focused(screen), fs.exists(place.path), screen.model().tour), ("setup:box", false, ()))
+        let found = screen |> type("Boston") |> searched()
+        assert(str.contains(found.text(), "Massachusetts, United States"), found.text())
+        // Enter adds it, Enter again goes on
+        let city = found |> press("enter")
+        assert(str.contains(city.text(), "weather and first clock"), city.text())
+        let interests = city |> press("enter")
+        assert_eq(focused(interests), "setup:interests")
+        assert(str.contains(interests.text(), "[x] CX / CRM"), interests.text())
+        let stocks = interests |> press("j j j j") |> press("space") |> press("tab")
+        // backspace on an empty box drops what is selected, a search adds
+        let picked = stocks |> press("backspace") |> type("apple") |> press("enter") |> searched()
+        assert_eq(map(picked.model().setup.stocks, (stock) => stock.symbol), ["^IXIC", "^DJI", "MSFT", "NVDA", "BTC-USD", "AAPL"])
+        let views = picked |> press("enter")
+        assert_eq(focused(views), "views:list")
+        let hidden = views |> press("j j j j j j") |> press("space")
+        assert(!str.contains(screen_line(hidden, 1), "System"), screen_line(hidden, 1))
+        let look = hidden |> press("enter") |> press("space") |> press("j")
+        assert_eq((look.model().look.name, str.contains(look.text(), "[ Finish ]")), ("ink", true))
+        let done = look |> press("enter") |> settle()
+        let model = done.model()
+        assert_eq((model.setup, model.mode, focused(done), model.theme_name), ((), "today", "panel:today", "ink"))
+        assert(str.contains(done.text(), "Press ? for the keys"), done.text())
+        assert_eq((len(filter(model.feeds, (feed) => feed.folder == "CX / CRM")), len(filter(model.feeds, (feed) => feed.title == "Quanta Magazine"))), (0, 1))
+        assert_eq(map(model.industries, (topic) => topic.name), ["AI", "Rates", "Elections", "Space", "Open source"])
+        assert_eq((load_meta(place.store, "tour_seen"), len(load_meta(place.store, "topics"))), (true, 5))
+        // the file says the same, and explains itself as before
+        let text = unwrap(fs.read_file(place.path))
+        assert_eq(unwrap(config_from_text(text)), model.config)
+        assert_eq((model.config.weather.place, model.config.weather.units, model.config.clocks, model.config.layout), ("Boston", "fahrenheit", [{ label: "Boston", zone: "America/New_York" }], "today"))
+        assert(str.contains(text, "# Yahoo Finance symbols"))
+    })
+}
+
+test "the setup stops at any point: keep what was chosen, or nothing; the mouse does it too" {
+    with_setup_home((), (screen, place) => {
+        let chosen = screen |> type("Boston") |> searched() |> press("enter") |> press("esc")
+        assert(str.contains(chosen.text(), "Keep what you chose so far?"), chosen.text())
+        assert_eq(focused(chosen |> press("esc")), "setup:box")
+        let dropped = chosen |> press("d") |> settle()
+        assert_eq((dropped.model().config, unwrap(config_from_text(unwrap(fs.read_file(place.path)))), focused(dropped)), (default_config(), default_config(), "panel:hn"))
+        unwrap(fs.remove_file(place.path))
+        let kept = chosen |> press("enter") |> settle()
+        assert_eq((kept.model().config.weather.place, unwrap(config_from_text(unwrap(fs.read_file(place.path)))).weather.place, kept.model().mode), ("Boston", "Boston", "dashboard"))
+        // passing over every step keeps the defaults, and everything offered
+        unwrap(fs.remove_file(place.path))
+        let passed = fold(0..5, screen, (each, unused) => each |> press("tab")) |> settle()
+        assert_eq((passed.model().config, passed.model().setup), (default_config(), ()))
+        // by mouse: a step's name, a tick, Back, a theme, Finish
+        let ticked = screen |> click("setup:step:1") |> click("setup:interest:0")
+        assert_eq((ticked.model().setup.interests[0].is_on, ticked.model().setup.step, (ticked |> click("setup:back")).model().setup.step), (false, 1, 0))
+        let finished = ticked |> click("setup:step:4") |> click("setup:theme:2") |> click("setup:next") |> settle()
+        assert_eq((finished.model().theme_name, finished.model().setup), ("paper", ()))
+    })
+}
+
+test "set up again it starts from your settings, asks before writing and keeps the rest of the file" {
+    let mine = "# my own\ntheme = \"moss\"\n\n[markets]\nwatchlist = [\n  \"SAP\",\n  \"CRM\",\n]\nfavourites = [\"CRM\"]\n\n[weather]\nplace = \"Berlin\"\nlatitude = 52.5\nlongitude = 13.4\n\n# home\n[[clocks]]\nlabel = \"Berlin\"\nzone = \"Europe/Berlin\"\n\n[[clocks]]\nlabel = \"Tokyo\"\nzone = \"Asia/Tokyo\"\n\n[hn]\nstories = 12\n"
+    with_setup_home(mine, (screen, place) => {
+        unwrap(fs.write_file(place.path, mine))
+        assert_eq(screen.model().setup, ())
+        let opened = screen |> press("g o")
+        for words in ["Berlin", "Tokyo"] { assert(str.contains(opened.text(), words), words) }
+        assert_eq((map(opened.model().setup.stocks, (stock) => stock.symbol), opened.model().setup.theme, any(opened.model().setup.interests, (interest) => interest.is_on)), (["SAP", "CRM"], "moss", false))
+        // nothing chosen, nothing asked and nothing written
+        assert_eq((opened |> press("esc")).model().setup, ())
+        let passed = fold(0..5, opened, (each, unused) => each |> press("tab"))
+        assert_eq((passed.model().setup, passed.model().feeds, unwrap(fs.read_file(place.path))), ((), screen.model().feeds, mine))
+        let asked = opened |> press("down") |> press("backspace") |> type("Boston") |> searched() |> press("enter") |> press("tab tab") |> press("backspace") |> press("tab tab tab")
+        assert(str.contains(asked.text(), "Write what you chose"), asked.text())
+        assert_eq(unwrap(fs.read_file(place.path)), mine, "not before the answer")
+        let unused = asked |> press("enter") |> settle()
+        let written = mine |> str.replace("watchlist = [\n  \"SAP\",\n  \"CRM\",\n]", "watchlist = [\"CRM\"]") |> str.replace("label = \"Tokyo\"\nzone = \"Asia/Tokyo\"", "label = \"Boston\"\nzone = \"America/New_York\"")
+        assert_eq(unwrap(fs.read_file(place.path)), written)
+    })
+}
+
+test "the setup says what a search did not find, has room for three clocks and is found by name" {
+    let opened = started((80, 24)) |> press(":") |> type("setup") |> press("enter")
+    let nowhere = opened |> type("Xyzzy") |> searched()
+    assert(str.contains(nowhere.text(), "Nothing found for"), nowhere.text())
+    assert_eq((nowhere |> press("enter")).model().setup.home, ())
+    let boston = (screen) => screen |> type("Boston") |> searched() |> press("enter")
+    let full = opened |> press("tab") |> press("shift+tab") |> boston() |> boston() |> boston() |> boston()
+    assert_eq(len(full.model().setup.clocks), 2)
+    assert(str.contains(full.text(), "room for three clocks"), full.text())
+    // the letters typed are the box's, also g and ?
+    assert_eq((opened |> type("g?")).model().setup.box.value, "g?")
+    assert_eq(focused(opened |> press("tab") |> press("?") |> press("esc")), "setup:interests")
+    assert_eq((opened |> press("tab") |> press("q")).model().setup, ())
+    for step in 0..5 {
+        let line = screen_line(fold(0..step, opened, (each, unused) => each |> press("tab")), 23)
+        for words in ["next", "esc stop"] { assert(str.contains(line, words) && !str.contains(line, "close"), line) }
+    }
+    let found = started() |> press("/") |> type("set up ohmen") |> settle() |> press("enter")
+    assert_eq((found.model().setup.step, focused(found)), (0, "setup:box"))
+}
+
+test "an interest left out takes its feeds with it unless another has them too" {
+    use core.interests { INTERESTS, interest_choices, interest_changes }
+    use core.topics { FIRST_INDUSTRIES }
+    let all_urls = flatten(map(INTERESTS, (interest) => map(interest.feeds, (feed) => feed.url)))
+    assert_eq(len(all_urls), len(col.unique(all_urls)), "each feed belongs to one interest")
+    let followed = map(INTERESTS[0].feeds, (feed) => feed.url)
+    let again = interest_choices(followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES, false)
+    assert_eq(map(filter(again, (choice) => choice.is_on), (choice) => choice.name), ["Tech"])
+    let untouched = interest_changes(again, followed, FIRST_INDUSTRIES, false)
+    assert_eq((untouched.added, untouched.dropped, untouched.industries), ([], [], FIRST_INDUSTRIES))
+    let off = interest_changes(map(again, (choice) => { ...choice, is_on: false }), followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES, false)
+    assert_eq((len(off.dropped), off.industries), (len(followed), FIRST_INDUSTRIES))
 }

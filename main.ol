@@ -2,6 +2,7 @@
 //! the terminal; the commands print and exit.
 //!
 //!     olang main.ol                      the dashboard
+//!     olang main.ol setup                the dashboard, opening on its setup
 //!     olang main.ol brief                what changed since yesterday
 //!     olang main.ol brief --json         the same as JSON
 //!     olang main.ol add "ship it fri !high #work"
@@ -25,7 +26,8 @@ match read_boot() {
         eprintln(`ohmen: could not open its store: ${show(why)}`)
         os.exit(1)
     },
-    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) })) else => {
+    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) }))
+    else if arguments == ["setup"] => run(ohmen_program({ ...boot, animate: false, setup: boot.setup ?? "again" })) else => {
         let (code, output) = run_command_line(boot, arguments)
         if output != "" => print(if str.ends_with(output, "\n") => output else => output + "\n")
         os.exit(code)

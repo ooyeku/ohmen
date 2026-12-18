@@ -1,12 +1,12 @@
-//! boot: what ohmen reads before the first frame. The settings file (made
-//! with its defaults on a first run), the store (opened, its schema
+//! boot: what ohmen reads before the first frame. The settings file (when
+//! there is none the dashboard opens its setup), the store (opened, its schema
 //! brought up to date, old entries pruned, the starting feeds followed on
 //! a first run), and everything cached in it, so the dashboard paints
 //! from the cache at once and the network only brings it up to date.
 
 use tui.theme { Palette, palette_from_toml, is_theme }
 use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, prune_market_data, STORE_FILE_NAME }
-use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, RESEARCH_AND_RELEASES, config_from_text, default_config }
+use core.config { Config, DEFAULT_FEEDS, RESEARCH_AND_RELEASES, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
 use tui.model { Boot }
@@ -31,16 +31,11 @@ share fn config_folder() -> String = {
 /// The settings file's path.
 share fn config_path() -> String = fs.join([config_folder(), CONFIG_FILE_NAME])
 
-/// The settings, the file written with its defaults when there is none;
-/// `{ config, problem }`, `problem` the reason the defaults stand in
+/// The settings, the defaults when there is no file (the setup writes
+/// it, cli/boot.ol's `read_boot` asking for that); `{ config, problem }`, `problem` the reason the defaults stand in
 /// (the file does not parse, a value is wrong) or `""`.
 share fn read_config(path: String) -> ConfigRead = {
-    if !fs.exists(path) => {
-        // A first run: the file is written with its defaults. Failing to
-        // write it only means the defaults stand in, so the failure is let go.
-        let _ = fs.create_dir_all(fs.dirname(path))
-        let _ = fs.write_file(path, DEFAULT_CONFIG_TEXT)
-    }
+    if !fs.exists(path) => return { config: default_config(), problem: "" }
     match fs.read_file(path) {
         Err(why) => { config: default_config(), problem: `could not read ${path}: ${show(why)}` },
         Ok(text) => match config_from_text(text) {
@@ -55,6 +50,7 @@ share fn read_config(path: String) -> ConfigRead = {
 /// opened.
 share fn read_boot() -> Result<Boot, String> = {
     let now = time.now_ms() / 1000
+    let is_first_run = !fs.exists(config_path())
     let settings = read_config(config_path())
     let (themes, theme_problems) = read_custom_themes(fs.join([config_folder(), "themes"]))
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
@@ -78,6 +74,7 @@ share fn read_boot() -> Result<Boot, String> = {
         offsets: #{ "local": local_offset_seconds() },
         store: store,
         get: web_get,
+        setup: if is_first_run => "first" else => (),
     })
 }
 

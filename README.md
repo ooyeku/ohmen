@@ -134,6 +134,7 @@ Everywhere:
 |---|---|
 | `0` to `7` | go to a view, as the line under the clock numbers them |
 | `g v` | choose your views |
+| `g o` | set up ohmen again |
 | `g d` | Today: the brief, the agenda, the weather |
 | `g w` | Topics: the words and industries you follow |
 | `g l` | Saved, your library |
@@ -312,6 +313,7 @@ After `:`:
 | `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
 | `layout reading` | switch layout |
 | `views` | choose your views |
+| `setup` | set up ohmen again |
 | `weather Berlin` / `weather remove Berlin` | a place on Today's weather |
 | `refresh` | refresh everything |
 | `open 3` | open link 3 in the reader |
@@ -361,7 +363,17 @@ Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the
 
 ## Settings
 
-`~/.config/ohmen/config.toml` is written with commented defaults the first time ohmen runs. Changes apply while it runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
+The first time ohmen runs it opens its setup, five short steps over the dashboard:
+
+1. City: type it and pick it. The first sets the weather and the first clock, and two more can be added as clocks.
+2. Interests: Tech, Markets, World news, Science, CX / CRM and Open source. Each brings its feeds and a topic, and `space` ticks it.
+3. Stocks: type a name or a ticker and pick it. `backspace` on the empty line removes the one selected.
+4. Views: the list `g v` opens.
+5. Look: whether ohmen opens on the dashboard or on Today, and the theme, shown as you move.
+
+`Enter` or `Tab` goes to the next step, `Shift+Tab` back, and a click on a step's name or `F1` to `F5` goes straight to it. Any step can be passed over. `Esc` asks whether to keep what you chose so far. `g o`, `:setup` or `ohmen setup` opens it again on the settings you have, and then it asks before it writes.
+
+It writes `~/.config/ohmen/config.toml`, with a comment on each setting. Set up again, only the settings that changed are rewritten and your own comments stay. Changes to the file apply while ohmen runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
 
 ```toml
 theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes

@@ -10,6 +10,7 @@
 //! store in `boot` (a test) nothing is written, and a test answers the
 //! fetchers' tags itself.
 
+use tui.setup { open_setup, setup_focus, go_to_step, next_step, previous_step, leave_setup, resume_setup, keep_setup, drop_setup, edit_setup_box, search_setup_box, on_setup_found, move_in_setup, enter_setup_box, pick_choice, drop_picked, toggle_interest, choose_opening, choose_look }
 use tui.view_editor { open_view_editor, close_view_editor, keep_views, move_in_views, toggle_view, shift_view, drag_view, click_view }
 use tui.prefix { start_prefix, show_prefix, close_prefix, message_after_prefix, begin_pause }
 use core.topics { title_text }
@@ -34,7 +35,7 @@ use tui.plan { layout_panels, with_tops, body_rows, offered_layouts }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
-use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read }
+use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read, quotes_effect }
 use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
@@ -99,7 +100,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -117,8 +118,8 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let fresh = { ...new_model(boot), tour: if first_run => 0 else => () }
     // Today is a page of its own, with the overview behind it.
     let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => on_a_shown_panel(boot, fresh)
-    let (scheduled, effects) = due_effects(boot, model)
-    if boot.animate != true => return (scheduled, effects + [focus(first_focus(model))])
+    let (scheduled, effects) = due_effects(boot, if boot.setup == () => model else => start_in_setup(model, boot.setup == "first"))
+    if boot.animate != true => return (scheduled, effects + [focus(first_focus(scheduled))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
 
@@ -126,6 +127,29 @@ fn start(boot: Boot) -> (Model, [Map]) = {
 // every panel hidden the first view.
 fn on_a_shown_panel(boot: Boot, model: Model) -> Model =
     if contains(layout_panels(model.layout, model.config.views), model.focus) => model else => switch_layout(boot, model, model.layout)[0]
+
+// The setup's end: when it closed on choices kept, or on a first run
+// either way, ohmen goes to the view it opens on, asks for what is due
+// and says where the keys are.
+fn after_setup(boot: Boot, before: Model, result: (Model, [Map])) -> (Model, [Map]) = {
+    let (model, effects) = result
+    if model.setup != () => return (model, effects)
+    let is_kept = model.config != before.config || model.feeds != before.feeds || model.industries != before.industries
+    if !before.setup.is_first && !is_kept => return (model, effects)
+    let (landed, land_effects) = if model.config.layout == "today" => open_today({ ...model, layout: "overview" }, "brief") else => switch_layout(boot, model, model.config.layout)
+    let (scheduled, due) = due_effects(boot, landed)
+    let (noticed, notice_effects) = with_notice(scheduled, "Press ? for the keys")
+    let new_symbols = filter(model.watchlist, (symbol) => !contains(before.watchlist, symbol))
+    (noticed, effects + land_effects + due + notice_effects + (if len(new_symbols) == 0 => [] else => [quotes_effect(boot, noticed, new_symbols)]))
+}
+
+// The program opened on its setup. On a first run the feeds wait for it:
+// which ones to follow is one of its questions.
+fn start_in_setup(model: Model, is_first: Bool) -> Model = {
+    let (opened, unused) = open_setup(model, is_first)
+    if is_first => { ...opened, slots: map_set(opened.slots, "feeds", { ...opened.slots.feeds, next_at: model.now + FEEDS_WAIT_SECONDS }) } else => opened
+}
+let FEEDS_WAIT_SECONDS = 86400
 
 // Enter on a note: the command line with its words.
 fn change_note(model: Model) -> (Model, [Map]) = {
@@ -138,7 +162,7 @@ fn scroll_tab(model: Model, rows: Int) -> (Model, [Map]) = scroll_page(model, ro
 
 // What takes the focus when the dashboard first shows: the tour's card
 // while it is open, else the focused panel.
-fn first_focus(model: Model) -> String = if model.tour != () => "tour:next" else => panel_key(model.focus)
+fn first_focus(model: Model) -> String = if model.setup != () => setup_focus(model) else if model.tour != () => "tour:next" else => panel_key(model.focus)
 
 // A frame of the opening mark, or its end. Nothing is scheduled after
 // the last frame: once it is over it costs nothing.
@@ -280,6 +304,24 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "prefix.close" => close_prefix(model),
     "go" => go_to_view(boot, model, message.arg),
     "view.at" => if message.arg >= len(model.config.views) => (model, []) else => go_to_view(boot, model, model.config.views[message.arg]),
+    "setup.open" => open_setup(model),
+    "setup.step" => if model.setup == () => (model, []) else => go_to_step(model, message.arg),
+    "setup.next" => after_setup(boot, model, next_step(boot, model)),
+    "setup.back" => previous_step(model),
+    "setup.leave" => after_setup(boot, model, leave_setup(boot, model)),
+    "setup.resume" => resume_setup(model),
+    "setup.keep" => after_setup(boot, model, keep_setup(boot, model)),
+    "setup.drop" => after_setup(boot, model, drop_setup(boot, model)),
+    "setup.edit" => edit_setup_box(model, message.arg),
+    "setup.query" => search_setup_box(boot, model, message.arg),
+    "setup.found" => on_setup_found(model, message),
+    "setup.move" => (move_in_setup(model, message.arg), []),
+    "setup.enter" => enter_setup_box(model),
+    "setup.pick" => pick_choice(model, message.arg),
+    "setup.drop_picked" => drop_picked(model, message.arg),
+    "setup.toggle" => (toggle_interest(model, message.arg), []),
+    "setup.opening" => (choose_opening(model, if typeof(message.arg) == "Bool" => message.arg else => ()), []),
+    "setup.theme" => (choose_look(model, message.arg), []),
     "views.open" => open_view_editor(model),
     "views.move" => (move_in_views(model, message.arg), []),
     "views.toggle" => (toggle_view(model), []),
@@ -1007,10 +1049,11 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "open" => open_link(boot, model, unwrap_or(str.parse_int(rest), 0)),
         "tour" => open_tour(model),
         "views" => open_view_editor(model),
+        "setup" => open_setup(model),
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, setup, quit`),
     }
 }
 

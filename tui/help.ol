@@ -4,6 +4,7 @@
 //! help cannot name a key that isn't there. A binding the view's own keys
 //! shadow is left out, as is a list's verb the panel does nothing with.
 
+use tui.setup { setup_focus }
 use tui.view_editor { VIEW_LIST_KEY }
 use tui.view_names { view_named, digit_of_view, hidden_views }
 use tui.common { next_in }
@@ -60,7 +61,7 @@ let PAGE_GROUPS = [("financials", "On Financials"), ("peers", "On Peers"), ("not
 /// The tab for where `model` is: the dialog that is open, else the page,
 /// else the focused panel.
 share fn help_tab_of(model: Model) -> String =
-    if model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.market.picker != () => "dialogs"
+    if model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.market.picker != () => "dialogs"
     else => match model.mode {
         "reader" => "reader",
         "detail" => if model.market.view.tab == "chart" => "chart" else => "symbol",
@@ -95,7 +96,8 @@ share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [
 
 // What has the focus under the help.
 fn focus_under(model: Model) -> String =
-    if model.tour != () => "tour:next"
+    if model.setup != () => setup_focus(model)
+    else if model.tour != () => "tour:next"
     else if model.view_choices != () => VIEW_LIST_KEY
     else if model.gallery != () => "gallery:list"
     else if model.menu != () => "menu:entry:0"
@@ -112,7 +114,7 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
     "general" => [group("", general_bindings())],
     "dialogs" => [
         group("Search", keys_in("find")), group("The command line and filters", keys_in("input")), group("Comparing, and picking peers", keys_in("picker")),
-        group("Themes", keys_in("themes")), group("Choosing your views", keys_in("views") + keys_in("views:dialog")), group("The tour", keys_in("tour")), group("After g, while the next key is awaited", keys_in("prefix")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
+        group("Themes", keys_in("themes")), group("Choosing your views", keys_in("views") + keys_in("views:dialog")), group("The setup", keys_in("setup") + keys_in("setup:box") + keys_in("setup:picked") + keys_in("setup:interests") + keys_in("setup:look") + keys_in("setup:ask")), group("The tour", keys_in("tour")), group("After g, while the next key is awaited", keys_in("prefix")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
     ],
     "system" => [group("The System view", keys_in("system:page")), group("The panel", keys_in("system"))],
     "reader" => [group("", keys_in("reader")), group("Highlighting (v)", keys_in("reader:mark"))],

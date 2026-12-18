@@ -1,5 +1,5 @@
-//! config: ~/.config/ohmen/config.toml. The first run writes the file
-//! with every setting at its default and a comment on each, so the
+//! config: ~/.config/ohmen/config.toml. The setup of a first run
+//! writes the file with every setting at its default and a comment on each, so the
 //! reader edits a file that explains itself; a setting left out keeps its
 //! default, and a value of the wrong kind is named rather than guessed
 //! at. Pure: reading and writing the file is the caller's.
@@ -198,6 +198,48 @@ share fn config_text_with(text: String, section: String, key: String, value: Str
         } else => take(lines, section_start) + [setting] + skip(lines, section_start)
     str.join(changed, "\n")
 }
+
+/// `text` with each setting that differs between `was` and `now` written
+/// in: those the setup chooses. The rest of the file is kept.
+share fn config_text_updated(text: String, was: Config, now: Config) -> String = {
+    let (weather, markets) = (now.weather, now.markets)
+    let settings = [
+        (now.theme != was.theme, "", "theme", toml_text(now.theme)),
+        (now.layout != was.layout, "", "layout", toml_text(now.layout)),
+        (now.views != was.views, "", "views", toml_list(now.views)),
+        (markets.watchlist != was.markets.watchlist, "markets", "watchlist", toml_list(markets.watchlist)),
+        (markets.favourites != was.markets.favourites, "markets", "favourites", toml_list(markets.favourites)),
+        (weather.place != was.weather.place, "weather", "place", toml_text(weather.place)),
+        (weather.latitude != was.weather.latitude, "weather", "latitude", show(weather.latitude)),
+        (weather.longitude != was.weather.longitude, "weather", "longitude", show(weather.longitude)),
+        (weather.units != was.weather.units, "weather", "units", toml_text(weather.units)),
+    ]
+    let written = fold(filter(settings, (setting) => setting[0]), text, (changed, (differs, section, key, value)) => config_text_with(changed, section, key, value))
+    if now.clocks == was.clocks => written else => config_text_with_clocks(written, now.clocks)
+}
+
+// `text` with its `[[clocks]]` replaced by `clocks`, where the first was,
+// or at the end.
+fn config_text_with_clocks(text: String, clocks: [Clock]) -> String = {
+    let written = str.join(map(clocks, (clock) => str.join([CLOCKS_HEADER, "label = " + toml_text(clock.label), "zone = " + toml_text(clock.zone), ""], "\n")), "\n")
+    let mut kept = []
+    let mut place = ()
+    let mut is_in_clock = false
+    for line in str.split(text, "\n") {
+        let trimmed = str.trim(line)
+        if trimmed == CLOCKS_HEADER => {
+            if place == () => { place = len(kept) }
+            is_in_clock = true
+        } else => {
+            // a clock's settings go with it, and the blank line after it
+            if is_in_clock && (trimmed == "" || str.starts_with(trimmed, "#") || str.starts_with(trimmed, "[")) => { is_in_clock = false; if trimmed != "" => { kept = kept + [line] } }
+            else if !is_in_clock => { kept = kept + [line] }
+        }
+    }
+    if place == () => str.trim_end(text) + "\n\n" + written else => str.join(take(kept, place) + str.split(written, "\n") + skip(kept, place), "\n")
+}
+
+let CLOCKS_HEADER = "[[clocks]]"
 
 // A line that starts a section: not one of a list written over several.
 fn is_header_line(lines: [String], from: Int, index: Int) -> Bool = str.starts_with(lines[index], "[") && len(filter(from..index, (earlier) => str.contains(lines[earlier], "=") && setting_end(lines, earlier) > index)) == 0

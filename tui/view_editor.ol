@@ -4,6 +4,7 @@
 //! keeps it, written into config.toml as `views = […]`; Esc leaves it as
 //! it was. The setup's Views step is the same list.
 
+use tui.common { with_notice }
 use heddle { dialog, focus, box, rich, text, column }
 use core.config { config_text_with_views }
 use tui.frame { spans_with_right }
@@ -48,7 +49,8 @@ share fn keep_views(boot: Boot, model: Model) -> (Model, [Map]) = {
     if model.view_choices == () => return (model, [])
     let views = views_chosen(model.view_choices)
     let kept = { ...model, view_choices: (), config: { ...model.config, views: views } }
-    (kept, [focus(home_key(kept))] + settings_effect(boot, (text) => config_text_with_views(text, views)))
+    let (noticed, effects) = with_notice(kept, "Your views are kept")
+    (noticed, effects + [focus(home_key(kept))] + settings_effect(boot, (text) => config_text_with_views(text, views)))
 }
 
 fn with_choices(model: Model, change: (ViewChoices) -> ViewChoices) -> Model =

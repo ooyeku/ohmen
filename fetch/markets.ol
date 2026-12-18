@@ -3,7 +3,7 @@
 
 use core.providers.quotes { Quote, SymbolMatch, YAHOO_PROVIDER, yahoo_search_url, parse_yahoo_search }
 use core.store { save_quote }
-use core.weather { Weather, forecast_url, parse_forecast }
+use core.weather { Weather, forecast_url, parse_forecast, FoundPlace, place_search_url, parse_places }
 use fetch.net { Response, body_of }
 
 /// Quotes fetched over a range: those that came, and each failure as
@@ -28,11 +28,18 @@ share fn fetch_quotes(store: Any, get: (String, Map) -> Result<Response, String>
     Ok({ quotes: quotes, failures: failures, range: range })
 }
 
+/// The places a search found, for what was typed.
+share type PlaceSearch = { query: String, matches: [FoundPlace] }
+
 /// Fetch the weather at a place.
 share fn fetch_weather(get: (String, Map) -> Result<Response, String>, latitude: Float, longitude: Float, units: String, now: Int) -> Result<Weather, String> = {
     let response = get(forecast_url(latitude, longitude, units), #{})?
     parse_forecast(body_of(response)?, now)
 }
+
+/// Search for places called `query`; answer `{ query, matches }`.
+share fn fetch_places(get: (String, Map) -> Result<Response, String>, query: String) -> Result<PlaceSearch, String> =
+    Ok({ query: query, matches: parse_places(body_of(get(place_search_url(query), #{})?)?)? })
 
 /// Each zone's offset from UTC now, in seconds, as the system's clock
 /// says it (`date +%z` under `TZ`): a map of zone to seconds. `local` is

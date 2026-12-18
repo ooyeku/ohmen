@@ -95,6 +95,19 @@ share fn parse_place_search(text: String, zone: String) -> Result<PlaceFound, St
     if found == () => Err("no such place") else => Ok({ name: show(found.name), latitude: to_float(found.latitude), longitude: to_float(found.longitude) })
 }
 
+/// A place a search found, with what tells it from others of its name.
+share type FoundPlace = { name: String, region: String, country: String, country_code: String, latitude: Float, longitude: Float, zone: String }
+
+/// Every place in a search's answer, the likeliest first.
+share fn parse_places(text: String) -> Result<[FoundPlace], String> = {
+    let words = (value) => if value == () => "" else => show(value)
+    let places = filter((json.parse(text)?).results ?? [], (place) => place.name != () && place.latitude != () && place.longitude != ())
+    Ok(map(places, (place) => {
+        name: words(place.name), region: words(place.admin1), country: words(place.country), country_code: words(place.country_code),
+        latitude: to_float(place.latitude), longitude: to_float(place.longitude), zone: if place.timezone == () => "local" else => words(place.timezone),
+    }))
+}
+
 /// The forecast of a place in full.
 share fn place_forecast_url(latitude: Float, longitude: Float, units: String) -> String = OPEN_METEO_API + "?" + http.encode_query({
     latitude: latitude, longitude: longitude,

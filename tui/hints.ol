@@ -13,6 +13,7 @@
 //! left out where the program binds its chord in the same context.
 //! tests/tui_test.ol presses every hint in Heddle's own driver.
 
+use tui.setup { setup_contexts }
 use heddle { text_width, parse_chord, BUILTIN_KEYS }
 use tui.keys { OHMEN_KEYS, BUILT_IN_HINTS }
 use tui.model { Model }
@@ -80,6 +81,7 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 share fn focus_contexts(model: Model) -> [String] = {
     let focused = if is_prefix_shown(model) => ["prefix"]
         else if model.help != () => ["dialog", "help"]
+        else if model.setup != () => setup_contexts(model)
         else if model.tour != () => ["dialog", "tour", "button"]
         else if model.view_choices != () => ["dialog", "views:dialog", "views"]
         else if model.find_box != () => ["dialog", "find"]
@@ -102,7 +104,7 @@ fn is_prefix_shown(model: Model) -> Bool = model.prefix != () && model.prefix.is
 
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
-    model.help != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
+    model.help != () || model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
 
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.

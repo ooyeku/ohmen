@@ -211,7 +211,8 @@ share fn on_config_read(boot: Boot, model: Model, message: Message) -> (Model, [
     if message.error != () => return with_notice(model, "could not read config.toml: " + show(message.error))
     match config_from_text(show(message.result)) {
         Err(why) => with_notice(model, why),
-        Ok(config) => {
+        // what ohmen wrote itself is already in the model, and said
+        Ok(config) => if config == model.config && model.notice != "" => (model, []) else => {
             let slots = model.slots
                 |> map_set("hn", slot_with_pace(model.slots.hn, config.hn.refresh_minutes * SECONDS_A_MINUTE, model.now))
                 |> map_set("quotes", slot_with_pace(model.slots.quotes, config.markets.refresh_seconds, model.now))

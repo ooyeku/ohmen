@@ -16,6 +16,7 @@ use tui.model { Boot }
 share let USAGE_TEXT = "ohmen: an always-open terminal dashboard
 
   ohmen                          the dashboard
+  ohmen setup                    choose the city, interests, stocks, views and theme
   ohmen brief [--json]           what changed since yesterday, from the cache
   ohmen add \"<to-do>\"            add a to-do: ship it fri !high #work
   ohmen import <feeds.opml>      follow the feeds in an OPML file

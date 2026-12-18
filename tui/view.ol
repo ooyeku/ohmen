@@ -5,6 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.setup_page { draw_setup }
 use tui.view_editor { draw_view_editor }
 use tui.view_names { digit_of_view }
 use tui.prefix { with_prefix_panel, listening_for_key }
@@ -113,7 +114,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -613,7 +614,7 @@ fn hint_nodes(hints: [Hint]) -> [Map] = flatten(map(enumerate(hints), ((index, h
 // The hints the bottom line has room for beside the status.
 fn shown_hints(model: Model, hints: [Hint], width: Int) -> [Hint] = {
     // the keys of a list that has its own matter more than the status
-    let key_room = if model.view_choices != () => width else => max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
+    let key_room = if model.view_choices != () || model.setup != () => width else => max(width * 3 / 5, width - spans_width(status_spans(model)) - STATUS_GAP)
     kept_hints(hints, key_room - 1)
 }
 

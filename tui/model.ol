@@ -48,6 +48,9 @@ share type Boot = {
     themes: [Palette] | (),
     // which machine's tools to read: macOS's, or Linux's (`()`: this one's)
     macos: Bool | (),
+    // "first" opens the setup for want of settings, "again" because it was
+    // asked for
+    setup: String | (),
 }
 
 

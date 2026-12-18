@@ -6,6 +6,7 @@
 //! screen saved. Filings is what the companies on the list filed with
 //! the SEC lately. [ and ] go through them, as does a click.
 
+use tui.settings { settings_effect }
 use heddle { pad_left, pad_right, truncate, task }
 use core.config { config_text_with_list }
 use core.overview { NamedSymbol, OVERVIEW_INDICES, OVERVIEW_RATES, OVERVIEW_SECTORS, MOVER_LISTS }
@@ -191,14 +192,8 @@ share fn choose_columns(boot: Boot, model: Model, names: [String]) -> (Model, [M
     if len(names) == 0 || len(unknown) > 0 => return with_notice(model, "columns: " + str.join(COLUMN_NAMES, " "))
     let config = { ...model.config, markets: { ...model.config.markets, columns: names } }
     let shown = if is_table_shown(model) => model.market_tab else => "table"
-    let writing = if boot.config_path == () => [] else => [task("config.saved", () => write_columns(boot.config_path, names))]
+    let writing = settings_effect(boot, (text) => config_text_with_list(text, "markets", "columns", names))
     ({ ...model, config: config, market_tab: shown }, writing)
-}
-
-fn write_columns(path: String, names: [String]) -> Result<(), String> = {
-    let text = fs.read_file(path)?
-    let changed = config_text_with_list(text, "markets", "columns", names)
-    if changed == text => Ok(()) else => fs.write_file(path, changed)
 }
 
 /// `:screen cheap pe < 20 and month > 0` saves a screen and shows it,
