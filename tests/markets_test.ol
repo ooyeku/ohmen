@@ -332,3 +332,14 @@ test "the days by size, the months close to close, the middle value" {
     assert_eq(map(monthly_returns(bars), (each) => (each.year, each.month, math.round(each.percent))), [(2025, 12, -1), (2026, 1, 100)])
     assert_eq((median_of([3.0, 1.0, 2.0]), median_of([1.0, 2.0]), median_of([])), (2.0, 1.5, ()))
 }
+
+use core.spreadsheet { prices_csv, reports_csv }
+
+test "prices and reports as comma-separated values" {
+    let quote = { ...unwrap(parse_financials(YAHOO_SERIES)), range: "1d", times: [moment_of_date("2026-12-18") + 34200], points: [2.5], opens: [1.0], highs: [3.0], lows: [0.5], volumes: [10] }
+    let words = prices_csv(quote, 0)
+    assert_eq(str.lines(words)[0], "date,open,high,low,close,volume")
+    assert(str.starts_with(str.lines(words)[1], "2026-12-18 09:30,1") && str.ends_with(str.lines(words)[1], ",10"))
+    assert(str.starts_with(str.lines(prices_csv({ ...quote, range: "1y" }, 0))[1], "2026-12-18,1"))
+    assert_eq(str.lines(reports_csv(unwrap(parse_financials(YAHOO_SERIES)), true))[0], "in EUR,2025-12-31")
+}

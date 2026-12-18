@@ -14,7 +14,7 @@
 use heddle { box, column, row, text, rich, memo, text_width, pad_right }
 use core.item { Item, age_words }
 use core.market_data { DailyHistory, usual_volume_by, average_daily_volume, next_dividend, currency_pair }
-use core.providers.quotes { Quote, MarketEvent, QUOTE_RANGES, RANGE_LABELS, price_words, signed_words, signed_percent_words, volume_words }
+use core.providers.quotes { alert_words, Quote, MarketEvent, QUOTE_RANGES, RANGE_LABELS, price_words, signed_words, signed_percent_words, volume_words }
 use core.chart { moment_words }
 use core.times { clock_words, local_day_number }
 use tui.model { Model, chart_quote, chart_key }
@@ -256,7 +256,7 @@ fn measured_reading(model: Model, drawing: ChartDrawing, anchor: Int, cursor: In
 // The figures as rows, each label then its value with what it is
 // measured against.
 fn figure_rows(model: Model, symbol: String, quote: Quote, width: Int) -> [Map] = {
-    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote) + company_figures(model, quote)
+    let figures = price_figures(quote, width) + volume_figures(model, symbol, quote) + home_figures(model, symbol, quote) + company_figures(model, quote) + alert_figures(model, symbol)
     map(enumerate(figures), ((index, figure)) => rich(truncate_spans([(pad_right(figure[0], FIGURE_LABEL_WIDTH), "muted")] + figure[1], width), { key: "detail:figure:" + to_string(index) }))
 }
 
@@ -268,6 +268,10 @@ fn price_figures(quote: Quote, width: Int) -> [(String, [Span])] = [
     ("Day range", range_figure(quote, quote.day_low, quote.day_high, width)),
     ("52 weeks", if quote.year_high <= 0.0 => NOT_GIVEN else => range_figure(quote, quote.year_low, quote.year_high, width)),
 ]
+
+// The alerts set on it; `:unwatch` with the symbol ends them.
+fn alert_figures(model: Model, symbol: String) -> [(String, [Span])] =
+    map(filter(model.alerts, (alert) => alert.symbol == symbol), (alert) => ("Alert", [(str.replace(alert_words(alert), symbol + " ", ""), "fg")]))
 
 // From a low to a high with a mark where the price is between them.
 fn range_figure(quote: Quote, low: Float, high: Float, width: Int) -> [Span] = {

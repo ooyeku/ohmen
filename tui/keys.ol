@@ -112,6 +112,8 @@ share let OHMEN_KEYS = [
     key(["4"], "Its peers, side by side", "page.tab:3", { when: "detail" }),
     key(["5"], "Its risk: falls, volatility, what it moves with, its months", "page.tab:4", { when: "detail" }),
     key(["6"], "Your notes on it", "page.tab:5", { when: "detail" }),
+    key(["a"], "Set an alert, at the price under the cursor if it is up", "alert.new", { when: "detail" }),
+    key(["E"], "Write the prices, or the reports on Financials, as a CSV file", "page.export", { when: "detail" }),
     key(["n"], "Write a note, for the day under the chart's cursor or today", "note.new", { when: "detail" }),
     hinted(key(["s"], "Sort the peers by the next column", "peers.sort", { when: "detail:peers" }), "sort", 3),
     hinted(key(["p"], "Pick the peers", "picker.open:peers", { when: "detail:peers" }), "peers", 4),

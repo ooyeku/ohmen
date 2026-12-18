@@ -10,7 +10,7 @@
 use heddle { task, focus }
 use core.store { save_meta }
 use core.market_data { data_key }
-use core.providers.quotes { QUOTE_RANGES, with_quote_defaults }
+use core.providers.quotes { QUOTE_RANGES, with_quote_defaults, price_words }
 use fetch.market_source { fetch_chart }
 use tui.model { Boot, Model, Message, MARKET_SORTS, with_rows, selected_row, with_selection_moved, chart_key, panel_key }
 use tui.common { with_notice, store_effect, fetched_value, next_in }
@@ -113,6 +113,16 @@ share fn toggle_yearly(boot: Boot, model: Model) -> (Model, [Map]) = with_view(b
 
 /// s on Peers: sorted by the next column.
 share fn cycle_peer_sort(boot: Boot, model: Model) -> (Model, [Map]) = with_view(boot, model, { peer_sort: next_in(PEER_SORTS, model.market.view.peer_sort) })
+
+/// a: the command line with an alert started: at the price under the
+/// cursor, or with the price left to type.
+share fn alert_started(model: Model) -> String = {
+    let quote = model.quotes[model.detail_symbol ?? ""]
+    let drawing = model.market.drawing
+    if quote == () || drawing == () || model.chart_cursor == () || model.market.view.tab != "chart" => return `watch ${model.detail_symbol} above `
+    let level = drawing.quote.points[model.chart_cursor]
+    `watch ${quote.symbol} ${if level >= quote.price => "above" else => "below"} ${price_words(level)}`
+}
 
 /// l: a logarithmic scale, where equal heights are equal percentages, or
 /// the plain one.

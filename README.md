@@ -161,6 +161,8 @@ On the page:
 | `1` to `6` | the page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes. A click on one works too |
 | `q` | on Financials, the reports by quarter or by year |
 | `s` `p` | on Peers, sort by the next column, or pick the companies |
+| `a` | set an alert, at the price under the cursor when it is up; `:unwatch SAP` ends a symbol's alerts |
+| `E` | write the range's prices, or on Financials the reports, as a CSV file in `exports` in ohmen's data folder |
 | `n` | write a note, for the day under the chart's cursor or for today |
 | `,` `.` `Enter` `x` | on Notes, select a note, change it, delete it (`u` brings it back) |
 | `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |

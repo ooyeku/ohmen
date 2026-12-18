@@ -30,8 +30,9 @@ use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, 
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.navigation { with_place_recorded, has_back, step_history, open_recent, move_in_recent, go_to_recent }
-use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, open_explanation, close_explanation }
+use tui.market_actions { open_market_page, leave_market_page, step_range, set_range, step_symbol, move_cursor, cycle_sort, on_chart_fetched, with_charts_loading, toggle_measure, cycle_style, toggle_log, toggle_events, cycle_study, toggle_yearly, cycle_peer_sort, alert_started, open_explanation, close_explanation }
 use tui.market_page { page_title, with_tab_lines }
+use tui.market_export { export_page, on_exported }
 use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
 use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
@@ -79,7 +80,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -223,6 +224,9 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "page.page" => scroll_tab(model, message.arg * (page_rows_shown(model) - 1)),
     "page.yearly" => toggle_yearly(boot, model),
     "peers.sort" => cycle_peer_sort(boot, model),
+    "page.export" => export_page(boot, model),
+    "page.exported" => on_exported(model, message),
+    "alert.new" => if model.mode != "detail" => (model, []) else => open_command_line(model, alert_started(model), ()),
     "note.new" => if model.mode != "detail" => (model, []) else => open_command_line(model, "", new_note_purpose(model)),
     "note.change" => change_note(model),
     "note.delete" => delete_note(boot, model),
@@ -752,6 +756,7 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "edit" => edit_selected_todo(model),
         "watch" => add_watch(boot, model, rest),
         "unwatch" => remove_watch(boot, model, rest),
+        "export" => export_page(boot, model),
         "quote" => change_watchlist(boot, model, skip(words, 1)),
         "feed" => change_feeds(boot, model, skip(words, 1)),
         "layout" => if contains(["overview", "reading", "markets", "focus"], rest) => switch_layout(model, rest) else => with_notice(model, "layouts: overview, reading, markets, focus"),

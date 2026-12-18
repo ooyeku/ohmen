@@ -741,6 +741,15 @@ test "a note is kept on its day with its price, changed, deleted and brought bac
     assert_eq((notes_in(deleted), notes_in(deleted |> press("u") |> settle())), ([], ["sold half at noon"]))
 }
 
+test "a starts an alert at the price under the cursor, and the page shows it" {
+    let page = market_page(started((180, 45)))
+    let symbol = page.model().detail_symbol
+    let set = page |> press(",") |> press("a") |> press("enter") |> settle()
+    let drawing = page.model().market.drawing
+    assert_eq(map(filter(set.model().alerts, (alert) => alert.symbol == symbol), (alert) => math.round(alert.value)), [math.round(last(drawing.quote.points))])
+    assert(str.contains(set.text(), "Alert "))
+}
+
 test "m measures from the cursor to where it goes next, either way, and m ends it" {
     let page = market_page(started((180, 45)))
     let measured = page |> press(".") |> press("m") |> press(",") |> press(",")
