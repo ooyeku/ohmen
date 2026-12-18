@@ -47,8 +47,7 @@ share let BUILT_IN_HINTS = #{
     "heddle.palette_run": { verb: "run", rank: 1 },
 }
 
-/// The key table.
-share let OHMEN_KEYS = [
+let BOUND_KEYS = [
     hinted(key(["j", "down"], "Next", "move:1", { when: IN_A_LIST }), "move", 1),
     hinted(key(["k", "up"], "Previous", "move:-1", { when: IN_A_LIST }), "move", 1),
     key(["g g", "home"], "First", "move:top", { when: IN_A_LIST }),
@@ -293,7 +292,22 @@ share let OHMEN_KEYS = [
     key(["g c"], "Themes: pick how ohmen looks", "themes.open"),
     hinted(key(["?"], "The keys of the view you are in", "help.open"), "keys", 0),
     key(["q"], "Quit", "quit"),
+
+    // Esc, and the keys that type nothing, end the wait for a sequence's
+    // second key; one that types is `prefix.key`
+    hinted(key(["esc"], "Stop waiting for the next key", "prefix.close", { when: "prefix" }), "cancel", 1),
+    key(["enter", "tab", "shift+tab", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown"], "Stop waiting for the next key", "prefix.close", { when: "prefix", hidden: true }),
 ]
+
+// The keys that start a sequence in the table above: `g`.
+let PREFIX_CHORDS = col.unique(flatten(map(BOUND_KEYS, (binding) => map(filter(binding.keys, (chord) => str.contains(chord, " ")), (chord) => first(str.split(chord, " "))))))
+
+// Nothing is waiting for a second key yet.
+let IS_NOT_WAITING = (model) => model.prefix == ()
+
+/// The key table. Each key that starts a sequence is also bound by
+/// itself, so ohmen hears it and can show what may follow (tui/prefix.ol).
+share let OHMEN_KEYS = BOUND_KEYS + map(PREFIX_CHORDS, (chord) => key([chord], `What can follow ${chord}`, "prefix.start:" + chord, { when: IS_NOT_WAITING, hidden: true }))
 
 /// The digit that focuses each panel, read from the bindings above so a
 /// panel's title can never show a number that does something else. A

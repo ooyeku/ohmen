@@ -10,6 +10,7 @@
 //! store in `boot` (a test) nothing is written, and a test answers the
 //! fetchers' tags itself.
 
+use tui.prefix { start_prefix, show_prefix, close_prefix, message_after_prefix, begin_pause }
 use core.topics { title_text }
 use core.library { entry_of }
 use tui.highlights { HIGHLIGHT_NOTE, start_marking, move_marking, stop_marking, toggle_highlight, keep_highlight_note, picked_note }
@@ -97,7 +98,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "focus_panel", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -175,7 +176,7 @@ fn system_showing(model: Model) -> Bool =
 fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     // the sources that ask for a key or a name get them from the settings
     let boot = { ...opened, get: with_access(opened.get, model.config.markets.sec_contact, model.config.markets.fred_key) }
-    let (answered, effects) = answer(boot, model, message)
+    let (answered, effects) = answer_waiting(boot, model, message)
     let (asking, market_effects) = with_needs_asked(boot, answered)
     let (wanting, saved_effects) = with_saved_measured(boot, asking)
     let needed = market_effects + saved_effects
@@ -183,6 +184,19 @@ fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
+}
+
+// While a sequence's second key is awaited, that key does what it does
+// after the first, and any other key or a click ends the wait first.
+fn answer_waiting(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
+    if model.prefix == () || (message.source != "key" && message.source != "mouse") => return answer(boot, model, message)
+    if message.tag == "prefix.close" => return close_prefix(model)
+    let meant = if message.tag == "prefix.key" => message_after_prefix(model, message.arg) else => message
+    let (closed, close_effects) = close_prefix(model)
+    if meant == () => return (closed, close_effects)
+    let (changed, effects) = answer(boot, closed, meant)
+    // a click, or what the key opened, has its own say on the focus
+    (changed, (if message.source == "mouse" => [focus(home_key(changed))] else => close_effects) + effects)
 }
 
 fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if model.splash != () => splash_update(boot, model, message) else => match message.tag {
@@ -253,6 +267,11 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "peers.sort" => cycle_peer_sort(boot, model),
     "page.export" => if model.mode == "topics" => (if model.topics_tab == "saved" => export_saved(model) else => export_topic(model)) else => export_page(boot, model),
     "page.exported" => on_exported(model, message),
+    "prefix.start" => start_prefix(model, message.arg),
+    "prefix.pause" => (model, begin_pause(model, message.arg)),
+    "prefix.show" => (show_prefix(model, message.arg), []),
+    "prefix.key" => (model, []),
+    "prefix.close" => close_prefix(model),
     "go" => go_to_view(boot, model, message.arg),
     "topics.of_this" => open_topic_of_this(boot, model),
     "topics.open" => open_topics(boot, model, message.arg),

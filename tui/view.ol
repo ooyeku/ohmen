@@ -5,6 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.prefix { with_prefix_panel, listening_for_key }
 use tui.view_strip { draw_view_strip }
 use tui.highlights { marked_lines, picked_note }
 use tui.page_topics { TOPICS_TABS, topics_row, is_topic_purpose, topic_prompt }
@@ -109,8 +110,8 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
     column([
         top_bar(model, width),
         draw_view_strip(model, width),
-    ] + (if body_height == 0 => [] else => [box({ key: "body", dir: "row", width: "fill", height: body_height }, [body])]) + suggestions + [
-        bottom_line(model, width),
+    ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
+        listening_for_key(model, bottom_line(model, width)),
     ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
@@ -659,8 +660,8 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     column([
         top_bar(model, width),
         draw_view_strip(model, width),
-        box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]),
-        bottom_line(model, width),
+        with_prefix_panel(model, box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]), width, max(1, height - CHROME_ROWS)),
+        listening_for_key(model, bottom_line(model, width)),
     ] + draw_tour(model) + draw_help(model, width, height))
 }
 

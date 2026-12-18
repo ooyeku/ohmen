@@ -78,7 +78,8 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 /// input on the bottom line, the reader, a symbol's page, the recent
 /// places, or the focused panel; then Heddle's overlay.
 share fn focus_contexts(model: Model) -> [String] = {
-    let focused = if model.help != () => ["dialog", "help"]
+    let focused = if is_prefix_shown(model) => ["prefix"]
+        else if model.help != () => ["dialog", "help"]
         else if model.tour != () => ["dialog", "tour", "button"]
         else if model.find_box != () => ["dialog", "find"]
         else if model.gallery != () => ["dialog", "themes"]
@@ -96,6 +97,8 @@ share fn focus_contexts(model: Model) -> [String] = {
     if model.overlay == () => focused else => focused + ["overlay", model.overlay]
 }
 
+fn is_prefix_shown(model: Model) -> Bool = model.prefix != () && model.prefix.is_shown
+
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
     model.help != () || model.tour != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
@@ -104,8 +107,23 @@ fn has_modal_dialog(model: Model) -> Bool =
 /// innermost first, ending with each predicate that holds and `global`.
 share fn hint_contexts(model: Model) -> [String] = {
     // a modal dialog holds the keys: the predicates wait until it closes
-    let holding = if has_modal_dialog(model) => [] else => filter(PREDICATE_BINDINGS, (entry) => predicate_holds(entry.binding.when, model))
+    let holding = if has_modal_dialog(model) || is_prefix_shown(model) => [] else => filter(PREDICATE_BINDINGS, (entry) => predicate_holds(entry.binding.when, model))
     reverse(focus_contexts(model)) + map(holding, (entry) => entry.context) + [GLOBAL_CONTEXT]
+}
+
+/// A key that may follow the one waiting: what it does, in a few words,
+/// and the message it sends.
+share type Follower = { chord: String, words: String, msg: Any }
+
+/// Every key that does something after `prefix` where `model` is, in the
+/// key table's order.
+share fn followers_of(model: Model, prefix: String) -> [Follower] = {
+    let contexts = hint_contexts({ ...model, prefix: () })
+    let start = prefix + " "
+    flatten(map(PROGRAM_BINDINGS, (entry) => {
+        let chords = filter(entry.binding.keys, (chord) => str.starts_with(chord, start) && fires_here(entry, canonical_chord(chord), contexts, false))
+        map(chords, (chord) => { chord: str.replace(chord, start, ""), words: first(str.split(entry.binding.desc, ":")) ?? "", msg: entry.binding.msg })
+    }))
 }
 
 /// The binding `chord` fires while `model` is on screen, or `()`.
@@ -118,12 +136,12 @@ share fn binding_fired(model: Model, chord: String) -> Map | () = {
 /// dialog or overlay holds the keys, the dashboard, typing, the overlay.
 /// Equal keys, equal hints.
 share fn hints_key(model: Model) -> [Any] =
-    [hint_contexts(model), model.overlay != () || has_modal_dialog(model), model.mode == "dashboard", model.command != () || model.filter != (), model.overlay]
+    [hint_contexts(model), model.overlay != () || has_modal_dialog(model) || is_prefix_shown(model), model.mode == "dashboard", model.command != () || model.filter != (), model.overlay]
 
 /// The hints for what is on screen, most useful first, "? keys" last.
 share fn hints_for(model: Model) -> [Hint] = {
     let contexts = hint_contexts(model)
-    let modal = model.overlay != () || has_modal_dialog(model)
+    let modal = model.overlay != () || has_modal_dialog(model) || is_prefix_shown(model)
     // On the tour's card Tab walks its buttons: not worth a hint there.
     // Tab walks the panels only on the dashboard. In an input a key that
     // types a letter types it: only the program's own input keys and

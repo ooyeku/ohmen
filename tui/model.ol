@@ -130,6 +130,9 @@ share let MARKET_SORTS = ["custom", "change", "name"]
 /// The opening mark while it plays: the frame it is on.
 share type Splash = { frame: Int }
 
+/// A key that starts a sequence, and whether what may follow it shows.
+share type Prefix = { chord: String, is_shown: Bool }
+
 /// The dashboard's whole state.
 share type Model = {
     config: Config,
@@ -219,6 +222,10 @@ share type Model = {
     help: String | (),
     // Heddle's overlay while it is open: `"palette"`
     overlay: String | (),
+    // the first key of a sequence while the second is awaited
+    // (tui/prefix.ol), and how many were begun
+    prefix: Prefix | (),
+    prefix_count: Int,
     // the card of the tour on screen, or `()`
     tour: Int | (),
     todos: [Todo],
@@ -378,6 +385,8 @@ share fn new_model(boot: Boot) -> Model = {
         custom_themes: boot.themes ?? [],
         help: (),
         overlay: (),
+        prefix: (),
+        prefix_count: 0,
         tour: (),
         todos: boot.todos ?? [],
         work: (),

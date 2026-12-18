@@ -158,6 +158,8 @@ Everywhere:
 | `g c` | themes: pick how ohmen looks |
 | `q` | quit |
 
+After `g`, wait a moment and a panel at the foot of the screen lists every key that can follow and what it does where you are. `Esc` ends the wait. Type the two keys quickly and the panel never shows.
+
 Back and forward work like a browser's. Every place you open is kept: the dashboard in each layout, a zoomed panel, a story's comments or its article, a symbol's chart, search results. Going back puts the place on screen as you left it, with the same row selected and the reader scrolled to the same comment.
 
 In Markets:

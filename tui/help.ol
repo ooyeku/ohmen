@@ -113,7 +113,7 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
     "general" => [group("", general_bindings())],
     "dialogs" => [
         group("Search", keys_in("find")), group("The command line and filters", keys_in("input")), group("Comparing, and picking peers", keys_in("picker")),
-        group("Themes", keys_in("themes")), group("The tour", keys_in("tour")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
+        group("Themes", keys_in("themes")), group("The tour", keys_in("tour")), group("After g, while the next key is awaited", keys_in("prefix")), group("Any other dialog", keys_in("dialog")), group("This help", keys_in("help")),
     ],
     "system" => [group("The System view", keys_in("system:page")), group("The panel", keys_in("system"))],
     "reader" => [group("", keys_in("reader")), group("Highlighting (v)", keys_in("reader:mark"))],

@@ -1423,3 +1423,38 @@ test "W opens the topic a story or a symbol belongs to, and Esc comes back" {
     assert(str.contains(symbol.text(), "CX / CRM  W"), symbol.text())
     assert_eq((symbol |> press("W")).model().topic_name, "CX / CRM")
 }
+
+test "after g a panel lists what can follow, once the pause is over; a key typed at once never shows it" {
+    use tui.prefix { PREFIX_PAUSE_MS }
+    for size in [(160, 45), (80, 24)] {
+        let screen = started(size)
+        let before = screen_line(screen, 5)
+        let waiting = screen |> press("g")
+        assert(!str.contains(waiting.text(), "g then"), "not before the pause")
+        let shown = waiting |> advance(PREFIX_PAUSE_MS + 1)
+        for words in ["g then", "Go to Today", "Go to Topics", "Recent places", "Themes", "esc cancel"] { assert(str.contains(shown.text(), words), `${show(size)} ${words}: ${shown.text()}`) }
+        assert_eq(screen_line(shown, 5), before, "the page behind stays put")
+        assert_eq((shown |> press("d")).model().mode, "today")
+        for chord in ["esc", "x", "down"] {
+            let closed = shown |> press(chord)
+            assert_eq((chord, closed.model().prefix, closed.model().mode, focused(closed), closed.model().items), (chord, (), "dashboard", "panel:hn", screen.model().items))
+            assert(!str.contains(closed.text(), "g then"))
+        }
+        let typed = screen |> press("g w") |> advance(PREFIX_PAUSE_MS + 1)
+        assert_eq((typed.model().mode, typed.model().prefix), ("topics", ()))
+    }
+    let screen = started()
+    // a wait given up is not the next one's
+    let again = screen |> press("g") |> advance(200) |> press("esc") |> press("g") |> advance(200)
+    assert_eq(again.model().prefix, { chord: "g", is_shown: false })
+    assert_eq((screen |> press("g") |> click("views:topics")).model().mode, "topics")
+    // the keys are the place's own: g g is the first row, and the reader's top
+    let down = screen |> press("j") |> press("g") |> advance(PREFIX_PAUSE_MS + 1)
+    assert(str.contains(down.text(), "First"))
+    assert_eq((down |> press("g")).model().at.hn, screen.model().at.hn)
+    let read = screen |> press("enter") |> settle() |> press("g") |> advance(PREFIX_PAUSE_MS + 1)
+    assert(str.contains(read.text(), "Top"), read.text())
+    assert_eq((read |> press("esc")).model().mode, "reader")
+    // where you type, g is a letter
+    for chord in [":", "/", "ctrl+f"] { assert_eq((chord, (screen |> press(chord) |> type("g") |> advance(PREFIX_PAUSE_MS + 1)).model().prefix), (chord, ())) }
+}
