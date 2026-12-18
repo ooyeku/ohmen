@@ -4,6 +4,7 @@
 //! when the data under them changes, not on every frame, so a key that
 //! only moves the selection costs a lookup. Pure: no I/O.
 
+use core.feed { SET_APART_FOLDERS }
 use core.history { History, new_history }
 use core.item { Item, is_unread, newest_first }
 use core.store { StoredFeed, StoredList, Todo }
@@ -473,7 +474,7 @@ fn feed_rows(model: Model) -> [Row] = {
     let looked = model.looked.feeds ?? 0
     let on_hn = hn_links(model)
     let shown = map_values(model.items)
-        |> filter((item) => item.kind == "feed" && item.state != "dismissed" && (folder == "" || item.folder == folder) && matches_filter(model, "feeds", item))
+        |> filter((item) => item.kind == "feed" && item.state != "dismissed" && is_in_folder(item, folder) && matches_filter(model, "feeds", item))
         |> filter((item) => !map_has_key(on_hn, model.feed_links[item.id] ?? ""))
         |> newest_first
     let fresh = if looked == 0 => [] else => filter(shown, (item) => item.seen_at > looked)
@@ -482,6 +483,8 @@ fn feed_rows(model: Model) -> [Row] = {
     if len(fresh) == 0 || len(earlier) == 0 => map(shown, item_row)
     else => map(fresh, item_row) + [{ kind: "divider", text: "Seen before" }] + map(earlier, item_row)
 }
+
+fn is_in_folder(item: Item, folder: String) -> Bool = if folder == "" => !contains(SET_APART_FOLDERS, item.folder) else => item.folder == folder
 
 // The links of the Hacker News stories shown, as a set.
 fn hn_links(model: Model) -> Map<String, Bool> = {

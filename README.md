@@ -57,6 +57,8 @@ The width decides the layout:
 - 100 to 159: two columns.
 - Under 100: one panel at a time, with a strip of the panels above it.
 
+Feeds has a tab for each folder. Two come filled in: `Research` has the day's new papers from arXiv (AI, language and human-computer interaction), the abstract opening in the reader, and `Releases` has the new versions of a few projects on GitHub. Papers only show on their own tab, since a day brings a couple of hundred, and they are dropped after a week unless saved. `:feed add arxiv cs.LG` follows another category, `:feed add arxiv agent memory` follows new papers with those words, `:feed add ziglang/zig` follows a project's releases, and `:feed remove` stops following the feed of the selected entry.
+
 A column too short for all its panels shows the focused one first, and the rest stay a digit away.
 
 A link is shown once. A feed entry whose link is on the Hacker News list only appears there, beside its discussion. A story several publishers carry is one headline, ranked by how many carry it, and it appears in one group only.

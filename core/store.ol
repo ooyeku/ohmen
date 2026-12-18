@@ -10,6 +10,7 @@
 //! function of a connection, so a test opens `:memory:` or a folder of
 //! its own (OHMEN_HOME).
 
+use core.feed { RESEARCH_FOLDER }
 use core.item { Item, new_item }
 use core.market_data { KeptData }
 use core.providers.quotes { Quote }
@@ -64,6 +65,9 @@ share let STORE_FILE_NAME = "ohmen.db"
 
 /// How long an item nobody saved is kept after it was first seen.
 share let KEEP_ITEMS_DAYS = 30
+
+/// How long a paper nobody saved is kept: a day brings hundreds.
+share let KEEP_PAPERS_DAYS = 7
 
 /// How long an article's text or a discussion is kept after it was
 /// fetched.
@@ -241,6 +245,7 @@ share fn item_states(connection: Any, ids: [String]) -> Map<String, StoredState>
 /// `Ok(count dropped)`.
 share fn prune_items(connection: Any, now: Int, keep_days: Int = KEEP_ITEMS_DAYS) -> Result<Int, String> = {
     let cutoff = now - keep_days * SECONDS_A_DAY
+    db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND folder = ? AND seen_at < ?", [RESEARCH_FOLDER, now - KEEP_PAPERS_DAYS * SECONDS_A_DAY])?
     db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND kind != 'todo' AND seen_at < ? AND time < ?", [cutoff, cutoff])
 }
 

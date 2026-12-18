@@ -340,7 +340,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
         else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, row_content(model, panel, rows[index], row_width), row_width), at, panel_rows_key(model, panel, width, height))
         else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(row_content(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
-    let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel), (entry) => entry[0])
+    let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel, width), (entry) => entry[0])
     let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
     framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
 }
@@ -398,21 +398,42 @@ share fn panel_title(model: Model, panel: String, focused: Bool) -> [(String, An
     else => (if digit == () => [] else => [(digit + " ", "muted")]) + [(words, { fg: "heading", bold: true })]
 }
 
-/// A panel's tabs in its top edge, each span with the tab it picks (a
-/// Hacker News list, a feed folder) or `()`: a click on one picks it.
-share fn panel_tab_entries(model: Model, panel: String) -> [((String, Any), String | ())] = match panel {
-    "hn" => if model.search != () => [(("  search ", "muted"), ()), ((model.search.query, "fg"), ())]
-        else => flatten(map(filter(HN_TABS, (tab) => contains(model.config.hn.tabs, tab[0])), (tab) =>
-            [(("  ", ()), ()), ((tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted"), tab[0])])),
+/// A panel's tabs in its top edge, `width` cells of it, each span with
+/// the tab it picks (a Hacker News list, a feed folder) or `()`: a click
+/// on one picks it. When they don't all fit, the first ones give way to
+/// the chosen one, and `‹` says so.
+share fn panel_tab_entries(model: Model, panel: String, width: Int) -> [TabEntry] = {
+    let tabs = panel_tabs(model, panel)
+    let room = width - spans_width(panel_title(model, panel, model.focus == panel)) - spans_width(panel_facts(model, panel, 0)) - TAB_EDGES
+    let chosen = first(filter(0..len(tabs), (index) => any(tabs[index], (entry) => entry[1] == chosen_tab(model, panel)))) ?? 0
+    let width_of = (from) => spans_width(map(flatten(skip(take(tabs, chosen + 1), from)), (entry) => entry[0])) + (if from > 0 => EARLIER_TABS_WIDTH else => 0)
+    let from = first(filter(0..chosen + 1, (index) => width_of(index) <= room)) ?? chosen
+    (if from == 0 => [] else => [((" ‹", "muted"), ())]) + flatten(skip(tabs, from))
+}
+
+/// A span of a panel's top edge and the tab a click on it picks.
+share type TabEntry = ((String, Any), String | ())
+
+// The corners and the strokes between the title and the facts.
+let TAB_EDGES = 8
+let EARLIER_TABS_WIDTH = 2
+
+fn chosen_tab(model: Model, panel: String) -> String = if panel == "hn" => model.hn_tab else => model.feed_folder
+
+// Each tab as its spans.
+fn panel_tabs(model: Model, panel: String) -> [[TabEntry]] = match panel {
+    "hn" => if model.search != () => [[(("  search ", "muted"), ()), ((model.search.query, "fg"), ())]]
+        else => map(filter(HN_TABS, (tab) => contains(model.config.hn.tabs, tab[0])), (tab) =>
+            [(("  ", ()), ()), ((tab[1], if tab[0] == model.hn_tab => { fg: "fg", underline: true } else => "muted"), tab[0])]),
     "feeds" => {
         let folders = [""] + feed_folders(model)
         if len(folders) == 1 => []
-        else => flatten(map(folders, (folder) => {
+        else => map(folders, (folder) => {
             let style = if folder == model.feed_folder => { fg: "fg", underline: true } else => "muted"
             let unread = if folder == "" => 0 else => (model.unread.folders ?? #{})[folder] ?? 0
             let count = if unread == 0 => [] else => [((" " + short_count(unread), "accent"), folder)]
             [(("  ", ()), ()), ((if folder == "" => "All" else => folder, style), folder)] + count
-        }))
+        })
     },
     _ => [],
 }

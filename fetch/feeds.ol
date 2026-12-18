@@ -3,7 +3,7 @@
 //! nothing; the feeds due are fetched side by side; each answer, good or
 //! bad, is written to the store with when the feed may run again.
 
-use core.feed { parse_feed }
+use core.feed { ARXIV_SEARCH, parse_feed }
 use core.item { Item }
 use core.store { StoredFeed, save_feed, save_items }
 use core.schedule { slot_after_success, slot_after_failure }
@@ -12,6 +12,8 @@ use core.xml { elements_named }
 use fetch.net { Response, body_of }
 
 let NOT_MODIFIED = 304
+// arXiv asks for this long between two searches.
+let ARXIV_PAUSE_MS = 3000
 
 /// One feed fetched: the feed brought up to date, the entries it
 /// brought, and `"new"`, `"unchanged"` or the error.
@@ -72,7 +74,12 @@ share fn fetch_feed(get: (String, Map) -> Result<Response, String>, feed: Stored
 /// `store` (when given): answer `{ feeds, items, failures }`, `failures`
 /// a list of `(url, why)`.
 share fn refresh_feeds(store: Any, get: (String, Map) -> Result<Response, String>, feeds: [StoredFeed], every: Int, now: Int) -> Result<FeedsRefreshed, String> = {
-    let answers = par_map(feeds, (feed) => fetch_feed(get, feed, every, now))
+    let searches = filter(feeds, (feed) => str.starts_with(feed.url, ARXIV_SEARCH))
+    let others = filter(feeds, (feed) => !str.starts_with(feed.url, ARXIV_SEARCH))
+    let answers = par_map(others, (feed) => fetch_feed(get, feed, every, now)) + map(enumerate(searches), ((index, feed)) => {
+        if index > 0 => { time.sleep(ARXIV_PAUSE_MS) }
+        fetch_feed(get, feed, every, now)
+    })
     let items = flatten(map(answers, (answer) => answer.items))
     if store != () => {
         for answer in answers { save_feed(store, answer.feed)? }

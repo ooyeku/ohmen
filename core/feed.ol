@@ -1,6 +1,8 @@
 //! feed: RSS 2.0 (and RSS 1.0/RDF), Atom and JSON Feed, read into Items.
 //! The format is told from the text itself, not from the server's
-//! content type, which is often wrong. Pure: no I/O.
+//! content type, which is often wrong. Two publishers are read with more
+//! care: arXiv's lists keep each category's own new papers, and a GitHub
+//! project's releases carry the project's name. Pure: no I/O.
 
 use core.item { new_item, Item }
 use core.xml { elements_named, first_element, child_text, element_text, attribute }
@@ -15,6 +17,21 @@ share type ParsedFeed = { title: String, site_url: String, items: [Item] }
 share let MOST_ENTRIES_A_FEED = 100
 
 let ITEM_ID_PREFIX = "feed:"
+
+/// The folders arXiv's lists and projects' releases are followed in.
+share let RESEARCH_FOLDER = "Research"
+share let RELEASES_FOLDER = "Releases"
+
+/// The folders with a tab of their own only: a day's papers would bury
+/// everything else under All.
+share let SET_APART_FOLDERS = [RESEARCH_FOLDER]
+
+let ARXIV_LISTS = "https://rss.arxiv.org/rss/"
+/// arXiv's search, which asks for a pause between requests.
+share let ARXIV_SEARCH = "https://export.arxiv.org/api/query?"
+let MOST_PAPERS_FOUND = 50
+// A paper's abstract comes after its number and how it was announced.
+let ABSTRACT_MARK = "Abstract:"
 
 /// `text`, the body of `feed_url`, read as whichever of RSS, Atom or JSON
 /// Feed it is. `Err` names why when it is none of them.
@@ -33,7 +50,7 @@ share fn entry_id(feed_url: String, own_id: String) -> String = `${ITEM_ID_PREFI
 
 fn parse_rss(text: String, feed_url: String) -> ParsedFeed = {
     let channel = head_before(text, "<item")
-    let entries = take(elements_named(text, "item"), MOST_ENTRIES_A_FEED)
+    let entries = take(filter(elements_named(text, "item"), (entry) => is_first_announced(entry.inner)), MOST_ENTRIES_A_FEED)
     {
         title: child_text(channel, "title"),
         site_url: child_text(channel, "link"),
@@ -52,18 +69,50 @@ fn rss_entry_item(inner: String, feed_url: String) -> Item = {
         title: clean_title(child_text(inner, "title")),
         url: if link != "" => link else => (if str.starts_with(guid, "http") => guid else => ""),
         time: parse_feed_time(published) ?? 0,
-        author: first_present([child_text(inner, "dc:creator"), child_text(inner, "author")]),
-        summary: content,
+        author: without_tex(first_present([child_text(inner, "dc:creator"), child_text(inner, "author")])),
+        summary: abstract_of(content),
     })
 }
+
+// arXiv lists a paper again in every category it touches and at every
+// revision; only its first appearance, in its own category, is kept.
+fn is_first_announced(inner: String) -> Bool = contains(["", "new"], child_text(inner, "arxiv:announce_type"))
+
+fn abstract_of(content: String) -> String = {
+    let mark_at = if str.starts_with(content, "arXiv:") => str.index_of(content, ABSTRACT_MARK) else => ()
+    if mark_at == () => content else => str.trim(str.substring(content, mark_at + str.length(ABSTRACT_MARK), str.length(content)))
+}
+
+// arXiv writes an accented letter as TeX does (`Nor\'en`). The letter's
+// accent is written after it, which is how a terminal joins the two.
+fn without_tex(author: String) -> String =
+    if !str.contains(author, "\\") => author
+    else => fold(map_keys(TEX_ACCENTS), author, (text, mark) => str.replace(unwrap(re.replace("\\\\" + mark + "\\{?([A-Za-z])\\}?", text, "${1}" + TEX_ACCENTS[mark])), "{}", ""))
+
+let TEX_ACCENTS = #{ "'": "\u{301}", "`": "\u{300}", "\"": "\u{308}", "\\^": "\u{302}", "~": "\u{303}", "c ?": "\u{327}", "v ?": "\u{30c}" }
+
+/// What is followed for `words`: a feed's address and the folder after
+/// it, a GitHub project (`ooyeku/olang`) for its releases, or `arxiv`
+/// and a category (`cs.HC`) or words to look for in new papers.
+share fn feed_asked_for(words: [String]) -> { url: String, folder: String } = {
+    let name = first(words) ?? ""
+    let rest = str.join(skip(words, 1), " ")
+    if str.to_lower(name) == "arxiv" && rest != "" => { url: arxiv_url(rest), folder: RESEARCH_FOLDER }
+    else if unwrap(re.is_match("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", name)) => { url: `https://github.com/${name}/releases.atom`, folder: if rest == "" => RELEASES_FOLDER else => rest }
+    else => { url: name, folder: rest }
+}
+
+fn arxiv_url(topic: String) -> String =
+    if unwrap(re.is_match("^[a-z-]+(\\.[A-Za-z-]+)?$", topic)) && str.contains(topic, ".") => ARXIV_LISTS + topic
+    else => ARXIV_SEARCH + http.encode_query({ search_query: `all:"${topic}"`, sortBy: "submittedDate", sortOrder: "descending", max_results: MOST_PAPERS_FOUND })
 
 fn parse_atom(text: String, feed_url: String) -> ParsedFeed = {
     let head = head_before(text, "<entry")
     let entries = take(elements_named(text, "entry"), MOST_ENTRIES_A_FEED)
     {
-        title: child_text(head, "title"),
+        title: atom_title(child_text(head, "title"), feed_url),
         site_url: atom_link(head),
-        items: map(entries, (entry) => atom_entry_item(entry.inner, feed_url)),
+        items: map(entries, (entry) => with_project_named(atom_entry_item(entry.inner, feed_url), feed_url)),
     }
 }
 
@@ -83,6 +132,33 @@ fn atom_entry_item(inner: String, feed_url: String) -> Item = {
         author: author,
         summary: first_present([child_text(inner, "content"), child_text(inner, "summary")]),
     })
+}
+
+// A GitHub project's releases or tags: the project's name, or "".
+fn released_project(feed_url: String) -> String = match re.captures("^https://github\\.com/[^/]+/([^/]+)/(releases|tags)\\.atom$", feed_url) {
+    Ok(parts) if parts != () => parts[1],
+    _ => "",
+}
+
+// A release is titled by its version alone, so the project goes before
+// it, unless the title says it already. A branch's name in brackets says
+// nothing to a reader.
+fn with_project_named(item: Item, feed_url: String) -> Item = {
+    let project = released_project(feed_url)
+    if project == "" => return item
+    let title = unwrap(re.replace("^\\[[^\\]]*\\] ", item.title, ""))
+    { ...item, title: if str.contains(str.to_lower(title), str.to_lower(project)) => title else => project + " " + title }
+}
+
+// The name a feed goes by: a project's for its releases, the words looked
+// for in a search of arXiv's.
+fn atom_title(title: String, feed_url: String) -> String = {
+    let project = released_project(feed_url)
+    if project != "" => return project
+    match re.captures("search_query=all:\"([^\"]+)\"", title) {
+        Ok(parts) if parts != () => "arXiv: " + parts[1],
+        _ => title,
+    }
 }
 
 // An Atom element's page: its `<link rel="alternate">`, or a link with no

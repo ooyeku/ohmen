@@ -44,6 +44,20 @@ share let DEFAULT_FEEDS = [
     { url: "https://lwn.net/headlines/rss", title: "LWN.net", folder: "Engineering" },
 ]
 
+/// The papers and releases followed to start with: arXiv's lists for
+/// AI, language and human-computer interaction, and the new versions of
+/// a few projects. Edited as any feed is.
+share let RESEARCH_AND_RELEASES = [
+    { url: "https://rss.arxiv.org/rss/cs.AI", title: "arXiv AI", folder: "Research" },
+    { url: "https://rss.arxiv.org/rss/cs.CL", title: "arXiv Language", folder: "Research" },
+    { url: "https://rss.arxiv.org/rss/cs.HC", title: "arXiv HCI", folder: "Research" },
+    { url: "https://github.com/ooyeku/olang/releases.atom", title: "olang", folder: "Releases" },
+    { url: "https://github.com/golang/go/releases.atom", title: "go", folder: "Releases" },
+    { url: "https://github.com/rust-lang/rust/releases.atom", title: "rust", folder: "Releases" },
+    { url: "https://github.com/ziglang/zig/releases.atom", title: "zig", folder: "Releases" },
+    { url: "https://github.com/anthropics/claude-code/releases.atom", title: "claude-code", folder: "Releases" },
+]
+
 /// The settings file's text on a first run: every setting at its default,
 /// each explained.
 share let DEFAULT_CONFIG_TEXT = "# ohmen settings. Saved changes apply while ohmen runs.

@@ -6,13 +6,14 @@
 
 use tui.theme { Palette, palette_from_toml, is_theme }
 use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, prune_market_data, STORE_FILE_NAME }
-use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, config_from_text, default_config }
+use core.config { Config, DEFAULT_CONFIG_TEXT, DEFAULT_FEEDS, RESEARCH_AND_RELEASES, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
 use tui.model { Boot }
 
 let CONFIG_FILE_NAME = "config.toml"
 let FIRST_RUN_KEY = "followed_starting_feeds"
+let RESEARCH_KEY = "followed_research_and_releases"
 
 /// The settings as read: `problem` is why the defaults stand in, or `""`.
 share type ConfigRead = { config: Config, problem: String }
@@ -58,6 +59,7 @@ share fn read_boot() -> Result<Boot, String> = {
     let (themes, theme_problems) = read_custom_themes(fs.join([config_folder(), "themes"]))
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
     follow_starting_feeds(store)?
+    follow_research_and_releases(store)?
     prune_items(store, now)?
     prune_readings(store, now)?
     prune_market_data(store, now)?
@@ -113,6 +115,17 @@ fn follow_starting_feeds(store: Any) -> Result<(), String> = {
     for feed in DEFAULT_FEEDS { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "feed" }))? }
     for feed in DEFAULT_HEADLINE_SOURCES { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "headline" }))? }
     save_meta(store, FIRST_RUN_KEY, true)?
+    Ok(())
+}
+
+// The Research and Releases folders came after the first stores, so they
+// are followed once on their own, at the end of the list. A feed already
+// followed keeps its title and folder.
+fn follow_research_and_releases(store: Any) -> Result<(), String> = {
+    if load_meta(store, RESEARCH_KEY) == true => return Ok(())
+    let followed = map(load_feeds(store), (feed) => feed.url)
+    for feed in filter(RESEARCH_AND_RELEASES, (each) => !contains(followed, each.url)) { save_feed(store, new_stored_feed({ ...feed, kind: "feed" }))? }
+    save_meta(store, RESEARCH_KEY, true)?
     Ok(())
 }
 

@@ -45,6 +45,9 @@ test "pruning drops old unsaved items and keeps saved ones" {
     unwrap(save_item_states(store, ["kept"], "saved"))
     assert_eq(unwrap(prune_items(store, NOW)), 1)
     assert_eq(sort(map(load_items(store), (item) => item.id)), ["kept", "new"])
+    unwrap(save_items(store, [story("paper", { folder: "Research", time: NOW - 8 * 86400, seen_at: NOW - 8 * 86400 })]))
+    unwrap(prune_items(store, NOW))
+    assert(!any(load_items(store), (item) => item.id == "paper"))
 }
 
 test "lists, feeds, quotes, to-dos and settings round-trip" {

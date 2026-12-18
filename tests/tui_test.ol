@@ -506,6 +506,19 @@ test "a feed entry whose link is on Hacker News is shown there only" {
     assert(contains(feed_ids, "feed:x#2"))
 }
 
+test "papers have a tab of their own, and stay out of All" {
+    let paper = new_item({ id: "feed:https://rss.arxiv.org/rss/cs.HC#1", kind: "feed", title: "A study of terminals", url: "https://arxiv.org/abs/1", folder: "Research", time: NOW, seen_at: NOW })
+    let boot = { ...TEST_BOOT, items: [paper], feeds: TEST_BOOT.feeds + [new_stored_feed({ url: "https://rss.arxiv.org/rss/cs.HC", folder: "Research", next_at: NOW + 9000 })] }
+    let screen = drive(ohmen_program(boot), #{ "size": (180, 45), "effects": STUBS }) |> settle() |> press("3")
+    let shown = (driver) => any(driver.model().rows.feeds, (row) => row.id == paper.id)
+    assert(!shown(screen))
+    let research = screen |> press("[")
+    assert_eq(research.model().feed_folder, "Research")
+    assert(shown(research))
+    // the chosen tab stays in the edge however narrow the panel is
+    assert(str.contains(screen_text(research |> resize(100, 30) |> settle()), "Research"))
+}
+
 test "a wrong setting is named on the status bar" {
     let screen = drive(ohmen_program({ ...TEST_BOOT, config_problem: "layout is wide: use one of overview, reading, markets, focus" }), #{ "size": (120, 40), "effects": STUBS })
     assert(str.contains(screen.text(), "layout is wide"))

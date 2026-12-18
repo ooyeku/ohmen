@@ -11,6 +11,7 @@
 //! fetchers' tags itself.
 
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
+use core.feed { feed_asked_for }
 use core.store { Todo, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
 use core.item { Item }
 use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
@@ -595,7 +596,7 @@ fn click_panel(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
 fn click_tab(boot: Boot, model: Model, panel: String, column: Int) -> (Model, [Map]) = {
     let title_width = sum(map(panel_title(model, panel, true), (span) => text_width(span[0])))
     let mut start = title_width
-    for (span, tab) in panel_tab_entries(model, panel) {
+    for (span, tab) in panel_tab_entries(model, panel, (panel_sizes(model)[panel] ?? (model.size[0], 0))[0]) {
         let width = text_width(span[0])
         if tab != () && column >= start && column < start + width => return pick_tab(boot, model, panel, tab)
         start = start + width
@@ -819,10 +820,10 @@ fn change_feeds(boot: Boot, model: Model, words: [String]) -> (Model, [Map]) = {
     let action = str.to_lower(first(words) ?? "")
     match action {
         "add" => {
-            if len(words) < 2 => return with_notice(model, ":feed add <url> [folder]")
-            let feed = new_stored_feed({ url: words[1], folder: str.join(skip(words, 2), " ") })
+            if len(words) < 2 => return with_notice(model, ":feed add <url> [folder], :feed add owner/project, :feed add arxiv <category or words>")
+            let feed = new_stored_feed(feed_asked_for(skip(words, 1)))
             let changed = { ...model, feeds: filter(model.feeds, (known) => known.url != feed.url) + [feed], running: col.unique(model.running + ["feeds"]) }
-            let (noticed, effects) = with_notice(changed, `Following ${words[1]}`)
+            let (noticed, effects) = with_notice(changed, `Following ${str.join(skip(words, 1), " ")}`)
             (noticed, effects + store_effect(boot, (store) => save_feed(store, feed)) + [
                 task("feeds.fetched", () => refresh_feeds(boot.store, boot.get, [feed], model.config.feeds.refresh_minutes * SECONDS_A_MINUTE, model.now), { key: "feeds:" + feed.url }),
             ])
