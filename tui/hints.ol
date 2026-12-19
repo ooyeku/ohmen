@@ -193,11 +193,14 @@ fn is_typing(model: Model) -> Bool = model.command != () || model.filter != () |
 share fn hint_spans(hints: [Hint], width: Int) -> [Span] = spans_of(kept_hints(hints, width))
 
 /// The hints that fit in `width` cells: the highest ranks dropped first,
-/// "? keys" kept; none when even that doesn't fit.
+/// the way out after them, "? keys" kept; none when even that doesn't fit.
 share fn kept_hints(hints: [Hint], width: Int) -> [Hint] = {
     let mut kept = hints
     while len(kept) > 1 && spans_width_of(kept) > width {
-        let droppable = filter(kept, (hint) => hint.verb != HELP_VERB)
+        // the way out goes last, after the view's own keys
+        let others = filter(kept, (hint) => hint.verb != HELP_VERB)
+        let own = filter(others, (hint) => !contains(WAYS_OUT, hint.verb))
+        let droppable = if len(own) > 0 => own else => others
         if len(droppable) == 0 => break
         let dropped = last(col.sort_by(droppable, (hint) => hint.rank))
         kept = filter(kept, (hint) => hint != dropped)

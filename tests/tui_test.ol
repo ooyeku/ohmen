@@ -1800,6 +1800,8 @@ test "every view's keys line reads the same way: move, Enter, its own keys, the 
         let own = filter(hints, (hint) => hint.verb != "keys")
         assert(len(own) <= 5 && len(hints) >= 3, line)
         // at 80 columns there are still three, "? keys" among them
+        let ways_out = (from) => filter(map(from, (hint) => hint.verb), (verb) => contains(["back", "close", "cancel"], verb))
+        assert_eq(ways_out(kept_hints(hints, 46)), ways_out(hints))
         assert(len(kept_hints(hints, 60)) >= 3 && place(last(kept_hints(hints, 60))) == place(last(hints)), line)
         // one word for a key that does one thing
         for hint in hints {
