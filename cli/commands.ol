@@ -10,6 +10,7 @@ use core.headlines { headlines_by_group }
 use core.times { local_day_number, clock_words, day_words, relative_day_words, date_to_day_number }
 use core.providers.quotes { Quote, price_words, signed_percent_words, is_stale }
 use core.brand { logo_lines }
+use core.version { VERSION }
 use tui.model { Boot }
 
 /// What `ohmen help` prints, under the mark.
@@ -27,9 +28,6 @@ share let USAGE_TEXT = "ohmen: an always-open terminal dashboard
 
 Settings: ~/.config/ohmen/config.toml. Data: ~/.local/share/ohmen.
 "
-
-/// ohmen's version, as olang.toml has it.
-share let VERSION = "0.1.0"
 
 /// The mark, then the usage.
 share let USAGE = str.join(logo_lines(), "\n") + "\n\n" + USAGE_TEXT

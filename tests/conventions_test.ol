@@ -9,6 +9,8 @@
 //! show an age or a time that stops moving. Every module the view
 //! reaches reads the clock only inside a task.
 
+use core.version { VERSION }
+
 let TYPED_FOLDERS = ["core", "fetch", "tui", "cli"]
 let FUNCTION_START = "^\\s*(share\\s+)?fn\\s+([a-z_][a-z0-9_]*)\\s*(<[^>]*>)?\\s*\\("
 
@@ -111,4 +113,10 @@ test "the view reads the clock nowhere but in a task: what it shows comes from t
             if unwrap(re.is_match(CLOCK_READS, line)) && !str.contains(line, "task(") => [`${path}:${index + 1} ${str.trim(line)}`] else => []))))
     assert(len(findings) == 0, "the view's modules read the clock:\n" + str.join(findings, "\n"))
     assert(contains(reachable_modules("tui/view.ol"), "tui/system_page.ol"))
+}
+
+test "VERSION, olang.toml, the changelog and the program say the same version" {
+    assert_eq(str.trim(unwrap(fs.read_file("VERSION"))), VERSION)
+    assert(str.contains(unwrap(fs.read_file("olang.toml")), `version = "${VERSION}"`))
+    assert(str.contains(unwrap(fs.read_file("CHANGELOG.md")), "## " + VERSION))
 }

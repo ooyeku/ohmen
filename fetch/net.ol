@@ -4,13 +4,14 @@
 //! runs in a test.
 
 use core.schedule { NO_CONNECTION, TIMED_OUT }
+use core.version { VERSION }
 
 /// A server's answer: its status, its body as text, and its headers (a
 /// map of name to value, or to a list of values).
 share type Response = { status: Int, body: String, headers: Any }
 
 /// What ohmen tells servers it is.
-share let USER_AGENT = "ohmen/0.1 (terminal dashboard)"
+share let USER_AGENT = "ohmen/" + VERSION + " (terminal dashboard)"
 
 /// How long one request may take.
 share let REQUEST_TIMEOUT_MS = 10000
@@ -48,7 +49,7 @@ let FRED_API = "https://api.stlouisfed.org/"
 share fn with_access(get: (String, Map) -> Result<Response, String>, sec_contact: String, fred_key: String) -> (String, Map) -> Result<Response, String> = {
     if sec_contact == "" && fred_key == "" => return get
     (url, headers) =>
-        if sec_contact != "" && str.starts_with(url, SEC_DOCUMENTS) => get(url, map_merge(headers, #{ "user-agent": "ohmen/0.1 " + sec_contact }))
+        if sec_contact != "" && str.starts_with(url, SEC_DOCUMENTS) => get(url, map_merge(headers, #{ "user-agent": "ohmen/" + VERSION + " " + sec_contact }))
         else if fred_key != "" && str.starts_with(url, FRED_API) => match get(url + "&api_key=" + fred_key, headers) {
             Err(why) => Err(str.replace(show(why), fred_key, "(key)")),
             answer => answer,
