@@ -1746,3 +1746,17 @@ test "an alert that would have gone off while ohmen was closed is told with its 
     let month_out = (url, headers) => if str.contains(url, "range=1mo") => Err("timed out") else => fixture_get(url, headers)
     assert_eq(opened(low_at - 7200, month_out).model().alerts_since, low_at - 7200)
 }
+
+test "ctrl+p has every command and view, and says which go to a hidden view" {
+    let with_views = (views) => drive(ohmen_program({ ...TEST_BOOT, config: { ...default_config(), views: views } }), #{ "size": (120, 40), "effects": STUBS }) |> settle()
+    let screen = with_views(["hn", "markets"]) |> press("ctrl+p") |> type("go to today")
+    assert(str.contains(screen.text(), "hidden"), screen.text())
+    assert_eq((screen |> press("enter")).model().mode, "today")
+    let shown = with_views(["hn", "markets"]) |> press("ctrl+p") |> type("go to markets")
+    assert(!str.contains(shown.text(), "hidden"), shown.text())
+    assert_eq((shown |> press("enter")).model().focus, "markets")
+    let closed = started() |> press("ctrl+p") |> press("down") |> press("esc")
+    assert_eq((closed.model().command_box, focused(closed)), ((), "panel:hn"))
+    let none = started() |> press("ctrl+p") |> type("zzzz") |> press("enter")
+    assert(str.contains(none.text(), "No command has those words."), none.text())
+}

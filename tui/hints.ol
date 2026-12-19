@@ -85,6 +85,7 @@ share fn focus_contexts(model: Model) -> [String] = {
         else if model.tour != () => ["dialog", "tour", "button"]
         else if model.view_choices != () => ["dialog", "views:dialog", "views"]
         else if model.find_box != () => ["dialog", "find"]
+        else if model.command_box != () => ["dialog", "commands"]
         else if model.gallery != () => ["dialog", "themes"]
         else if model.market.picker != () => ["dialog", "picker"]
         else if model.market.is_explaining => ["dialog", "button"]
@@ -104,7 +105,7 @@ fn is_prefix_shown(model: Model) -> Bool = model.prefix != () && model.prefix.is
 
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
-    model.help != () || model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
+    model.help != () || model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.command_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
 
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.
@@ -160,7 +161,7 @@ share fn hints_for(model: Model) -> [Hint] = {
         else => hints + [{ chords: [chord], verb: hint.verb, rank: hint.rank, msg: if entry.builtin => () else => entry.binding.msg }]
     })
     // In the help itself ? only closes it, and where you type it is a letter.
-    let help = if model.help != () || model.overlay != () || model.find_box != () || model.market.picker != () => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
+    let help = if model.help != () || model.overlay != () || model.find_box != () || model.command_box != () || model.market.picker != () => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
     let ranked = col.sort_by(filter(found, (hint) => hint.verb != HELP_VERB), (hint) => hint.rank)
     take(merged_by_verb(ranked), MOST_HINTS) + help
 }

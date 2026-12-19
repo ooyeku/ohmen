@@ -7,6 +7,7 @@
 
 use tui.setup_page { draw_setup }
 use tui.view_editor { draw_view_editor }
+use tui.command_box { commands_found, command_facts }
 use tui.view_names { digit_of_view }
 use tui.freshness { source_state, state_spans, trouble_words }
 use tui.prefix { with_prefix_panel, listening_for_key }
@@ -115,7 +116,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_commands(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -162,6 +163,22 @@ fn draw_find(model: Model, width: Int, height: Int) -> [Map] = {
         else => found_lines(model, box, line_width, room)
     let tip = rich([("hn: feed: todo: $ ", KEY_WORDS_STYLE), ("narrow it", "muted")], { key: "find:tip" })
     [dialog("Search", column([field, text("find:gap", "")] + take(lines, room + 2) + [text("find:gap2", ""), tip], { key: "find:body" }), [], { key: "find:box", width: box_width, modal: true })]
+}
+
+// Every command, as the search shows what it finds.
+fn draw_commands(model: Model, width: Int, height: Int) -> [Map] = {
+    let box = model.command_box
+    if box == () => return []
+    let box_width = min(FIND_WIDTH, width - 4)
+    let room = max(3, min(FIND_LINES, height - 8))
+    let found = commands_found(box)
+    let start = max(0, min(box.at - room / 2, len(found) - room))
+    let lines = map(enumerate(take(skip(found, start), room)), ((offset, command)) =>
+        found_line(start + offset, start + offset == box.at, [(command.label, "fg")], [(command_facts(model, command), "muted")], box_width - 4, "commands", "commands.run"))
+    let field = row([text("commands:prompt", "> ", { style: "accent", width: 2 }),
+        input("commands", box.input, { on_edit: "commands.edit", label: "Command", context: "commands" })], { key: "commands:field", height: 1 })
+    let shown = if len(found) == 0 => [rich([("No command has those words.", "muted")], { key: "commands:none" })] else => lines
+    [dialog("Commands", column([field, text("commands:gap", "")] + shown, { key: "commands:body" }), [], { key: "commands:box", width: box_width, modal: true })]
 }
 
 let FIND_WIDTH = 96
@@ -230,10 +247,10 @@ fn view_facts(model: Model, ref: String) -> String = {
     if name == "open" => "" else if contains(model.config.views, name) => digit_of_view(model.config.views, name) else => "hidden"
 }
 
-fn found_line(index: Int, selected: Bool, left: [(String, Any)], right: [(String, Any)], width: Int) -> Map = {
+fn found_line(index: Int, selected: Bool, left: [(String, Any)], right: [(String, Any)], width: Int, box: String = "find", pick: String = "find.pick") -> Map = {
     let marker = [(if selected => "› " else => "  ", { fg: "focus", bold: true })]
     let spans = spans_with_right(truncate_spans(marker + left, width - spans_width(right) - 2), right, width)
-    rich(if selected => map(spans, selected_span) else => spans, { key: "find:line:" + to_string(index), on_click: "find.pick:" + to_string(index), truncate: "end", width: width })
+    rich(if selected => map(spans, selected_span) else => spans, { key: `${box}:line:${index}`, on_click: `${pick}:${index}`, truncate: "end", width: width })
 }
 
 fn selected_span(span: (String, Any)) -> (String, Any) = {

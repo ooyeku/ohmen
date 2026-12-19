@@ -223,6 +223,8 @@ share type Model = {
     hover: Map | (),
     // the search box while it is open (tui/find.ol's FindBox)
     find_box: Map | (),
+    // the commands while they are open (tui/command_box.ol)
+    command_box: Map | (),
     // the searches kept, the latest first
     searches: [String],
     // the theme chosen (config.toml's `theme`), what Heddle draws in now
@@ -401,6 +403,7 @@ share fn new_model(boot: Boot) -> Model = {
         menu: (),
         hover: (),
         find_box: (),
+        command_box: (),
         searches: meta.searches ?? [],
         theme_name: theme_name,
         look: look_of(theme_name, boot.themes ?? []),

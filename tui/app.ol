@@ -54,6 +54,7 @@ use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected
 use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
+use tui.command_box { open_commands, edit_commands, move_in_commands, close_commands, message_chosen }
 use tui.alerts { on_missed_found }
 use tui.market_needs { with_needs_asked, with_needs_forgotten, with_symbol_shown, on_market_fetched }
 use tui.market_chart { with_drawing }
@@ -103,7 +104,7 @@ let HANDLED_TAGS = [
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
     "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
-    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
+    "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
     "topics.texts", "alerts.missed", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
@@ -324,6 +325,11 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "setup.toggle" => (toggle_interest(model, message.arg), []),
     "setup.opening" => (choose_opening(model, if typeof(message.arg) == "Bool" => message.arg else => ()), []),
     "setup.theme" => (choose_look(model, message.arg), []),
+    "commands.open" => if model.command != () || model.filter != () => (model, []) else => open_commands(model),
+    "commands.edit" => edit_commands(model, message.arg),
+    "commands.move" => move_in_commands(model, message.arg),
+    "commands.close" => close_commands(model),
+    "commands.run" => run_chosen(boot, model, message.arg),
     "views.open" => open_view_editor(model),
     "views.move" => (move_in_views(model, message.arg), []),
     "views.toggle" => (toggle_view(model), []),
@@ -766,6 +772,16 @@ fn step_tab(boot: Boot, model: Model, step: Int) -> (Model, [Map]) = match model
     "today" => step_today_tab(model, step),
     "topics" => step_topics_tab(boot, model, step),
     _ => (model, []),
+}
+
+// A command chosen in the box: the box closes, then it runs as its key
+// would. What it opens has its own say on the focus.
+fn run_chosen(boot: Boot, model: Model, index: Any) -> (Model, [Map]) = {
+    let chosen = message_chosen(model.command_box, index)
+    if chosen == () => return (model, [])
+    let (closed, close_effects) = close_commands(model)
+    let (changed, effects) = answer(boot, closed, chosen)
+    (changed, close_effects + effects)
 }
 
 // A view by its digit or a click on its name in the strip.

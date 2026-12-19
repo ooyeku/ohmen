@@ -24,7 +24,7 @@ use tui.model { is_page }
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
 // The System panel is a summary, so they don't work there.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.menu == () && model.gallery == ()
+let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.command_box == () && model.menu == () && model.gallery == ()
     && (model.mode == "recent" || is_page(model.mode) || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
@@ -39,13 +39,10 @@ share type KeyHint = { verb: String, rank: Int }
 fn hinted(binding: Map, verb: String, rank: Int) -> Map = { ...binding, hint: { verb: verb, rank: rank } }
 
 /// The hints for Heddle's own keys, by the binding's id: the panels Tab
-/// walks and the palette's own keys.
+/// walks.
 share let BUILT_IN_HINTS = #{
     "heddle.focus:1": { verb: "panel", rank: 4 },
     "heddle.close": { verb: "close", rank: 1 },
-    "heddle.palette_move:1": { verb: "choose", rank: 2 },
-    "heddle.palette_move:-1": { verb: "choose", rank: 2 },
-    "heddle.palette_run": { verb: "run", rank: 1 },
 }
 
 let BOUND_KEYS = [
@@ -245,6 +242,11 @@ let BOUND_KEYS = [
     hinted(key(["tab"], "Filter the panel by these words instead", "find.narrow", { when: "find" }), "narrow", 3),
     hinted(key(["esc"], "Close the search", "find.close", { when: "find" }), "close", 4),
 
+    hinted(key(["enter"], "Run it", "commands.run", { when: "commands" }), "run", 1),
+    hinted(key(["down", "ctrl+n"], "Next", "commands.move:1", { when: "commands" }), "move", 2),
+    hinted(key(["up", "ctrl+p"], "Previous", "commands.move:-1", { when: "commands" }), "move", 2),
+    hinted(key(["esc"], "Close the commands", "commands.close", { when: "commands" }), "close", 4),
+
     hinted(key(["down", "j"], "Next theme (the screen shows it)", "themes.move:1", { when: "themes" }), "move", 1),
     hinted(key(["up", "k"], "Previous theme", "themes.move:-1", { when: "themes" }), "move", 1),
     hinted(key(["enter"], "Keep this theme (written to config.toml)", "themes.pick", { when: "themes" }), "keep", 2),
@@ -255,6 +257,7 @@ let BOUND_KEYS = [
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
     hinted(key(["/"], "Search everything: stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
+    key(["ctrl+p"], "Every command by name", "commands.open"),
     key(["ctrl+f"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),
     key(["r"], "Refresh everything", "refresh"),
