@@ -25,7 +25,7 @@
 
 ### Offline and starting
 
-- The dashboard shows from the cache in about 0.29 s, where it took 0.74 s (a cache of 4,000 items, at 120 by 40).
+- The dashboard shows from the cache in about 0.3 s, where it took 0.74 s (a cache of 4,000 items, at 120 by 40).
 - Offline, the bottom line says so and how old the data is, and a panel says when its own was fetched. The reader says why a page did not load, and `r` tries again.
 
 ### Accessibility
