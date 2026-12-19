@@ -97,7 +97,7 @@ test "the time axis speaks the range's language" {
     let moment = 1797355673
     assert_eq(time_label(moment, "1d", 0), "17:27")
     assert_eq(time_label(moment, "5d", 0), "Tue 15")
-    assert_eq(time_label(moment, "1mo", 0), "Dec 15")
+    assert_eq(time_label(moment, "1mo", 0), "15 Dec")
     assert_eq(time_label(moment, "1y", 0), "Dec '26")
 }
 

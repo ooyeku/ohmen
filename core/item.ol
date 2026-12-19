@@ -96,16 +96,16 @@ share fn age_words(then: Int, now: Int) -> String = {
     else => `${seconds / SECONDS_A_WEEK}w`
 }
 
-/// A count in at most four characters: `999`, `1.2k`, `12k`.
+/// A count in at most four characters: `999`, `1.2K`, `12K`.
 share fn short_count(count: Int) -> String =
     if count < 1000 => to_string(count)
     else if count < 10000 => {
         let tenths = count / 100
         let whole = tenths / 10
         let fraction = tenths % 10
-        if fraction == 0 => `${whole}k` else => `${whole}.${fraction}k`
+        if fraction == 0 => `${whole}K` else => `${whole}.${fraction}K`
     }
-    else => `${count / 1000}k`
+    else => `${count / 1000}K`
 
 /// Items newest first, by when their source published them.
 share fn newest_first(items: [Item]) -> [Item] = col.sort_by(items, (item) => 0 - item.time)

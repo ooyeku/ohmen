@@ -1417,7 +1417,7 @@ test "every view is on the line under the top bar, a click or its digit away, at
 }
 
 test "the palette and the search go to Today, Topics and Saved" {
-    for (words, mode) in [("go to today", "today"), ("go to topics", "topics"), ("library", "topics")] {
+    for (words, mode) in [("go to today", "today"), ("go to topics", "topics"), ("go to saved", "topics")] {
         assert_eq((started() |> press("ctrl+p") |> type(words) |> press("enter")).model().mode, mode, words)
     }
     for (words, mode, tab) in [("today", "today", "brief"), ("brief", "today", "brief"), ("agenda", "today", "agenda"), ("topics", "topics", "topics"), ("saved", "topics", "saved"), ("library", "topics", "saved")] {

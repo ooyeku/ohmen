@@ -658,7 +658,7 @@ fn status_spans(model: Model) -> [(String, Any)] = {
     }
     let failing_words = if trouble == "" => [] else => (if len(refreshing) == 0 => [(" ", ())] else => [("  ·  ", "border")]) + [(trouble, "warn")]
     let unread = unread_count(model, "hn") + unread_count(model, "feeds")
-    let unread_spans = if unread == 0 => [] else => [("  ·  ", "border"), (to_string(unread), "accent"), (" unread", "muted")]
+    let unread_spans = if unread == 0 => [] else => [("  ·  ", "border"), (short_count(unread), "accent"), (" unread", "muted")]
     let watched = model.unread.watched ?? 0
     let watched_spans = if watched == 0 => [] else => [("  ·  ", "border"), (`${watched} watched`, "muted")]
     let timed = model.work != () && model.work.is_running && model.mode != "work"
@@ -679,7 +679,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     let top = reader.top ?? 0
     let shown = take(skip(lines, top), body_rows)
     let (highlighted, picked) = marked_lines(model)
-    let body = if reader.loading && len(lines) == 0 => [text("reader:loading", "Loading…", { style: "muted", truncate: "end" })]
+    let body = if reader.loading && len(lines) == 0 => [text("reader:loading", "Fetching…", { style: "muted", truncate: "end" })]
         else if reader.error != () && len(lines) == 0 => [text("reader:error", `Could not load: ${reader.error}. r tries again, o opens the page.`, { style: "warn", wrap: true })]
         else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, index, measure, highlighted[to_string(top + index)] == true, picked[to_string(top + index)] == true))
     let page = column(header + [text("reader:gap", reader_note(reader, len(lines)), { style: if reader.error == () => "muted" else => "warn", truncate: "end" })] + body, { width: "fill" })
@@ -700,7 +700,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
 // Over a page that shows in part: that the rest is coming, or why it
 // isn't.
 fn reader_note(reader: Reader, line_count: Int) -> String =
-    if line_count == 0 => "" else if reader.loading => "Loading the rest…" else if reader.error == () => "" else => `This is what ohmen has kept; the rest did not load: ${reader.error}. r tries again.`
+    if line_count == 0 => "" else if reader.loading => "Fetching the rest…" else if reader.error == () => "" else => `This is what ohmen has kept; the rest did not load: ${reader.error}. r tries again.`
 
 // How far down a page that runs past the frame the reader is, as
 // "· 40%"; nothing for a page that fits.

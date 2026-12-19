@@ -38,9 +38,9 @@ share fn time_label(moment: Int, range: String, offset: Int) -> String = {
     match range {
         "1d" => clock_words(moment, offset),
         "5d" => WEEKDAY_NAMES[fields.weekday] + " " + to_string(fields.day),
-        "1mo" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
-        "6mo" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
-        "ytd" => MONTH_NAMES[fields.month - 1] + " " + to_string(fields.day),
+        "1mo" => to_string(fields.day) + " " + MONTH_NAMES[fields.month - 1],
+        "6mo" => to_string(fields.day) + " " + MONTH_NAMES[fields.month - 1],
+        "ytd" => to_string(fields.day) + " " + MONTH_NAMES[fields.month - 1],
         _ => MONTH_NAMES[fields.month - 1] + " '" + str.substring(to_string(fields.year), 2, 4),
     }
 }

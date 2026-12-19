@@ -202,7 +202,7 @@ fn chart_block(model: Model, symbol: String, quote: Quote | (), layout: PageLayo
     let label = RANGE_LABELS[model.quote_range] ?? model.quote_range
     let note = if quote != () && len(quote.points) >= 2 => ()
         else if model.chart_errors[key] != () => (`Could not fetch the ${label} chart: ${model.chart_errors[key]}. ← → for another range, r to try again.`, "warn")
-        else if contains(model.chart_loading, key) => (`Loading the ${label} chart…`, "muted")
+        else if contains(model.chart_loading, key) => (`Fetching the ${label} chart…`, "muted")
         else if quote != () => (`Not enough prices for a ${label} chart yet.`, "muted")
         else => (`No ${label} chart yet. r fetches it.`, "muted")
     if note != () => return [box({ key: "detail:chart", width: "fill", height: layout.chart_rows + ROWS_UNDER_CHART }, [text("detail:chart:note", note[0], { style: note[1], wrap: true })])]

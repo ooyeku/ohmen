@@ -8,7 +8,7 @@ use heddle { pad_left, pad_right }
 use core.company { amount_words }
 use core.item { Item }
 use core.providers.filings { Filing, CompanyFilings, InsiderTrades }
-use core.times { day_number_to_date, local_day_number }
+use core.times { date_words, day_number_to_date, local_day_number }
 use fetch.market_source { INSIDER_SECONDS }
 use tui.frame { Span }
 use tui.market_chart { page_rows_shown }
@@ -33,7 +33,7 @@ share fn filings_lines(model: Model, symbol: String, width: Int) -> [[Span]] = {
     let at = clamp(model.market.filing_at, 0, len(filed.filings) - 1)
     [insider_line(model, symbol, filed), [], [(pad_right("", 2) + pad_right("Filed", DATE_WIDTH) + pad_right("Form", FORM_WIDTH) + "What it is", "muted")]]
         + map(enumerate(filed.filings), ((index, filing)) => [
-            (if index == at => "› " else => "  ", { fg: "focus", bold: true }), (pad_right(filing.date, DATE_WIDTH), "muted"),
+            (if index == at => "› " else => "  ", { fg: "focus", bold: true }), (pad_right(date_words(filing.date), DATE_WIDTH), "muted"),
             (pad_right(filing.form, FORM_WIDTH), "fg"), (filing.words, if index == at => { fg: "fg", bold: true } else => "fg"),
         ])
 }

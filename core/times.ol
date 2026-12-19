@@ -119,6 +119,15 @@ share fn local_day_number(moment: Int, offset_seconds: Int) -> Int =
 /// The ISO date (`2026-12-15`) of a day number.
 share fn day_number_to_date(day_number: Int) -> String = to_string(unwrap(dates.from_epoch_day(day_number)))
 
+/// An ISO date as the screen says it: `15 Dec 2026`; anything else as it
+/// is.
+share fn date_words(date: String) -> String = {
+    let day_number = date_to_day_number(date)
+    if day_number == () => return date
+    let fields = local_fields(day_number * SECONDS_A_DAY, 0)
+    `${fields.day} ${MONTH_NAMES[fields.month - 1]} ${fields.year}`
+}
+
 /// The day number of an ISO date, or `()` when it is none.
 share fn date_to_day_number(date: String) -> Int | () = match dates.epoch_day(date) {
     Ok(day_number) => day_number,

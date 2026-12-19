@@ -41,7 +41,7 @@ share fn tour_cards(views: [String]) -> [TourCard] = [
     ] },
     { title: "The keys line", lines: [
         "The bottom line shows the keys that work where you are.",
-        "? shows the keys of the view you are in, : runs a command.",
+        "? shows the keys of the view you are in.", "ctrl+p finds any command by its name.",
         "g t shows this tour again.",
     ] },
 ]
