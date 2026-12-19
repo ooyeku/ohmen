@@ -26,7 +26,7 @@ use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.market_notes { is_note_purpose, note_prompt }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol, is_page }
-use tui.frame { lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
+use tui.frame { lines_around, lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
@@ -116,7 +116,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_commands(model, width, height) + draw_gallery(model, width) + draw_view_editor(model, width) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_commands(model, width, height) + draw_gallery(model, width, height) + draw_view_editor(model, width, height) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -186,7 +186,7 @@ let FIND_LINES = 16
 let KEY_WORDS_STYLE = { fg: "accent" }
 
 fn recent_lines(box: Map, width: Int) -> [Map] = {
-    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos, symbols, topics and views, as you type.", "muted")], { key: "find:empty" })]
+    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos, symbols, topics and views, as you type.", "muted")], { key: "find:empty", wrap: true })]
     [rich([("Recent", { fg: "muted", bold: true })], { key: "find:recent" })] + map(enumerate(box.recent), ((index, words)) =>
         found_line(index, index == box.at, [(words, "fg")], [], width))
 }
@@ -263,7 +263,7 @@ fn selected_span(span: (String, Any)) -> (String, Any) = {
 // The themes gallery: the list at the left, the selected theme's
 // miniature at the right, its words under it. The screen behind already
 // shows the selected theme.
-fn draw_gallery(model: Model, width: Int) -> [Map] = {
+fn draw_gallery(model: Model, width: Int, height: Int) -> [Map] = {
     let gallery = model.gallery
     if gallery == () => return []
     let entries = theme_entries(model.custom_themes)
@@ -276,12 +276,17 @@ fn draw_gallery(model: Model, width: Int) -> [Map] = {
         rich(if selected => map(spans, selected_span) else => spans, { key: "gallery:line:" + to_string(index), on_click: "themes.pick:" + to_string(index), width: list_width })
     })
     let entry = entries[gallery.at]
-    let list = box({ key: "gallery:list", focusable: true, context: "themes", dir: "column", width: list_width }, lines)
+    let list = box({ key: "gallery:list", focusable: true, label: "Themes", context: "themes", dir: "column", width: list_width }, lines_around(lines, gallery.at, height - ROWS_AROUND_GALLERY))
+    if width < PREVIEW_FROM => return [dialog("Themes", list, [], { key: "gallery", width: list_width + 4, modal: true })]
     let preview = column(miniature(entry.name, MINIATURE_WIDTH) + [text("gallery:gap", ""), text("gallery:words", entry.words, { style: "muted", wrap: true, width: MINIATURE_WIDTH })], { key: "gallery:preview", width: MINIATURE_WIDTH })
     [dialog("Themes", row([list, preview], { key: "gallery:body", gap: 3 }), [], { key: "gallery", width: min(width - 4, list_width + MINIATURE_WIDTH + 7), modal: true })]
 }
 
 let MINIATURE_WIDTH = 40
+// The dialog's frame and the rows it leaves around itself.
+let ROWS_AROUND_GALLERY = 6
+// A narrower window has the list alone.
+let PREVIEW_FROM = 72
 
 // A small dashboard in theme `name`'s colours: a list with its selection
 // and the row under the pointer, two prices up and down, a late to-do.

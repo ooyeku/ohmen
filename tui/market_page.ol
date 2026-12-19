@@ -22,7 +22,7 @@ use tui.model { Model, chart_quote, chart_key }
 use tui.common { SECONDS_A_MINUTE }
 use tui.freshness { page_state, state_spans }
 use tui.frame { Span, framed, spans_with_right, truncate_spans }
-use tui.market_chart { PageLayout, page_layout, event_words, page_rows_shown, ROWS_UNDER_CHART, SIDE_GAP }
+use tui.market_chart { PageLayout, page_layout, is_full_page, event_words, page_rows_shown, ROWS_UNDER_CHART, SIDE_GAP }
 use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
 use tui.market_company { company_figures, financials_lines, earnings_lines }
 use tui.market_state { data_of, peers_of }
@@ -134,7 +134,8 @@ fn page_body(model: Model, symbol: String, day_quote: Quote, layout: PageLayout)
     let quote = chart_quote(model, symbol, model.quote_range)
     let chart = chart_block(model, symbol, quote, layout)
     let figures = figure_rows(model, symbol, day_quote, if layout.side_width > 0 => layout.side_width else => (layout.inner_width - SIDE_GAP) / 2)
-    let main = if layout.side_width == 0 => chart + [text("detail:gap:figures", "")] + figures_in_columns(take(figures, layout.figure_rows * 2), layout.inner_width)
+    if !is_full_page(layout) => return [price_line(model, day_quote, layout.inner_width), range_tabs(model, quote, layout.inner_width)] + chart
+    let main = if layout.side_width == 0 => chart + (if layout.figure_rows == 0 => [] else => [text("detail:gap:figures", "")] + figures_in_columns(take(figures, layout.figure_rows * 2), layout.inner_width))
         else => [row([
             column(chart, { width: layout.chart_width }),
             column(figures + [text("detail:gap:news", "")] + news_rows(model, symbol, day_quote, layout.side_width), { width: layout.side_width }),

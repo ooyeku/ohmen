@@ -16,6 +16,13 @@ use tui.model { Boot }
 
 let arguments = program_args(skip(os.args(), 1))
 
+// A screen reader's mode, asked for the way every Heddle program is.
+let SPEAKS = unwrap_or(os.get_env("HEDDLE_A11Y"), "") == "1" || contains(os.args(), "--heddle-a11y")
+
+// In a pipe or a terminal that can't move its cursor there is no
+// dashboard to draw: the brief is printed instead.
+let HAS_NO_SCREEN = !SPEAKS && (!os.is_tty() || unwrap_or(os.get_env("TERM"), "") == "dumb")
+
 // The opening mark plays only in a terminal, when nothing is cached yet
 // (a first start) and it is not turned off with animation = false under
 // [ui]: any later start shows the dashboard at once, from the cache.
@@ -28,8 +35,14 @@ match read_boot() {
         eprintln(`ohmen: could not open its store: ${show(why)}`)
         os.exit(1)
     },
-    Ok(boot) => if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: wants_animation(boot) }))
-    else if arguments == ["setup"] => run(ohmen_program({ ...boot, animate: false, setup: boot.setup ?? "again" })) else => {
+    Ok(boot) => if HAS_NO_SCREEN && (len(arguments) == 0 || arguments == ["setup"]) => {
+        if len(arguments) > 0 => {
+            eprintln("ohmen: the setup needs a terminal")
+            os.exit(1)
+        }
+        print(run_command_line(boot, ["brief"])[1])
+    } else if len(arguments) == 0 => run(ohmen_program({ ...boot, animate: !SPEAKS && wants_animation(boot), speaks: SPEAKS }))
+    else if arguments == ["setup"] => run(ohmen_program({ ...boot, animate: false, speaks: SPEAKS, setup: boot.setup ?? "again" })) else => {
         let (code, output) = run_command_line(boot, arguments)
         if output != "" => print(if str.ends_with(output, "\n") => output else => output + "\n")
         os.exit(code)

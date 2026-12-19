@@ -1570,7 +1570,7 @@ test "a first run is set up in five steps, then opens where you chose with every
         assert(str.contains(city.text(), "weather and first clock"), city.text())
         let interests = city |> press("enter")
         assert_eq(focused(interests), "setup:interests")
-        for words in ["[ ] CX / CRM", "space to choose, Enter to continue"] { assert(str.contains(interests.text(), words), interests.text()) }
+        for words in ["[ ] CX / CRM", "space ticks, Enter continues"] { assert(str.contains(interests.text(), words), interests.text()) }
         assert(!str.contains(interests.text(), "[x]"), "nothing is ticked to start with")
         let stocks = interests |> press("j j j") |> press("space") |> press("tab")
         // backspace on an empty box drops what is selected, a search adds
@@ -1775,18 +1775,21 @@ test "ctrl+p has every command and view, and says which go to a hidden view" {
     assert(str.contains(none.text(), "No command has those words."), none.text())
 }
 
+// Each view and dialog, and the keys that reach it from the dashboard.
+let VIEW_KEYS = [
+    ("today", ["0"]), ("agenda", ["0", "]"]), ("weather", ["0", "]", "]"]), ("hn", ["1"]), ("headlines", ["2"]), ("feeds", ["3"]), ("markets", ["4"]), ("overview", ["4", "]"]),
+    ("table", ["4", "]", "]"]), ("to-dos", ["5"]), ("system", ["6"]), ("system page", ["g", "s"]), ("topics", ["7"]), ("a topic", ["7", "enter"]), ("saved", ["7", "]"]),
+    ("reader", ["1", "enter"]), ("comments", ["1", "enter", "c"]), ("highlighting", ["1", "enter", "v"]), ("recent", ["g", "r"]), ("zoom", ["1", "z"]), ("help", ["?"]),
+    ("search", ["/"]), ("commands", ["ctrl+p"]), ("command line", [":"]), ("filter", ["ctrl+f"]), ("themes", ["g", "c"]), ("views", ["g", "v"]), ("actions", ["."]),
+    ("setup", ["g", "o"]), ("setup interests", ["g", "o", "tab"]), ("setup stocks", ["g", "o", "tab", "tab"]), ("setup views", ["g", "o", "tab", "tab", "tab"]), ("setup look", ["g", "o", "tab", "tab", "tab", "tab"]),
+]
+
 test "every view's keys line reads the same way: move, Enter, its own keys, the way out, ? keys" {
     use tui.hints { kept_hints }
     let small = started((80, 24))
     let press_all = (screen, keys) => fold(keys, screen, (each, chord) => each |> press(chord) |> settle())
     let symbol_tabs = map(1..8, (digit) => ("symbol tab " + to_string(digit), market_page(small) |> press(to_string(digit)) |> settle()))
-    let places = map([
-        ("today", ["0"]), ("agenda", ["0", "]"]), ("weather", ["0", "]", "]"]), ("hn", ["1"]), ("headlines", ["2"]), ("feeds", ["3"]), ("markets", ["4"]), ("overview", ["4", "]"]),
-        ("table", ["4", "]", "]"]), ("to-dos", ["5"]), ("system", ["6"]), ("system page", ["g", "s"]), ("topics", ["7"]), ("a topic", ["7", "enter"]), ("saved", ["7", "]"]),
-        ("reader", ["1", "enter"]), ("comments", ["1", "enter", "c"]), ("highlighting", ["1", "enter", "v"]), ("recent", ["g", "r"]), ("zoom", ["1", "z"]), ("help", ["?"]),
-        ("search", ["/"]), ("commands", ["ctrl+p"]), ("command line", [":"]), ("filter", ["ctrl+f"]), ("themes", ["g", "c"]), ("views", ["g", "v"]), ("actions", ["."]),
-        ("setup", ["g", "o"]), ("setup interests", ["g", "o", "tab"]), ("setup stocks", ["g", "o", "tab", "tab"]), ("setup views", ["g", "o", "tab", "tab", "tab"]), ("setup look", ["g", "o", "tab", "tab", "tab", "tab"]),
-    ], ((name, keys)) => (name, press_all(small, keys))) + symbol_tabs
+    let places = map(VIEW_KEYS, ((name, keys)) => (name, press_all(small, keys))) + symbol_tabs
     for (name, screen) in places {
         let hints = hints_for(screen.model())
         let line = name + ": " + str.join(map(hints, (hint) => str.join(hint.chords, " ") + " " + hint.verb), " | ")
@@ -1805,4 +1808,33 @@ test "every view's keys line reads the same way: move, Enter, its own keys, the 
             if hint.chords == ["a"] => { assert_eq(hint.verb, "add", line) }
         }
     }
+}
+
+test "every view, dialog and tab of a symbol holds at the smallest size and at 80 by 24" {
+    let reached = map(VIEW_KEYS, ((name, keys)) => fold(keys, started(), (screen, chord) => screen |> press(chord) |> settle()))
+    let tabs = map(1..8, (digit) => market_page(started()) |> press(to_string(digit)) |> settle())
+    let waiting = started() |> press("g") |> advance(1000)
+    // the dashboard first: the first screen's clicks are held to having a
+    // key of the same message, and a list's rows are reached with j and k
+    let problems = sweep_report(PROGRAM, [started()] + reached + tabs + [waiting], { sizes: [(40, 12), (80, 24)] })
+    assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
+}
+
+test "a screen reader hears what is selected, a page's lines and each notice" {
+    let speaking = drive(ohmen_program({ ...TEST_BOOT, speaks: true }), #{ "size": (80, 24), "effects": STUBS, "mode": "a11y" }) |> settle()
+    let heard = (screen, keys) => {
+        let after = fold(keys, screen, (each, chord) => each |> press(chord) |> settle())
+        str.join(skip(after.lines(), len(screen.lines())), "\n")
+    }
+    for (keys, words) in [
+        (["j"], "2, Second story"), (["0"], "group, Today"), (["7"], "CX / CRM"), (["7", "enter"], "SAP"), (["7", "]"], "Everything"), (["4", "j"], "^IXIC"), (["4", "enter", "5"], "Daily moves"),
+        (["ctrl+p", "down"], "Go to Hacker News"), (["g", "v", "j"], "[x] 1, Hacker News"), (["g", "o", "tab"], "[ ] Tech"), (["g", "c", "j"], "Ink"), (["?", "space"], "Copy the link"), (["u"], "Nothing to undo"),
+    ] {
+        let said = heard(speaking, keys)
+        assert(str.contains(said, words), `${show(keys)} said: ${said}`)
+        assert(!str.contains(said, "┃") && !str.contains(said, "⠀"), said)
+    }
+    // the same line is not said twice, nor anything to one who sees
+    assert_eq(heard(speaking |> press("j"), ["f5"]), "")
+    assert_eq(started().model().spoken.lines, [])
 }

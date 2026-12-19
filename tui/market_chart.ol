@@ -37,6 +37,13 @@ let FIGURE_ROWS_UNDER = 4
 let MORE_FIGURE_ROWS_UNDER = 7
 let MORE_FIGURES_FROM = 30
 let LEAST_CHART_ROWS = 4
+// A page with fewer rows than this has the price, the ranges and the
+// chart alone.
+let FULL_PAGE_FROM = 11
+
+/// Whether the page has room for more than the price, the ranges and the
+/// chart.
+share fn is_full_page(layout: PageLayout) -> Bool = layout.inner_rows >= FULL_PAGE_FROM
 
 /// The page's layout for the window `model` is drawn in.
 share fn page_layout(model: Model) -> PageLayout = {
@@ -46,8 +53,10 @@ share fn page_layout(model: Model) -> PageLayout = {
     let side_width = if inner_width >= SIDE_BY_SIDE_FROM => SIDE_WIDTH else => 0
     let chart_width = if side_width > 0 => inner_width - side_width - SIDE_GAP else => inner_width
     // A gap goes with the figures under the chart.
-    let figure_rows = if side_width > 0 => inner_rows else if inner_rows >= MORE_FIGURES_FROM => MORE_FIGURE_ROWS_UNDER else => FIGURE_ROWS_UNDER
-    let under = if side_width > 0 => 0 else => figure_rows + 1
+    if inner_rows < FULL_PAGE_FROM => return { inner_width: inner_width, inner_rows: inner_rows, chart_width: inner_width, chart_rows: max(1, inner_rows - 2 - ROWS_UNDER_CHART), side_width: 0, figure_rows: 0 }
+    let wanted_rows = if side_width > 0 => inner_rows else if inner_rows >= MORE_FIGURES_FROM => MORE_FIGURE_ROWS_UNDER else => FIGURE_ROWS_UNDER
+    let figure_rows = if side_width > 0 => wanted_rows else => clamp(inner_rows - ROWS_ABOVE_CHART - ROWS_UNDER_CHART - LEAST_CHART_ROWS - 1, 0, wanted_rows)
+    let under = if side_width > 0 || figure_rows == 0 => 0 else => figure_rows + 1
     { inner_width: inner_width, inner_rows: inner_rows, chart_width: chart_width, chart_rows: max(LEAST_CHART_ROWS, inner_rows - ROWS_ABOVE_CHART - ROWS_UNDER_CHART - under), side_width: side_width, figure_rows: figure_rows }
 }
 

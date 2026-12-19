@@ -35,6 +35,7 @@ let SECONDS_A_MINUTE = 60
 let SECONDS_AN_HOUR = 3600
 let SECONDS_A_DAY = 86400
 let SECONDS_A_WEEK = 604800
+let SECONDS_A_YEAR = 365 * 86400
 
 /// A new unread item with every field given a value; `fields` names the
 /// ones the source knows.
@@ -93,7 +94,8 @@ share fn age_words(then: Int, now: Int) -> String = {
     else if seconds < SECONDS_AN_HOUR => `${seconds / SECONDS_A_MINUTE}m`
     else if seconds < SECONDS_A_DAY => `${seconds / SECONDS_AN_HOUR}h`
     else if seconds < SECONDS_A_WEEK => `${seconds / SECONDS_A_DAY}d`
-    else => `${seconds / SECONDS_A_WEEK}w`
+    else if seconds < SECONDS_A_YEAR => `${seconds / SECONDS_A_WEEK}w`
+    else => `${seconds / SECONDS_A_YEAR}y`
 }
 
 /// A count in at most four characters: `999`, `1.2K`, `12K`.

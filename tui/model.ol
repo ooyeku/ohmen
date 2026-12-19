@@ -44,6 +44,8 @@ share type Boot = {
     store: Any,
     get: (String, Map) -> Result<Any, Any>,
     animate: Bool | (),
+    // Heddle's accessible mode is on: say what is selected (tui/spoken.ol)
+    speaks: Bool | (),
     // the palettes in ~/.config/ohmen/themes
     themes: [Palette] | (),
     // which machine's tools to read: macOS's, or Linux's (`()`: this one's)
@@ -275,6 +277,8 @@ share type Model = {
     reader: Reader | (),
     undo: [UndoStep],
     notice: String,
+    // what a screen reader was last told (tui/spoken.ol)
+    spoken: Map,
     rows: Map<String, [Row]>,
     at: Map<String, Int>,
     tops: Map<String, Int>,
@@ -442,6 +446,7 @@ share fn new_model(boot: Boot) -> Model = {
         undo: [],
         // A wrong setting is named until the next notice replaces it.
         notice: boot.config_problem ?? "",
+        spoken: { place: "", lines: [], notice: "" },
         rows: #{},
         at: #{},
         headline_words: #{},

@@ -55,6 +55,7 @@ use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
 use tui.command_box { open_commands, edit_commands, move_in_commands, close_commands, message_chosen }
+use tui.spoken { with_spoken }
 use tui.alerts { on_missed_found }
 use tui.market_needs { with_needs_asked, with_needs_forgotten, with_symbol_shown, on_market_fetched }
 use tui.market_chart { with_drawing }
@@ -84,7 +85,7 @@ share fn ohmen_program(boot: Boot) -> Map = {
     name: "ohmen",
     mode: "fullscreen",
     init: (args) => start(boot),
-    update: (model, message) => update(boot, model, message),
+    update: if boot.speaks == true => (model, message) => update_and_say(boot, model, message) else => (model, message) => update(boot, model, message),
     view: draw_ohmen,
     subscriptions: (model) => subscriptions(boot, model),
     keys: OHMEN_KEYS,
@@ -217,6 +218,13 @@ fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
     (with_tops(with_help_pages(if changed.mode == "system" => with_filter_applied(changed) else => changed)), effects + needed + resting + refreshed)
+}
+
+// The same turn for a screen reader, which hears what changed.
+fn update_and_say(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
+    let (changed, effects) = update(boot, model, message)
+    let (said, spoken) = with_spoken(changed, draw_ohmen(changed))
+    (said, effects + spoken)
 }
 
 // While a sequence's second key is awaited, that key does what it does

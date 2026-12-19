@@ -57,10 +57,18 @@ share fn message_after_prefix(model: Model, chord: String) -> Message | () = {
 /// The rows the panel takes at the foot of the body; 0 while it is closed.
 share fn prefix_rows(model: Model, width: Int, body_height: Int) -> Int =
     if model.prefix == () || !model.prefix.is_shown => 0
-    else => min(body_height, rows_needed(len(followers_of(model, model.prefix.chord)), width) + 2)
+    else => {
+        let count = len(followers_of(model, model.prefix.chord))
+        min(body_height, rows_down(count, cells_across(count, width, body_height)) + 2)
+    }
 
-fn cells_across(width: Int) -> Int = clamp(framed_row_width(width) / LEAST_CELL, 1, MOST_CELLS)
-fn rows_needed(count: Int, width: Int) -> Int = (count + cells_across(width) - 1) / cells_across(width)
+// As many columns as fit, and one more where the rows would not.
+fn cells_across(count: Int, width: Int, body_height: Int) -> Int = {
+    let across = clamp(framed_row_width(width) / LEAST_CELL, 1, MOST_CELLS)
+    if rows_down(count, across) + 2 > body_height => across + 1 else => across
+}
+
+fn rows_down(count: Int, across: Int) -> Int = (count + across - 1) / across
 
 /// `body` with the panel over its last rows, the rest of it left where
 /// it was.
@@ -68,9 +76,9 @@ share fn with_prefix_panel(model: Model, body: Map, width: Int, body_height: Int
     let rows = prefix_rows(model, width, body_height)
     if rows == 0 => return body
     let followers = followers_of(model, model.prefix.chord)
-    let across = cells_across(width)
+    let across = cells_across(len(followers), width, body_height)
     let cell_width = framed_row_width(width) / across
-    let down = rows_needed(len(followers), width)
+    let down = rows_down(len(followers), across)
     // down the first column, then the next
     let lines = map(0..down, (row_index) => rich(flatten(map(0..across, (column_index) => {
         let place = column_index * down + row_index

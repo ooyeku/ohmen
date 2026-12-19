@@ -4,18 +4,22 @@
 
 use heddle { dialog, column, box, rich, text, input, button, pad_right }
 use core.interests { INTERESTS, followed_count }
-use tui.frame { Span, spans_with_right }
+use tui.frame { Span, lines_around, spans_with_right }
 use tui.gallery { theme_entries }
 use tui.model { Model }
 use tui.setup { Setup, SETUP_STEPS, CITY_STEP, INTERESTS_STEP, STOCKS_STEP, VIEWS_STEP, LOOK_STEP, typed_in, box_context, theme_place }
 use tui.view_editor { draw_view_lines }
 
 let DIALOG_WIDTH = 72
-let LEAST_HEIGHT = 16
+let LEAST_HEIGHT = 12
 let MOST_HEIGHT = 22
 // The rows around a step's own: the frame, the steps, the question, the
 // line of what went wrong, the buttons and the blanks between.
 let ROWS_AROUND = 10
+// A window shorter than this goes without the blanks.
+let BLANKS_FROM = 20
+let STEP_GAP = 3
+let STEPS_WIDTH = 40
 let MARKER_STYLE = { fg: "focus", bold: true }
 let SELECTED_STYLE = { fg: "heading", bold: true }
 
@@ -35,14 +39,11 @@ share fn draw_setup(model: Model, width: Int, height: Int) -> [Map] = {
     let line_width = dialog_width - 4
     let dialog_height = clamp(height - 4, LEAST_HEIGHT, MOST_HEIGHT)
     let body = if setup.asking != "" => draw_question(setup) else => {
-        let room = dialog_height - ROWS_AROUND
-        box({ key: "setup:body", context: "setup", dir: "column", width: line_width }, [
-            draw_steps(setup.step),
-            text("setup:gap:1", ""),
-            text("setup:question", QUESTIONS[setup.step], { truncate: "end" }),
-            text("setup:gap:2", ""),
+        let blanks = if height < BLANKS_FROM => [] else => [text("setup:gap:1", "")]
+        let room = dialog_height - ROWS_AROUND + 2 - 2 * len(blanks)
+        box({ key: "setup:body", context: "setup", dir: "column", width: line_width }, [draw_steps(setup.step, line_width)] + blanks + [text("setup:question", QUESTIONS[setup.step], { truncate: "end" })] + (if len(blanks) == 0 => [] else => [text("setup:gap:2", "")]) + [
             box({ key: "setup:step", dir: "column", height: room, width: line_width }, draw_step(model, line_width, room)),
-            if setup.step == INTERESTS_STEP => text("setup:how", "space to choose, Enter to continue", { style: "muted" }) else => text("setup:problem", setup.problem, { style: "warn", truncate: "end" }),
+            if setup.step == INTERESTS_STEP => text("setup:how", "space ticks, Enter continues", { style: "muted" }) else => text("setup:problem", setup.problem, { style: "warn", truncate: "end" }),
             draw_buttons(setup),
         ])
     }
@@ -50,7 +51,7 @@ share fn draw_setup(model: Model, width: Int, height: Int) -> [Map] = {
 }
 
 // The steps' names, the one open lit; a click opens one.
-fn draw_steps(step: Int) -> Map = box({ key: "setup:steps", dir: "row", gap: 3, height: 1 }, map(enumerate(SETUP_STEPS), ((index, name)) =>
+fn draw_steps(step: Int, width: Int) -> Map = box({ key: "setup:steps", dir: "row", gap: if width < STEPS_WIDTH => 1 else => STEP_GAP, height: 1 }, map(enumerate(SETUP_STEPS), ((index, name)) =>
     rich([(name, if index == step => { fg: "focus", bold: true, underline: true } else => "muted")], { key: "setup:step:" + to_string(index), width: str.length(name), on_click: "setup.step:" + to_string(index) })))
 
 fn draw_buttons(setup: Setup) -> Map = {
@@ -61,9 +62,9 @@ fn draw_buttons(setup: Setup) -> Map = {
 
 fn draw_step(model: Model, width: Int, room: Int) -> [Map] = match model.setup.step {
     0 => draw_search(model, "City ", city_lines(model.setup), "No city yet: no weather, and the clock is this machine's.", width, room),
-    1 => [draw_interests(model, width)],
+    1 => [draw_interests(model, width, room)],
     2 => draw_search(model, "Stock ", stock_lines(model), "No stocks yet.", width, room),
-    3 => [draw_view_lines(model.view_choices, width)],
+    3 => [draw_view_lines(model.view_choices, width, room)],
     _ => [draw_look(model, width, room)],
 }
 
@@ -87,9 +88,7 @@ fn draw_search(model: Model, prompt: String, picked: [PlainLine], nothing: Strin
 
 // Lines around the one selected, as many as there is room for.
 fn draw_lines(key: String, tag: String, lines: [PlainLine], at: Int, width: Int, room: Int) -> [Map] = {
-    let start = clamp(at - room / 2, 0, max(0, len(lines) - room))
-    map(start..min(len(lines), start + room), (index) => {
-        let line = lines[index]
+    map(lines_around(enumerate(lines), at, room), ((index, line)) => {
         let is_selected = index == at
         let left = [(if is_selected => "› " else => "  ", MARKER_STYLE), (line.left, if is_selected => SELECTED_STYLE else => "fg")]
         rich(spans_with_right(left, [(line.right, "muted")], width), { key: key + ":" + to_string(index), width: width, on_click: tag + ":" + to_string(index) })
@@ -110,10 +109,10 @@ fn stock_lines(model: Model) -> [PlainLine] = map(model.setup.stocks, (stock) =>
 
 // ── interests and look ──────────────────────────────────────────────
 
-fn draw_interests(model: Model, width: Int) -> Map = {
+fn draw_interests(model: Model, width: Int, room: Int) -> Map = {
     let setup = model.setup
     let followed = map(model.feeds, (feed) => feed.url)
-    box({ key: "setup:interests", focusable: true, context: "setup:interests", label: "Interests", dir: "column", width: width }, map(enumerate(INTERESTS), ((index, interest)) => {
+    box({ key: "setup:interests", focusable: true, context: "setup:interests", label: "Interests", dir: "column", width: width }, map(lines_around(enumerate(INTERESTS), setup.interest_at, room), ((index, interest)) => {
         let is_selected = index == setup.interest_at
         let is_on = setup.interests[index].is_on
         let count = followed_count(interest, followed)
@@ -133,7 +132,7 @@ fn draw_look(model: Model, width: Int, room: Int) -> Map = {
     }
     let themes = map(theme_entries(model.custom_themes), (entry) => { left: pad_right(entry.title, 12) + entry.words, right: "" })
     box({ key: "setup:look", focusable: true, context: "setup:look", label: "Look", dir: "column", width: width }, [
-        box({ key: "setup:opens", dir: "row", gap: 3, height: 1 }, [text("setup:opens:label", "Open on", { style: "muted", width: 7 }), opening("the dashboard", false), opening("Today", true)]),
+        box({ key: "setup:opens", dir: "row", gap: if width < STEPS_WIDTH => 1 else => STEP_GAP, height: 1 }, [text("setup:opens:label", "Open on", { style: "muted", width: 7 }), opening("dashboard", false), opening("Today", true)]),
         text("setup:gap:4", ""),
     ] + draw_lines("setup:theme", "setup.theme", themes, theme_place(model), width, room - 2))
 }

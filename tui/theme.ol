@@ -11,14 +11,15 @@ use heddle { theme }
 // The page Ink and Paper are drawn on when one of them is pinned.
 let PAGE = { light: "#fbfaf7", dark: "#15191e" }
 
-// Ink's and Paper's tokens: each a light and a dark colour.
+// Ink's and Paper's tokens: each a light and a dark colour. With sixteen
+// colours Paper leaves out green and yellow, too pale on a light page.
 let INK_AND_PAPER_TOKENS = {
     fg: { light: "#24292f", dark: "#d5d9de" },
     quiet: { light: "#3f4750", dark: "#b4bbc3" },
     muted: { light: "#626a73", dark: "#8b939c" },
     accent: { light: "#1d5fa6", dark: "#7eb0e6", dark16: 12, light16: 4 },
-    ok: { light: "#22743a", dark: "#86c48f", dark16: 10, light16: 2 },
-    warn: { light: "#8a5300", dark: "#e2b45c", dark16: 11, light16: 3 },
+    ok: { light: "#22743a", dark: "#86c48f", dark16: 10, light16: 4 },
+    warn: { light: "#8a5300", dark: "#e2b45c", dark16: 11 },
     danger: { light: "#b3302b", dark: "#ef8a82", dark16: 9, light16: 1 },
     border: { light: "#868e96", dark: "#5f6873", dark16: 8, light16: 8 },
     selection: { light: "#c9dcf3", dark: "#283a55" },

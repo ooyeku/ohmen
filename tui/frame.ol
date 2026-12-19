@@ -43,6 +43,9 @@ share let TITLE_COLUMN = 3
 /// edges and a column of space each side.
 share fn framed_row_width(width: Int) -> Int = max(4, width - 4)
 
+/// The lines of a list that show in `room` rows, around the one at `at`.
+share fn lines_around(lines: [Any], at: Int, room: Int) -> [Any] = take(skip(lines, clamp(at - room / 2, 0, max(0, len(lines) - room))), max(1, room))
+
 /// The cells `spans` take.
 share fn spans_width(spans: [Span]) -> Int = sum(map(spans, (span) => text_width(span[0])))
 
