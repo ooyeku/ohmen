@@ -54,6 +54,7 @@ use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected
 use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
+use tui.alerts { on_missed_found }
 use tui.market_needs { with_needs_asked, with_needs_forgotten, with_symbol_shown, on_market_fetched }
 use tui.market_chart { with_drawing }
 use tui.tour { open_tour, next_card, previous_card, close_tour }
@@ -105,7 +106,7 @@ let HANDLED_TAGS = [
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
-    "topics.texts", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
+    "topics.texts", "alerts.missed", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
@@ -338,6 +339,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "topics.of_this" => open_topic_of_this(boot, model),
     "topics.open" => open_topics(boot, model, message.arg),
     "topics.texts" => on_texts_found(model, message),
+    "alerts.missed" => on_missed_found(boot, model, message),
     "topics.step" => step_topic(boot, model, message.arg),
     "topics.add" => open_command_line(model, "topic ", ()),
     "topics.change" => change_on_topics(model),

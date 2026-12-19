@@ -7,15 +7,13 @@ use core.item { merge_fetched_item }
 use core.hn { hn_id_of }
 use core.store { save_meta }
 use core.schedule { slot_after_success, slot_after_failure, due_names, slot_with_pace }
-use core.providers.quotes { alert_words, is_alert_met }
 use core.config { Config, config_from_text, wants_weather }
 use fetch.hacker_news { fetch_hn_tab }
 use fetch.feeds { refresh_feeds }
 use fetch.markets { fetch_quotes, fetch_weather, zone_offsets }
 use tui.model { Boot, Model, Message, with_rows, panel_key }
+use tui.alerts { check_alerts }
 use tui.common { SECONDS_A_MINUTE, SECONDS_AN_HOUR, fetched_value, with_notice, store_effect, filter_failures }
-
-let MOST_FIRED_KEPT = 50
 
 share fn read_clock() -> Int = time.now_ms() / 1000
 
@@ -138,7 +136,6 @@ share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model
             let any_open = any(answer.quotes, (quote) => quote.market_state != "closed")
             let pace = if any_open => model.config.markets.refresh_seconds else => SECONDS_AN_HOUR
             let slot = if none_came => slot_after_failure(model.slots.quotes, "quotes", model.now, answer.failures[0][1]) else => slot_after_success({ ...model.slots.quotes, every: pace }, "quotes", model.now)
-            let newly_met = filter(model.alerts, (alert) => quotes[alert.symbol] != () && is_alert_met(alert, quotes[alert.symbol]) && !contains(model.alerts_met, alert_words(alert)))
             let failures = if len(answer.failures) == 0 => map_remove(model.failures, "Markets")
                 else => map_set(model.failures, "Markets", if none_came => answer.failures[0][1] else => "no quote for " + str.join(map(answer.failures, (pair) => pair[0]), ", "))
             // A symbol that failed and has no quote yet is shown as a
@@ -152,14 +149,9 @@ share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model
                 slots: map_set(model.slots, "quotes", slot),
                 failures: failures,
                 quote_problems: problems,
-                alerts_met: model.alerts_met + map(newly_met, alert_words),
                 refreshed: if none_came => model.refreshed else => map_set(model.refreshed, "quotes", model.now),
             })
-            if len(newly_met) == 0 => return (changed, [])
-            let fired = map(newly_met, (alert) => { words: alert_words(alert), symbol: alert.symbol, price: quotes[alert.symbol].price, time: model.now })
-            let all_fired = take(fired + model.alerts_fired, MOST_FIRED_KEPT)
-            let (noticed, effects) = with_notice({ ...changed, alerts_fired: all_fired }, "Alert: " + str.join(map(newly_met, alert_words), "; "))
-            (noticed, effects + store_effect(boot, (store) => save_meta(store, "alerts_fired", all_fired)))
+            if none_came => (changed, []) else => check_alerts(boot, changed)
         },
     }
 }

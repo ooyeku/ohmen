@@ -397,3 +397,24 @@ test "the day's movers come with a price and no chart" {
     assert_eq(len(movers), 3)
     assert(all(movers, (quote) => quote.change_percent > 0.0 && quote.price > 0.0 && len(quote.points) == 0))
 }
+
+test "an alert's crossing is found in the prices of a time nobody looked" {
+    use core.crossings { first_crossing }
+    // two days of four half hours, the second day opening higher
+    let day = 86400 * 20000 + 14 * 3600
+    let times = map(0..4, (index) => day + index * 1800) + map(0..4, (index) => day + 86400 + index * 1800)
+    let closes = [100.0, 101.0, 102.0, 101.0, 106.0, 107.0, 104.0, 99.0]
+    let bars = { points: closes, times: times, volumes: map(closes, (each) => 0), opens: [100.0, 100.0, 101.0, 102.0, 105.5, 106.0, 107.0, 104.0],
+        highs: map(closes, (price) => price + 1.0), lows: map(closes, (price) => price - 1.0) }
+    let crossed = (kind, value, since) => first_crossing({ symbol: "A", kind: kind, value: value }, bars, since, 1800)
+    assert_eq(crossed("above", 102.5, day), { price: 102.5, time: times[2], by_day: false })
+    // opened past the level: the open is the price
+    assert_eq(crossed("above", 104.0, day).price, 105.5)
+    assert_eq(crossed("below", 100.5, times[3] + 1).time, times[7])
+    // already past it when the time begins, and never back
+    assert_eq(crossed("above", 50.0, day), ())
+    assert_eq(crossed("move", 5.0, day), { price: 106.0, time: times[4], by_day: false })
+    assert_eq(crossed("move", 9.0, day), ())
+    // a bar under way counts by its close alone
+    assert_eq(crossed("above", 102.5, times[2] + 60).time, times[4])
+}

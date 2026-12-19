@@ -116,7 +116,7 @@ share type Reading = { item_id: String, kind: String, value: Any, fetched_at: In
 share type UndoStep = { kind: String, before: Any, favourites_before: [String] | () }
 
 /// An alert that went off: its words, the symbol, the price and when.
-share type FiredAlert = { words: String, symbol: String, price: Float, time: Int }
+share type FiredAlert = { words: String, symbol: String, price: Float, time: Int, by_day: Bool, while_closed: Bool, found_at: Int }
 
 /// The time given to a to-do: its minutes, the seconds passed, when the
 /// clock was last read (`()` while it waits for the first reading), and
@@ -183,6 +183,11 @@ share type Model = {
     weather_places: [String],
     starred_feeds: [String],
     alerts_fired: [FiredAlert],
+    // when the alerts were last checked before this start, until the time
+    // in between has been looked up; whether it is being, and how often
+    alerts_since: Int | (),
+    alerts_asking: Bool,
+    alerts_tries: Int,
     // Topics (tui/page_topics.ol): the tab, the topic open, when it was
     // last open before this, the industries, the notes by topic and when
     // each was looked at
@@ -355,7 +360,7 @@ share fn new_model(boot: Boot) -> Model = {
         watchlist: meta.watchlist ?? config.markets.watchlist,
         alerts: meta.alerts ?? [],
         // one that went off lately does not go off again as ohmen starts
-        alerts_met: map(filter(meta.alerts_fired ?? [], (fired) => fired.time > boot.now - SECONDS_A_DAY), (fired) => fired.words),
+        alerts_met: map(filter(meta.alerts_fired ?? [], (fired) => (fired.found_at ?? fired.time) > boot.now - SECONDS_A_DAY), (fired) => fired.words),
         quote_range: "1d",
         charts: #{},
         chart_loading: [],
@@ -374,6 +379,9 @@ share fn new_model(boot: Boot) -> Model = {
         weather_places: meta.weather_places ?? [],
         starred_feeds: meta.starred_feeds ?? [],
         alerts_fired: meta.alerts_fired ?? [],
+        alerts_since: meta.alerts_checked_at,
+        alerts_asking: false,
+        alerts_tries: 0,
         topics_tab: "topics",
         topic_name: (),
         topic_since: 0,

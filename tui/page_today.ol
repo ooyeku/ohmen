@@ -17,13 +17,14 @@ use core.store { Todo, save_meta }
 use core.times { clock_words, date_to_day_number, day_number_to_date, day_words, local_day_number, relative_day_words }
 use core.todo { is_done, todos_in_bucket }
 use core.weather { PlaceForecast, degrees, sky_words }
+use tui.alerts { told_at, fired_words }
 use tui.common { with_notice, store_effect, next_in }
 use tui.frame { Span, spans_with_right, spans_width }
 use tui.market_company { page_quarters }
 use tui.market_lists { SymbolFiling, filings_since, releases_ahead, overview_row }
 use tui.market_state { data_of }
 use tui.market_table { is_company_symbol }
-use tui.model { Boot, Model, Row, chart_quote, index_of_selection, is_watched, selected_row, today_of }
+use tui.model { FiredAlert, Boot, Model, Row, chart_quote, index_of_selection, is_watched, selected_row, today_of }
 use tui.rows { row_content }
 
 /// The page's tabs: each with its name and what it is called.
@@ -158,8 +159,8 @@ fn weather_line(model: Model) -> [Row] = {
 
 // Alerts that went off since yesterday, then those whose price is near.
 fn alert_rows(model: Model, since: Int) -> [Row] = {
-    let fired = map(filter(model.alerts_fired, (each) => each.time >= since), (each) =>
-        { kind: "alert", id: each.symbol, text: `${each.words}, at ${price_words(each.price)}`, data: each.time })
+    let fired = map(filter(model.alerts_fired, (each) => told_at(each) >= since), (each) =>
+        { kind: "alert", id: each.symbol, text: `${each.words}, at ${price_words(each.price)}`, data: each })
     let near = flatten(map(model.alerts, (alert) => {
         let quote = model.quotes[alert.symbol]
         if quote == () || is_alert_met(alert, quote) || distance_of(alert, quote.price) > NEAR_AN_ALERT => []
@@ -167,6 +168,10 @@ fn alert_rows(model: Model, since: Int) -> [Row] = {
     }))
     filter(fired + near, (entry) => is_wanted(model, entry.text))
 }
+
+// When an alert went off, at the end of its row.
+fn fired_when(model: Model, fired: FiredAlert | ()) -> String =
+    if fired == () => "near" else if fired.while_closed == true => "while closed, " + fired_words(model, fired) else => age_words(fired.time, model.now)
 
 // How far a price is from its alert, in percent; an alert on a move has
 // no price to be near.
@@ -259,7 +264,7 @@ share fn today_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
         "quote" => overview_row(model, entry, width),
         "filing" => spans_with_right([("  ", ()), (pad_right(entry.text, 8), { fg: "fg", bold: true }), (pad_right(entry.data.form, 9), "muted"), (entry.data.words, "fg")], [(pad_left(age_words(entry.data.moment, model.now), 5), "muted")], width),
         "event" => event_row(model, entry, width),
-        "alert" => spans_with_right([("! ", "warn"), (entry.text, "fg")], [(if entry.data == () => "near" else => age_words(entry.data, model.now), "muted")], width),
+        "alert" => spans_with_right([("! ", "warn"), (entry.text, "fg")], [(fired_when(model, entry.data), "muted")], width),
         "place" => place_row(model, entry, width),
         "hours" => hours_row(entry, width),
         "weather_day" => weather_day_row(model, entry, width),

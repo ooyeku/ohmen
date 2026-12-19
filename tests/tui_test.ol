@@ -1726,3 +1726,23 @@ test "a topic is found in the article too, after the titles that name it, and ma
     assert_eq(map(topics_rows_of(again, "item"), (entry) => (entry.id, entry.in_text)), [("feed:b", false), ("feed:a", true), ("feed:d", true)])
     assert_eq(len(str.split(again.text(), "in the article")), 3, again.text())
 }
+
+test "an alert that would have gone off while ohmen was closed is told with its time, once" {
+    let quote = started().model().quotes["AAPL"]
+    let level = quote.points[len(quote.points) / 2]
+    let alert = { symbol: "AAPL", kind: "above", value: level }
+    // the fixture's day crosses the level as it goes
+    let low_at = quote.times[0]
+    let opened = (since, get) => drive(ohmen_program({ ...TEST_BOOT, get: get, meta: #{ "tour_seen": true, "alerts": [alert], "alerts_checked_at": since } }), #{ "size": (120, 40), "effects": #{ ...STUBS, "alerts.missed": run_task } }) |> settle()
+    let late = opened(low_at - 7200, fixture_get)
+    let fired = late.model().alerts_fired
+    assert_eq((len(fired), fired[0].while_closed, fired[0].time < NOW - 1800), (1, true, true), show(fired))
+    assert(str.contains(late.text(), "while closed"), late.text())
+    assert(str.contains((late |> press("g") |> press("d") |> settle()).text(), "while closed, "), "Today says when")
+    assert_eq((late.model().alerts_since, len((late |> press("r") |> settle()).model().alerts_fired)), ((), 1))
+    // closed for a moment only: nothing to look up, the quote decides
+    assert_eq(map(opened(NOW - 60, fixture_get).model().alerts_fired, (each) => each.while_closed), if quote.price >= level => [false] else => [])
+    // the closed time's prices do not come: the check stays open and the alerts still work
+    let month_out = (url, headers) => if str.contains(url, "range=1mo") => Err("timed out") else => fixture_get(url, headers)
+    assert_eq(opened(low_at - 7200, month_out).model().alerts_since, low_at - 7200)
+}

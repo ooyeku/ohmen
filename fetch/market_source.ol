@@ -18,6 +18,16 @@ use fetch.net { Response, body_of }
 /// The network as a fetcher sees it.
 share type Getter = (String, Map) -> Result<Response, String>
 
+/// A symbol's bars over the time since `since`, with the one before it,
+/// and how many seconds each covers: half hours as far back as Yahoo has
+/// them, days beyond. Always from the network.
+share fn fetch_bars_since(get: Getter, symbol: String, since: Int, now: Int) -> Result<Map, String> =
+    if now - since < HALF_HOURS_REACH => Ok({ bars: parse_month(text_at(get, month_url(symbol))?)?, step: 1800 })
+    else => Ok({ bars: (parse_history(text_at(get, history_url(symbol))?)?).bars, step: 86400 })
+
+// A month of half hours, less the days before `since` a move needs.
+let HALF_HOURS_REACH = 25 * 86400
+
 // What brings a value when the store has none that stands.
 type Fetcher = () -> Result<Any, String>
 
