@@ -1,6 +1,6 @@
 //! live_screens: run ohmen for real in a pseudo-terminal, feed what it
-//! writes to olang's terminal emulator (the one Olang Studio's terminal
-//! uses) and save the screen as text at each `shot`. This is the screen
+//! writes to olang's terminal emulator and save the screen as text at
+//! each `shot`. This is the screen
 //! a person sees, not the frame ohmen meant to draw.
 //!
 //!     olang tools/live_screens.ol <out folder> <cols>x<rows> <step> ...
