@@ -14,7 +14,10 @@ if [ -n "$outside_lock" ]; then
     exit 1
 fi
 
-loaded=$("$OLANG" run --trace main.ol --version 2>&1 >/dev/null | grep ' use ' | sed -E 's/^.*: (.*) \([^)]*\)$/\1/')
+# the run opens a store: one of its own, never yours
+SCRATCH_HOME="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH_HOME"' EXIT
+loaded=$(OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace main.ol --version 2>&1 >/dev/null | grep ' use ' | sed -E 's/^.*: (.*) \([^)]*\)$/\1/')
 if [ -z "$loaded" ]; then
     echo "self_contained: the trace named no modules; olang's --trace output may have changed" >&2
     exit 1
