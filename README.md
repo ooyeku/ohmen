@@ -55,13 +55,18 @@ The line under the clock has every view and its number.
 | key | view |
 |---|---|
 | `0` | Today: the brief, an agenda and the weather |
-| `1` | Hacker News, with its comments and articles in the reader |
-| `2` | Headlines, a story once however many publishers carry it |
-| `3` | Feeds: blogs, papers from arXiv, releases on GitHub |
-| `4` | Markets: a watchlist, and a page for each symbol |
-| `5` | To-dos, each with a timer and notes |
-| `6` | System: CPU, memory, network, disks and processes |
+| `1` | Notebook: your notes, each a Markdown file |
+| `2` | To-dos, each with a timer and notes |
+| `3` | Markets: a watchlist, and a page for each symbol |
+| `4` | Hacker News, with its comments and articles in the reader |
+| `5` | Headlines, a story once however many publishers carry it |
+| `6` | Feeds: blogs, papers from arXiv, releases on GitHub |
 | `7` | Topics: words and industries you follow, and what you saved |
+| `8` | System: CPU, memory, network, disks and processes |
+
+`ctrl+n` writes a note over whatever is on screen: a title, `Enter`, the text. It is saved as you type, and `Esc` goes back to where you were. `N` opens the Notebook from anywhere.
+
+![The Notebook: the notes by when they were last edited, and the one selected beside them](docs/screens/notebook-120x36.png)
 
 A symbol's page has its chart, financials, earnings, peers, risk, your notes and its filings:
 
@@ -76,7 +81,9 @@ A topic's page has its mentions a day over two weeks, then what is new by source
 | key | does |
 |---|---|
 | `j` `k` `Enter` `Esc` | move, open, go back |
-| `0` to `7` | go to a view |
+| `ctrl+n` | a new note, from anywhere |
+| `N` `D` | the Notebook, the day's note |
+| `0` to `8` | go to a view |
 | `/` | search everything |
 | `ctrl+p` | every command, by name |
 | `?` | the keys of the view you are in |
@@ -101,9 +108,9 @@ From a shell, `ohmen brief` prints the last day from the cache, `ohmen add "rene
 
 ```text
 core/       pure: items, feeds (RSS, Atom, JSON Feed, OPML), Hacker News,
-            quotes, weather, headlines, to-dos, times, settings, the
-            schedule, search ranking; store.ol is the one module that
-            touches the disk
+            quotes, weather, headlines, to-dos, notes, times, settings,
+            the schedule, search ranking; store.ol and note_files.ol
+            are the modules that touch the disk
 fetch/      the fetchers, each given a get(url, headers) to call
 tui/        the Heddle program: model, view, keys, theme, app
 cli/        reading the cache before the first frame; brief, add, import, export

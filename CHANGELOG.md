@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### The Notebook
+
+- Notes with a title and Markdown text, each a `.md` file in `~/.local/share/ohmen/notes` (`notes_dir` changes the folder). They are saved as you type.
+- `ctrl+n` writes one over any view or dialog, and `Esc` goes back to where you were. `N` opens the Notebook and `D` the day's note.
+- A note can be about a story, a symbol or a topic (`ctrl+l`), and `ctrl+o` opens it.
+- The notes on symbols and topics are in the Notebook now. They move there at the first start, and the old copies stay in `ohmen.db`.
+- `/` finds notes by their text, and the brief has those pinned or edited this week.
+
+### Changed
+
+- The views have a new order: `0` Today, `1` Notebook, `2` To-dos, `3` Markets, `4` Hacker News, `5` Headlines, `6` Feeds, `7` Topics, `8` System. If your settings have a `views` line, it stays as it is, and `g v` adds the Notebook to it.
+- The dashboard has the Notebook, to-dos, the watchlist and a two-line System panel down the left, and the rest is for reading.
+- `ctrl+n` and `ctrl+p` no longer move through the answers of the search and the pickers; the arrows do.
+
 ## 0.2.0 - 2026-12-18
 
 ### Markets

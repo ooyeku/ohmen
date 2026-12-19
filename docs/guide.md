@@ -4,6 +4,7 @@ Every view, key and setting, where the data comes from and what is kept. The [RE
 
 - [The screen](#the-screen)
 - [Keys](#keys)
+- [The Notebook](#the-notebook)
 - [Search](#search)
 - [System](#system)
 - [Commands](#commands)
@@ -22,7 +23,7 @@ The width decides the layout:
 - 100 to 159: two columns.
 - Under 100: one panel at a time.
 
-The line under the clock has every view and its key: `0 Today`, the six panels as `1` to `6`, and `7 Topics`, until you choose others (below). The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
+The line under the clock has every view and its key: `0 Today`, `1 Notebook`, `2 To-dos`, `3 Markets`, `4 Hacker News`, `5 Headlines`, `6 Feeds`, `7 Topics` and `8 System`, until you choose others (below). On the dashboard the numbers run down the columns, with what is yours on the left and what there is to read beside it. The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
 
 Feeds has a tab for each folder. Two come filled in: `Research` has the day's new papers from arXiv (AI, language and human-computer interaction), the abstract opening in the reader, and `Releases` has the new versions of a few projects on GitHub. Papers only show on their own tab, since a day brings a couple of hundred, and they are dropped after a week unless saved. `:feed add arxiv cs.LG` follows another category, `:feed add arxiv agent memory` follows new papers with those words, `:feed add ziglang/zig` follows a project's releases, and `:feed remove` stops following the feed of the selected entry.
 
@@ -34,7 +35,7 @@ A link is shown once. A feed entry whose link is on the Hacker News list only ap
 
 `0` opens Today, the day on one page with three tabs.
 
-- Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
+- Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, your pinned notes and those of the last week, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
 - Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one, and `0` again to the Brief.
 - Weather has the next 24 hours and seven days for the place in the settings, one for each clock in another zone, and any you add with `a` or `:weather Berlin`. A click on the weather in the top bar opens it.
 
@@ -53,7 +54,7 @@ There are four layouts, and `L` cycles through them:
 - `overview`: everything.
 - `reading`: Hacker News and feeds.
 - `markets`: the watchlist and a chart of the selected symbol.
-- `focus`: to-dos and headlines.
+- `focus`: the Notebook, to-dos and headlines.
 
 A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there. A click on a key at the bottom right does what that key does. The wheel scrolls the panel under the pointer, and the row under the pointer is lit.
 
@@ -65,7 +66,7 @@ Each panel sits in a frame with its title in the top edge and its counts at the 
 
 The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are: moving, `Enter`, the view's own keys, the way out, then `? keys`, which lists every key of the view. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
 
-The first time ohmen opens with a store it shows a short tour of six cards: the panels, going in and back, Today and Topics, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
+The first time ohmen opens with a store it shows a short tour of seven cards: the panels, the Notebook, going in and back, Today and Topics, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
 
 The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
 
@@ -97,7 +98,10 @@ Everywhere:
 
 | key | does |
 |---|---|
-| `0` to `7` | go to a view, as the line under the clock numbers them |
+| `ctrl+n` | a new note over whatever is on screen |
+| `N` | the Notebook |
+| `D` | the day's note, made if there is none |
+| `0` to `8` | go to a view, as the line under the clock numbers them |
 | `g v` | choose your views |
 | `g o` | set up ohmen again |
 | `g d` | Today: the brief, the agenda, the weather |
@@ -173,8 +177,8 @@ On the page:
 | `s` `p` | on Peers, sort by the next column, or pick the companies |
 | `a` | set an alert, at the price under the cursor when it is up; `:unwatch SAP` ends a symbol's alerts. One met while ohmen was closed is found at the next start, with the time it was met |
 | `E` | write the range's prices, or on Financials the reports, as a CSV file in `exports` in ohmen's data folder |
-| `n` | write a note, for the day under the chart's cursor or for today |
-| `,` `.` `Enter` `x` | on Notes, select a note, change it, delete it (`u` brings it back) |
+| `n` | write a note about the symbol, for the day under the chart's cursor or for today |
+| `,` `.` `Enter` `x` | on Notes, select a note, open it in the Notebook, delete it (`u` brings it back) |
 | `,` `.` `Enter` `t` | on Filings, select a filing, open it, make a to-do of it |
 | `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |
 | `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
@@ -221,13 +225,50 @@ In the reader:
 
 A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it. The reader's frame shows how far down you are.
 
-## Search
+## The Notebook
 
-`/` opens a search over everything ohmen keeps: Hacker News stories, feed items, headlines, to-dos and symbols, with the topics you follow and the views themselves: `brief`, `weather`, `saved` and `library` all go to their page. The answers come as you type, grouped by kind with views, topics and saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:` or `$` (a symbol) to look in one place.
+`ctrl+n` starts a note from any view, the reader, a symbol's page or a dialog. Type a title, press `Enter` and type the text. `Esc` puts you back where you were, with the same row selected. `N` opens the Notebook, with the notes on the left, the last one edited first, and the selected one on the right. On the dashboard its panel has the list with the selected note's text under it.
+
+There is no key to save. A note is written a moment after you stop typing, and when you close it, go elsewhere or quit. If the file can't be written the note's frame says `not saved` and ohmen tries again.
+
+In the list:
 
 | key | does |
 |---|---|
-| `↑` `↓` `ctrl+p` `ctrl+n` | move through the answers |
+| `Enter` | write in the note |
+| `a` | a new note |
+| `e` | change the title |
+| `p` | pin it to the top, or unpin it |
+| `d` | delete it (`u` brings it back) |
+| `o` | open what it is about, or its first link |
+| `y` | copy its text |
+| `ctrl+f` | filter the notes by title and text |
+
+In a note:
+
+| key | does |
+|---|---|
+| `Tab` | from the title to the text, or back |
+| `ctrl+z` `ctrl+y` | undo, redo |
+| `alt+←` `alt+→` `ctrl+w` | a word back or on, delete the word before |
+| `Shift` with the arrows, or a drag | select; `ctrl+c` copies it |
+| `ctrl+l` | link the note to the story, symbol or topic you came from, or unlink it |
+| `ctrl+o` | open what it is about, or the web address on the line |
+| `Esc` | close it |
+
+Text is Markdown: headings, quotes, lists and `- [ ]` boxes are lit as you type, and `Enter` in a list starts its next item. `D` opens the day's note, titled with the date, and makes it the first time.
+
+`n` on a symbol's page or a topic starts a note already linked to it. Those notes are in the Notebook with the rest, and a symbol's are marked on its chart.
+
+Each note is a `.md` file named after its title, in `~/.local/share/ohmen/notes` or the folder `notes_dir` names. Edit them with any program: ohmen reads a change as it happens. When a file and the note open in ohmen have both changed, both are kept. A deleted note's file goes to `.deleted` in the same folder.
+
+## Search
+
+`/` opens a search over everything ohmen keeps: notes with their text, Hacker News stories, feed items, headlines, to-dos and symbols, with the topics you follow and the views themselves: `brief`, `weather`, `saved` and `library` all go to their page. The answers come as you type, grouped by kind with views, topics and saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:`, `note:` or `$` (a symbol) to look in one place.
+
+| key | does |
+|---|---|
+| `↑` `↓` | move through the answers |
 | `Enter` | open it: a story in the reader, a to-do or a symbol in its panel |
 | `Tab` | filter the panel by the words instead |
 | `Esc` | close |
@@ -268,6 +309,8 @@ After `:`:
 | `add feed <url> [folder]` | follow a feed |
 | `watch rust` | mark stories and entries with that word or phrase, and follow it in Topics |
 | `topic Chips: gpu; NVDA AMD` / `topic remove Chips` | follow or drop an industry |
+| `note [title]` | a new note |
+| `notes` | the Notebook |
 | `saved` | what you saved |
 | `tag later ai` | the tags of the saved item selected |
 | `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
@@ -343,7 +386,8 @@ It writes `~/.config/ohmen/config.toml`, with a comment on each setting. Passing
 ```toml
 theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes
 layout = "overview"     # or "reading", "markets", "focus", "today"
-views = ["today", "hn", "headlines", "feeds", "markets", "todos", "system", "topics"]  # in order, the first is 0; leave one out to hide it
+views = ["today", "notebook", "todos", "markets", "hn", "headlines", "feeds", "topics", "system"]  # in order, the first is 0; leave one out to hide it
+notes_dir = ""          # where the notes are; empty: the notes folder beside ohmen.db
 open_command = ""       # empty: open on macOS, xdg-open elsewhere
 
 [hn]
@@ -425,7 +469,7 @@ A source that fails is tried again after twice its usual wait, then four times, 
 
 ## What is kept
 
-Everything fetched is written to one SQLite file, `~/.local/share/ohmen/ohmen.db`, and the first frame is drawn from it.
+Everything fetched is written to one SQLite file, `~/.local/share/ohmen/ohmen.db`, and the first frame is drawn from it. Your notes are files of their own, in `~/.local/share/ohmen/notes`.
 
 | what | kept for |
 |---|---|
@@ -438,7 +482,7 @@ Everything fetched is written to one SQLite file, `~/.local/share/ohmen/ohmen.db
 
 A symbol's page asks again only for what is old: a chart after 15 minutes (4 for the day's), daily prices after 3 hours, filings after 2 hours, earnings after 12, statements after a day, and the company's profile and peers after a week.
 
-`XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the data. `OHMEN_HOME` puts both in one folder, which is a way to keep a second profile. Deleting `ohmen.db` clears the cache along with your to-dos, notes and saved stories.
+`XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the data. `OHMEN_HOME` puts both in one folder, which is a way to keep a second profile. Deleting `ohmen.db` clears the cache along with your to-dos and saved stories. The notes stay, as they are files, but which are pinned and what each is about goes with it.
 
 ## Screen readers, pipes and small windows
 
