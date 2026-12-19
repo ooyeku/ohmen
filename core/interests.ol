@@ -63,20 +63,20 @@ share let INTERESTS: [Interest] = [
 /// How many of an interest's feeds are followed.
 share fn followed_count(interest: Interest, followed: [String]) -> Int = len(filter(interest.feeds, (feed) => contains(followed, feed.url)))
 
-/// The setup's list: everything ticked on a first run, later what is
-/// followed whole, the feeds and the topic.
-share fn interest_choices(followed: [String], industries: [Topic], is_first: Bool) -> [InterestChoice] = map(INTERESTS, (interest) => {
-    let is_on = is_first || followed_count(interest, followed) == len(interest.feeds) && topic_named(industries, interest.topic.name) != ()
+/// The setup's list, ticked where an interest is followed whole, the
+/// feeds and the topic: nothing on a first run.
+share fn interest_choices(followed: [String], industries: [Topic]) -> [InterestChoice] = map(INTERESTS, (interest) => {
+    let is_on = followed_count(interest, followed) == len(interest.feeds) && topic_named(industries, interest.topic.name) != ()
     { name: interest.name, is_on: is_on, was_on: is_on }
 })
 
-/// What the ticks change. On a first run nothing has been chosen yet, so
-/// an interest left out takes its starting feeds with it; later only one
-/// that was ticked does, and a feed a ticked interest has too stays.
-share fn interest_changes(choices: [InterestChoice], followed: [String], industries: [Topic], is_first: Bool) -> InterestChanges = {
+/// What the ticks change. An interest ticked now brings its feeds and its
+/// topic, one no longer ticked takes them with it, and a feed a ticked
+/// interest has too stays.
+share fn interest_changes(choices: [InterestChoice], followed: [String], industries: [Topic]) -> InterestChanges = {
     let chosen = (wanted) => filter(INTERESTS, (interest) => {
         let choice = first(filter(choices, (each) => each.name == interest.name))
-        choice != () && choice.is_on == wanted && (is_first || choice.was_on != wanted)
+        choice != () && choice.is_on == wanted && choice.was_on != wanted
     })
     let (taken, left) = (chosen(true), chosen(false))
     let names_on = map(filter(choices, (choice) => choice.is_on), (choice) => choice.name)

@@ -366,7 +366,7 @@ Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the
 The first time ohmen runs it opens its setup, five short steps over the dashboard:
 
 1. City: type it and pick it. The first sets the weather and the first clock, and two more can be added as clocks.
-2. Interests: Tech, Markets, World news, Science, CX / CRM and Open source. Each brings its feeds and a topic, and `space` ticks it.
+2. Interests: Tech, Markets, World news, Science, CX / CRM and Open source. Each brings its feeds and a topic, and `space` ticks it. None is ticked to start with, so passing over this step follows nothing.
 3. Stocks: type a name or a ticker and pick it. `backspace` on the empty line removes the one selected.
 4. Views: the list `g v` opens.
 5. Look: whether ohmen opens on the dashboard or on Today, and the theme, shown as you move.

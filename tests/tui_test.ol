@@ -1529,7 +1529,8 @@ fn with_setup_home(config_text: String | (), check: (Any, Map) -> Any) = {
     let path = fs.join([folder, "config.toml"])
     if config_text != () => { unwrap(fs.write_file(path, config_text)) }
     let store = unwrap(open_store(":memory:"))
-    for feed in DEFAULT_FEEDS { unwrap(save_feed(store, new_stored_feed({ ...feed, kind: "feed" }))) }
+    // a first run follows nothing yet
+    if config_text != () => { for feed in DEFAULT_FEEDS { unwrap(save_feed(store, new_stored_feed({ ...feed, kind: "feed" }))) } }
     let config = if config_text == () => default_config() else => unwrap(config_from_text(config_text))
     let boot = { ...TEST_BOOT, config: config, config_path: path, store: store, feeds: load_feeds(store), meta: #{ "tour_seen": config_text != () }, setup: if config_text == () => "first" else => () }
     let place = { path: path, store: store }
@@ -1555,8 +1556,9 @@ test "a first run is set up in five steps, then opens where you chose with every
         assert(str.contains(city.text(), "weather and first clock"), city.text())
         let interests = city |> press("enter")
         assert_eq(focused(interests), "setup:interests")
-        assert(str.contains(interests.text(), "[x] CX / CRM"), interests.text())
-        let stocks = interests |> press("j j j j") |> press("space") |> press("tab")
+        for words in ["[ ] CX / CRM", "space to choose, Enter to continue"] { assert(str.contains(interests.text(), words), interests.text()) }
+        assert(!str.contains(interests.text(), "[x]"), "nothing is ticked to start with")
+        let stocks = interests |> press("j j j") |> press("space") |> press("tab")
         // backspace on an empty box drops what is selected, a search adds
         let picked = stocks |> press("backspace") |> type("apple") |> press("enter") |> searched()
         assert_eq(map(picked.model().setup.stocks, (stock) => stock.symbol), ["^IXIC", "^DJI", "MSFT", "NVDA", "BTC-USD", "AAPL"])
@@ -1571,8 +1573,8 @@ test "a first run is set up in five steps, then opens where you chose with every
         assert_eq((model.setup, model.mode, focused(done), model.theme_name), ((), "today", "panel:today", "ink"))
         assert(str.contains(done.text(), "Press ? for the keys"), done.text())
         assert_eq((len(filter(model.feeds, (feed) => feed.folder == "CX / CRM")), len(filter(model.feeds, (feed) => feed.title == "Quanta Magazine"))), (0, 1))
-        assert_eq(map(model.industries, (topic) => topic.name), ["AI", "Rates", "Elections", "Space", "Open source"])
-        assert_eq((load_meta(place.store, "tour_seen"), len(load_meta(place.store, "topics"))), (true, 5))
+        assert_eq(map(model.industries, (topic) => topic.name), ["Space"])
+        assert_eq((load_meta(place.store, "tour_seen"), len(load_meta(place.store, "topics"))), (true, 1))
         // the file says the same, and explains itself as before
         let text = unwrap(fs.read_file(place.path))
         assert_eq(unwrap(config_from_text(text)), model.config)
@@ -1591,13 +1593,14 @@ test "the setup stops at any point: keep what was chosen, or nothing; the mouse 
         unwrap(fs.remove_file(place.path))
         let kept = chosen |> press("enter") |> settle()
         assert_eq((kept.model().config.weather.place, unwrap(config_from_text(unwrap(fs.read_file(place.path)))).weather.place, kept.model().mode), ("Boston", "Boston", "dashboard"))
-        // passing over every step keeps the defaults, and everything offered
+        // passing over every step keeps the defaults and follows nothing
         unwrap(fs.remove_file(place.path))
         let passed = fold(0..5, screen, (each, unused) => each |> press("tab")) |> settle()
-        assert_eq((passed.model().config, passed.model().setup), (default_config(), ()))
+        assert_eq((passed.model().config, passed.model().setup, passed.model().feeds, passed.model().industries), (default_config(), (), [], []))
+        assert_eq((dropped.model().feeds, dropped.model().industries), ([], []))
         // by mouse: a step's name, a tick, Back, a theme, Finish
         let ticked = screen |> click("setup:step:1") |> click("setup:interest:0")
-        assert_eq((ticked.model().setup.interests[0].is_on, ticked.model().setup.step, (ticked |> click("setup:back")).model().setup.step), (false, 1, 0))
+        assert_eq((ticked.model().setup.interests[0].is_on, ticked.model().setup.step, (ticked |> click("setup:back")).model().setup.step), (true, 1, 0))
         let finished = ticked |> click("setup:step:4") |> click("setup:theme:2") |> click("setup:next") |> settle()
         assert_eq((finished.model().theme_name, finished.model().setup), ("paper", ()))
     })
@@ -1651,10 +1654,10 @@ test "an interest left out takes its feeds with it unless another has them too" 
     let all_urls = flatten(map(INTERESTS, (interest) => map(interest.feeds, (feed) => feed.url)))
     assert_eq(len(all_urls), len(col.unique(all_urls)), "each feed belongs to one interest")
     let followed = map(INTERESTS[0].feeds, (feed) => feed.url)
-    let again = interest_choices(followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES, false)
+    let again = interest_choices(followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES)
     assert_eq(map(filter(again, (choice) => choice.is_on), (choice) => choice.name), ["Tech"])
-    let untouched = interest_changes(again, followed, FIRST_INDUSTRIES, false)
+    let untouched = interest_changes(again, followed, FIRST_INDUSTRIES)
     assert_eq((untouched.added, untouched.dropped, untouched.industries), ([], [], FIRST_INDUSTRIES))
-    let off = interest_changes(map(again, (choice) => { ...choice, is_on: false }), followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES, false)
+    let off = interest_changes(map(again, (choice) => { ...choice, is_on: false }), followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES)
     assert_eq((len(off.dropped), off.industries), (len(followed), FIRST_INDUSTRIES))
 }

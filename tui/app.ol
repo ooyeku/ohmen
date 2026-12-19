@@ -118,7 +118,7 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let fresh = { ...new_model(boot), tour: if first_run => 0 else => () }
     // Today is a page of its own, with the overview behind it.
     let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => on_a_shown_panel(boot, fresh)
-    let (scheduled, effects) = due_effects(boot, if boot.setup == () => model else => start_in_setup(model, boot.setup == "first"))
+    let (scheduled, effects) = due_effects(boot, if boot.setup == () => model else => start_in_setup(boot, model))
     if boot.animate != true => return (scheduled, effects + [focus(first_focus(scheduled))])
     ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
@@ -143,13 +143,13 @@ fn after_setup(boot: Boot, before: Model, result: (Model, [Map])) -> (Model, [Ma
     (noticed, effects + land_effects + due + notice_effects + (if len(new_symbols) == 0 => [] else => [quotes_effect(boot, noticed, new_symbols)]))
 }
 
-// The program opened on its setup. On a first run the feeds wait for it:
-// which ones to follow is one of its questions.
-fn start_in_setup(model: Model, is_first: Bool) -> Model = {
-    let (opened, unused) = open_setup(model, is_first)
-    if is_first => { ...opened, slots: map_set(opened.slots, "feeds", { ...opened.slots.feeds, next_at: model.now + FEEDS_WAIT_SECONDS }) } else => opened
+// The program opened on its setup. On a first run there is no topic
+// either until an interest brings it, unless the store kept some.
+fn start_in_setup(boot: Boot, model: Model) -> Model = {
+    let is_first = boot.setup == "first"
+    let bare = if is_first && (boot.meta ?? #{}).topics == () => { ...model, industries: [] } else => model
+    open_setup(bare, is_first)[0]
 }
-let FEEDS_WAIT_SECONDS = 86400
 
 // Enter on a note: the command line with its words.
 fn change_note(model: Model) -> (Model, [Map]) = {

@@ -75,7 +75,7 @@ share fn open_setup(model: Model, is_first: Bool = false) -> (Model, [Map]) = {
     let setup = {
         step: CITY_STEP, is_first: is_first, asking: "", ...EMPTY_BOX, picked_at: 0,
         home: home, home_before: home, clocks: skip(model.config.clocks, 1),
-        interests: interest_choices(map(model.feeds, (feed) => feed.url), model.industries, is_first), interest_at: 0,
+        interests: interest_choices(map(model.feeds, (feed) => feed.url), model.industries), interest_at: 0,
         stocks: map(model.watchlist, (symbol) => { symbol: symbol, name: "" }),
         opens_today: model.config.layout == "today", theme: model.theme_name,
     }
@@ -280,7 +280,7 @@ share fn is_setup_changed(model: Model) -> Bool =
 /// feeds and the weather are due at once (tui/app.ol asks for them).
 share fn keep_setup(boot: Boot, model: Model) -> (Model, [Map]) = {
     let (setup, now, chosen) = (model.setup, settings_now(model), settings_chosen(model))
-    let changes = interest_changes(setup.interests, map(model.feeds, (feed) => feed.url), model.industries, setup.is_first)
+    let changes = interest_changes(setup.interests, map(model.feeds, (feed) => feed.url), model.industries)
     let added = map(changes.added, (feed) => new_stored_feed(feed))
     let due = fold(["feeds", "weather", "zones"], model.slots, (slots, name) => map_set(slots, name, { ...slots[name], next_at: 0 }))
     let kept = with_rows({
@@ -302,8 +302,11 @@ share fn keep_setup(boot: Boot, model: Model) -> (Model, [Map]) = {
 /// The setup closed with nothing kept. On a first run the settings are
 /// written with their defaults, so it isn't opened again.
 share fn drop_setup(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let dropped = { ...closed(model), look: look_of(model.theme_name, model.custom_themes), slots: map_set(model.slots, "feeds", { ...model.slots.feeds, next_at: if model.setup.is_first => 0 else => model.slots.feeds.next_at }) }
-    (dropped, [focus(home_key(dropped))] + (if model.setup.is_first => settings_effect(boot, (text) => text) + store_effect(boot, (store) => save_meta(store, "tour_seen", true)) else => []))
+    let dropped = { ...closed(model), look: look_of(model.theme_name, model.custom_themes) }
+    (dropped, [focus(home_key(dropped))] + (if model.setup.is_first => settings_effect(boot, (text) => text) + store_effect(boot, (store) => {
+        save_meta(store, "topics", dropped.industries)?
+        save_meta(store, "tour_seen", true)
+    }) else => []))
 }
 
 fn closed(model: Model) -> Model = { ...model, setup: (), view_choices: () }

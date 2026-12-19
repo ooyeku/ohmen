@@ -42,7 +42,7 @@ share fn draw_setup(model: Model, width: Int, height: Int) -> [Map] = {
             text("setup:question", QUESTIONS[setup.step], { truncate: "end" }),
             text("setup:gap:2", ""),
             box({ key: "setup:step", dir: "column", height: room, width: line_width }, draw_step(model, line_width, room)),
-            text("setup:problem", setup.problem, { style: "warn", truncate: "end" }),
+            if setup.step == INTERESTS_STEP => text("setup:how", "space to choose, Enter to continue", { style: "muted" }) else => text("setup:problem", setup.problem, { style: "warn", truncate: "end" }),
             draw_buttons(setup),
         ])
     }
@@ -120,7 +120,7 @@ fn draw_interests(model: Model, width: Int) -> Map = {
         let total = len(interest.feeds)
         let left = [(if is_selected => "› " else => "  ", MARKER_STYLE), (if is_on => "[x] " else => "[ ] ", if is_on => "accent" else => "muted"),
             (pad_right(interest.name, 13), if is_selected => SELECTED_STYLE else => "fg"), (interest.words, "muted")]
-        let right = if setup.is_first || count == 0 || count == total => `${total} feeds` else => `${count} of ${total} feeds`
+        let right = if count == 0 || count == total => `${total} feeds` else => `${count} of ${total} feeds`
         rich(spans_with_right(left, [(right, "muted")], width), { key: "setup:interest:" + to_string(index), width: width, on_click: "setup.toggle:" + to_string(index) })
     }))
 }

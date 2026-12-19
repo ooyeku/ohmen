@@ -54,8 +54,10 @@ share fn read_boot() -> Result<Boot, String> = {
     let settings = read_config(config_path())
     let (themes, theme_problems) = read_custom_themes(fs.join([config_folder(), "themes"]))
     let store = open_store(fs.join([data_folder(), STORE_FILE_NAME]))?
-    follow_starting_feeds(store)?
-    follow_research_and_releases(store)?
+    if is_first_run => leave_feeds_to_setup(store)? else => {
+        follow_starting_feeds(store)?
+        follow_research_and_releases(store)?
+    }
     prune_items(store, now)?
     prune_readings(store, now)?
     prune_market_data(store, now)?
@@ -104,7 +106,7 @@ share fn read_custom_themes(folder: String) -> ([Palette], [String]) = {
     })
 }
 
-// On a first run, follow the starting feeds and the headline sources, so
+// With settings but a new store, follow the starting feeds and the headline sources, so
 // no panel is empty; never again after, so a feed the reader dropped
 // stays dropped.
 fn follow_starting_feeds(store: Any) -> Result<(), String> = {
@@ -112,6 +114,14 @@ fn follow_starting_feeds(store: Any) -> Result<(), String> = {
     for feed in DEFAULT_FEEDS { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "feed" }))? }
     for feed in DEFAULT_HEADLINE_SOURCES { save_feed(store, new_stored_feed({ url: feed.url, title: feed.title, folder: feed.folder, kind: "headline" }))? }
     save_meta(store, FIRST_RUN_KEY, true)?
+    Ok(())
+}
+
+// With no settings the setup asks what to follow, so nothing is followed
+// before it, nor at a later start.
+fn leave_feeds_to_setup(store: Any) -> Result<(), String> = {
+    save_meta(store, FIRST_RUN_KEY, true)?
+    save_meta(store, RESEARCH_KEY, true)?
     Ok(())
 }
 

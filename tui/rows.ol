@@ -32,10 +32,11 @@ share fn empty_words(model: Model, panel: String) -> String = match panel {
     "hn" => if model.search != () => "No stories match."
         else if contains(model.running, "hn") => "Fetching stories…"
         else => "No stories yet. Press r to refresh.",
-    "feeds" => if len(model.feeds) == 0 => "No feeds yet. Add one with :feed add <url>."
+    "feeds" => if len(model.feeds) == 0 => "No feeds yet. Press a to add one, or g o to pick some."
         else if contains(model.running, "feeds") => "Fetching feeds…"
         else => "Nothing new.",
-    "headlines" => if !model.config.headlines.enabled => "Headlines are off in config.toml." else => "Headlines arrive with the next refresh.",
+    "headlines" => if !model.config.headlines.enabled => "Headlines are off in config.toml."
+        else if !any(model.feeds, (feed) => feed.kind == "headline") => "No headline sources yet. Press g o to pick some." else => "Headlines arrive with the next refresh.",
     "markets" => "No symbols yet. Press a to add one.",
     "todos" => "Nothing due. Press a to add one.",
     _ => "",
