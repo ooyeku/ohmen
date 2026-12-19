@@ -97,9 +97,10 @@ fn days_until(model: Model, moment: Int) -> String = {
 /// Why a company tab has nothing to show yet, or `()` when it has.
 fn missing_words(model: Model, symbol: String, kind: String) -> String | () = {
     if data_of(model.market, kind, symbol) != () => return ()
-    let problem = model.market.errors[kind + " " + symbol]
+    let problem = model.market.errors[kind + " " + symbol] ?? model.market.errors["profile " + symbol]
     let profile = data_of(model.market, "profile", symbol)
-    if problem != () => `No reports for ${symbol}: ${problem}. r tries again.`
+    if str.starts_with(symbol, "^") => `${symbol} is an index, so it reports nothing.`
+    else if problem != () => `No reports for ${symbol}: ${problem}. r tries again.`
     else if profile != () && profile.sector == "" => `${symbol} is not a company, so it reports nothing.`
     else => "Fetching the reports…"
 }

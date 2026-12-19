@@ -3,6 +3,8 @@
 //! so tests hand them one that answers from fixtures and nothing here
 //! runs in a test.
 
+use core.schedule { NO_CONNECTION, TIMED_OUT }
+
 /// A server's answer: its status, its body as text, and its headers (a
 /// map of name to value, or to a list of values).
 share type Response = { status: Int, body: String, headers: Any }
@@ -19,8 +21,17 @@ share fn web_get(url: String, headers: Map = #{}) -> Result<Response, String> = 
     let all_headers = map_merge(#{ "user-agent": USER_AGENT }, headers)
     match http.get(url, { headers: all_headers, timeout_ms: REQUEST_TIMEOUT_MS }) {
         Ok(response) => Ok({ status: response.status, body: show(response.body), headers: response.headers }),
-        Err(why) => Err(show(why)),
+        Err(why) => Err(plain_reason(show(why))),
     }
+}
+
+/// Why a request failed, in words for a panel: no connection, timed out,
+/// or what the system said without the address.
+share fn plain_reason(why: String) -> String = {
+    let said = str.to_lower(why)
+    if str.contains(said, "timed out") || str.contains(said, "timeout") => TIMED_OUT
+    else if any(["connect", "dns error", "unreachable", "network is down"], (sign) => str.contains(said, sign)) => NO_CONNECTION
+    else => last(str.split(why, "): ")) ?? why
 }
 
 /// The body of a response that went well, or `Err` naming the status.

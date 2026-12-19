@@ -18,7 +18,7 @@ use core.search { Candidate }
 
 /// A feed followed, as the store keeps it: what the reader set (address,
 /// title, folder, whether it is a headline source) and what fetching
-/// learned (validators, when it last ran, how often it failed in a row,
+/// learned (validators, when it last answered, how often it failed in a row,
 /// the last error, the earliest it may run again).
 share type StoredFeed = {
     url: String,

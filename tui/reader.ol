@@ -45,6 +45,14 @@ fn load_reader(boot: Boot, model: Model) -> (Model, [Map]) = {
     (waiting, [task("reading.stored", () => Ok(stored_reading(store, item, kind)), { key: "reader" })])
 }
 
+/// r in the reader: a reading that did not load is asked for again; `()`
+/// when there is none.
+share fn retry_reading(boot: Boot, model: Model) -> (Model, [Map]) | () = {
+    let reader = model.reader
+    if model.mode != "reader" || reader == () || reader.error == () => return ()
+    (with_reader_lines({ ...model, reader: { ...reader, loading: true, error: () } }), [network_effect(boot, model.items[reader.item_id] ?? reader.item, reader.kind, model.now)])
+}
+
 fn network_effect(boot: Boot, item: Item, kind: String, now: Int) -> Map = task("reading.fetched", () => fetch_reading(boot, item, kind, now), { key: "reader" })
 
 /// What the store had for the reader: shown when it is the reading,

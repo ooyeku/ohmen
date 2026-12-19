@@ -30,6 +30,8 @@ share type MarketPage = {
     loading: [String],
     errors: Map<String, String>,
     asked: Map<String, Int>,
+    // how often in a row each was asked again after a failure
+    retries: Map<String, Int>,
     anchor: Int | (),
     // the compare picker while it is open (tui/market_compare.ol), and
     // whether w's answer shows
@@ -53,7 +55,7 @@ share type MarketPage = {
 
 /// The page before any symbol is opened.
 share fn new_market_page(views: Map<String, Map>, notes: Map<String, [Any]> = #{}) -> MarketPage =
-    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, anchor: (), picker: (), is_explaining: false, scroll: 0, answers: 0, lines: [], lines_key: (), notes: notes, note_at: 0, filing_at: 0, drawing: (), drawing_key: () }
+    { view: FIRST_VIEW, views: views, data: #{}, loading: [], errors: #{}, asked: #{}, retries: #{}, anchor: (), picker: (), is_explaining: false, scroll: 0, answers: 0, lines: [], lines_key: (), notes: notes, note_at: 0, filing_at: 0, drawing: (), drawing_key: () }
 
 /// The view `symbol` was left in, over the one a symbol starts with.
 share fn view_of(page: MarketPage, symbol: String) -> MarketView = { ...FIRST_VIEW, ...(page.views[symbol] ?? {}) }

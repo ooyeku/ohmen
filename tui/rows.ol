@@ -10,6 +10,7 @@ use core.providers.quotes { price_words, signed_words, signed_percent_words, vol
 use core.times { relative_day_words, date_to_day_number }
 use core.todo { is_overdue }
 use tui.model { Model, Row, today_of, is_watched }
+use tui.freshness { problem_words }
 use tui.frame { Span, spans_with_right, pad_center_with, wrap_plain }
 
 let SOURCE_WIDTH = 16
@@ -28,7 +29,7 @@ share fn row_content(model: Model, panel: String, entry: Row, width: Int) -> [Sp
 }
 
 /// What a panel says when it has no rows.
-share fn empty_words(model: Model, panel: String) -> String = match panel {
+share fn empty_words(model: Model, panel: String) -> String = problem_words(model, panel) ?? match panel {
     "hn" => if model.search != () => "No stories match."
         else if contains(model.running, "hn") => "Fetching stories…"
         else => "No stories yet. Press r to refresh.",

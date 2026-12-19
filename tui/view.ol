@@ -8,6 +8,7 @@
 use tui.setup_page { draw_setup }
 use tui.view_editor { draw_view_editor }
 use tui.view_names { digit_of_view }
+use tui.freshness { source_state, state_spans, trouble_words }
 use tui.prefix { with_prefix_panel, listening_for_key }
 use tui.view_strip { draw_view_strip }
 use tui.highlights { marked_lines, picked_note }
@@ -323,7 +324,7 @@ share fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [
 share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) -> [Any] = [
     panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
-    model.keywords, model.search, model.running, model.filters, model.unread, model.hn_tab, model.feed_folder,
+    model.keywords, model.search, model.running, model.failures, model.refreshed, model.filters, model.unread, model.hn_tab, model.feed_folder,
     model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
@@ -476,7 +477,8 @@ fn panel_facts(model: Model, panel: String, width: Int) -> [(String, Any)] = {
         "topics" => if model.topics_tab == "saved" || model.topic_name == () => [] else => [(model.topic_name, { fg: "fg", bold: true })],
         _ => [],
     }
-    filtered + facts
+    let age = state_spans(model, source_state(model, panel))
+    filtered + facts + (if len(facts) > 0 && len(age) > 0 => [(" · ", "border")] else => []) + age
 }
 
 fn unread_words(count: Int) -> [(String, Any)] = if count == 0 => [] else => [(short_count(count), "accent"), (" unread", "muted")]
@@ -630,14 +632,14 @@ fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_pur
 
 fn status_spans(model: Model) -> [(String, Any)] = {
     if model.notice != "" => return [(" " + model.notice, "fg")]
-    let refreshing = if len(model.running) > 0 => [(" Refreshing…", "muted")] else => {
+    let trouble = trouble_words(model)
+    let refreshing = if str.starts_with(trouble, "Offline") => [] else if len(model.running) > 0 && len(map_keys(model.failures)) == 0 => [(" Refreshing…", "muted")] else => {
         let latest = fold(map_values(model.refreshed), 0, (newest, moment) => max(newest, moment))
         if latest == 0 => [(" Not refreshed yet", "muted")]
         else if model.now - latest < 60 => [(" Updated just now", "muted")]
         else => [(` Updated ${age_words(latest, model.now)} ago`, "muted")]
     }
-    let failing = map_keys(model.failures)
-    let failing_words = if len(failing) == 0 => [] else if len(failing) == 1 => [("  ·  ", "border"), (failing[0] + " failing", "warn")] else => [("  ·  ", "border"), (`${len(failing)} sources failing`, "warn")]
+    let failing_words = if trouble == "" => [] else => (if len(refreshing) == 0 => [(" ", ())] else => [("  ·  ", "border")]) + [(trouble, "warn")]
     let unread = unread_count(model, "hn") + unread_count(model, "feeds")
     let unread_spans = if unread == 0 => [] else => [("  ·  ", "border"), (to_string(unread), "accent"), (" unread", "muted")]
     let watched = model.unread.watched ?? 0
@@ -661,9 +663,9 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
     let shown = take(skip(lines, top), body_rows)
     let (highlighted, picked) = marked_lines(model)
     let body = if reader.loading && len(lines) == 0 => [text("reader:loading", "Loading…", { style: "muted", truncate: "end" })]
-        else if reader.error != () && len(lines) == 0 => [text("reader:error", "Could not load: " + reader.error, { style: "warn", truncate: "end" })]
+        else if reader.error != () && len(lines) == 0 => [text("reader:error", `Could not load: ${reader.error}. r tries again, o opens the page.`, { style: "warn", wrap: true })]
         else => map(enumerate(shown), ((index, line)) => reader_line(reader, line, index, measure, highlighted[to_string(top + index)] == true, picked[to_string(top + index)] == true))
-    let page = column(header + [text("reader:gap", "")] + body, { width: "fill" })
+    let page = column(header + [text("reader:gap", reader_note(reader, len(lines)), { style: if reader.error == () => "muted" else => "warn", truncate: "end" })] + body, { width: "fill" })
     let kind_words = if reader.kind == "discussion" => "Comments" else => "Article"
     let item = model.items[reader.item_id] ?? reader.item
     let source = if model.marking != () => [(picked_words(model), "accent")] else if item == () => [] else => [(domain_of(item.url), "muted")]
@@ -677,6 +679,11 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         listening_for_key(model, bottom_line(model, width)),
     ] + draw_tour(model) + draw_help(model, width, height))
 }
+
+// Over a page that shows in part: that the rest is coming, or why it
+// isn't.
+fn reader_note(reader: Reader, line_count: Int) -> String =
+    if line_count == 0 => "" else if reader.loading => "Loading the rest…" else if reader.error == () => "" else => `This is what ohmen has kept; the rest did not load: ${reader.error}. r tries again.`
 
 // How far down a page that runs past the frame the reader is, as
 // "· 40%"; nothing for a page that fits.

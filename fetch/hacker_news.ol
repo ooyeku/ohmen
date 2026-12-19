@@ -30,6 +30,8 @@ share fn fetch_hn_tab(store: Any, get: (String, Map) -> Result<Response, String>
     if len(ids) == 0 => return Err(`the ${tab} list came back empty`)
     let responses = par_map(ids, (id) => get(item_url(id), #{}))
     let stories = filter(map(responses, (response) => story_from_response(response, now)), (story) => story != ())
+    // the list came and no story did: keep what was there
+    if len(stories) == 0 => return Err(match first(responses) { Err(why) => show(why), _ => "no story came back" })
     if store != () => {
         save_items(store, stories)?
         save_list(store, tab, ids, now)?
@@ -70,7 +72,11 @@ share fn fetch_discussion_by_levels(get: (String, Map) -> Result<Response, Strin
                 _ => (),
             }
         }
-        if fetched == 0 && by_id[to_string(story_id)] == () => return Err("the story could not be fetched")
+        if fetched == 0 && by_id[to_string(story_id)] == () => return Err(match first(responses) {
+            Err(why) => show(why),
+            Ok(answer) if answer.status != 200 => `HTTP ${answer.status}`,
+            _ => "Hacker News has no such story",
+        })
         fetched = fetched + len(batch)
         level = next_level
     }

@@ -1,6 +1,7 @@
 //! schedule: when each source is fetched next. One clock drives every
 //! refresh: each source has a pace, a failure stretches the wait
-//! (doubling up to a ceiling), and a little jitter, the same for a
+//! (doubling up to a ceiling), one that could not be reached at all is
+//! tried again soon, and a little jitter, the same for a
 //! source every time, keeps sources that share a pace from all firing in
 //! the same second. Pure: times are passed in.
 
@@ -37,10 +38,25 @@ share fn slot_after_success(slot: Slot, name: String, now: Int) -> Slot = {
     { ...reset, next_at: now + wait_after(reset, name) }
 }
 
-/// The slot after a run that failed at `now`.
-share fn slot_after_failure(slot: Slot, name: String, now: Int) -> Slot = {
+/// Why a request failed when it never got there, as ohmen says it.
+share let NO_CONNECTION = "no connection"
+share let TIMED_OUT = "timed out"
+
+// After those, the first wait before the next try, and the longest.
+let FIRST_RETRY_SECONDS = 30
+let LONGEST_RETRY_SECONDS = 900
+
+/// Did a request fail before any server answered?
+share fn is_unreached(why: String) -> Bool = why == NO_CONNECTION || why == TIMED_OUT
+
+/// The seconds before a source that could not be reached is tried again,
+/// after `failures` in a row: 30, 60, 120, up to a quarter of an hour.
+share fn retry_wait(failures: Int) -> Int = min(LONGEST_RETRY_SECONDS, FIRST_RETRY_SECONDS * to_int(math.pow(2, clamp(failures - 1, 0, LONGEST_DOUBLING))))
+
+/// The slot after a run that failed at `now` because of `why`.
+share fn slot_after_failure(slot: Slot, name: String, now: Int, why: String = "") -> Slot = {
     let failed = { ...slot, failures: slot.failures + 1 }
-    { ...failed, next_at: now + wait_after(failed, name) }
+    { ...failed, next_at: now + (if is_unreached(why) => retry_wait(failed.failures) else => wait_after(failed, name)) }
 }
 
 /// The names of the slots due at `now`, in the map's order.

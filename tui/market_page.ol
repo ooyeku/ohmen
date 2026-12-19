@@ -20,6 +20,7 @@ use core.chart { moment_words }
 use core.times { clock_words, local_day_number }
 use tui.model { Model, chart_quote, chart_key }
 use tui.common { SECONDS_A_MINUTE }
+use tui.freshness { page_state, state_spans }
 use tui.frame { Span, framed, spans_with_right, truncate_spans }
 use tui.market_chart { PageLayout, page_layout, event_words, page_rows_shown, ROWS_UNDER_CHART, SIDE_GAP }
 use tui.chart_drawing { ChartDrawing, ChartLine, chart_nodes, move_style, direction_style, period_change, range_start }
@@ -170,7 +171,11 @@ fn price_line(model: Model, quote: Quote, width: Int) -> Map = {
     let direction = if quote.change > 0.0 => "ok" else if quote.change < 0.0 => "danger" else => "muted"
     let left = [(price_words(quote.price), { fg: "heading", bold: true }), (" " + quote.currency + "   ", "muted"),
         (signed_words(quote.change) + "  " + signed_percent_words(quote.change_percent), direction), ("  today", "muted")]
-    let right = [("as of " + clock_words(quote.quote_time, model.offsets.local ?? 0), "muted")]
+    let state = page_state(model, quote.symbol)
+    let is_chart = state == () || state.name == ""
+    let as_of = [("as of " + clock_words(quote.quote_time, model.offsets.local ?? 0), "muted")]
+    let right = if is_chart && state != () && state.problem != "" => state_spans(model, state)
+        else => as_of + (if is_chart => [] else => [(" · " + state.name + " ", "muted")] + state_spans(model, state))
     rich(spans_with_right(left, right, width), { key: "detail:price", truncate: "end" })
 }
 

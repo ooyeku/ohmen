@@ -85,7 +85,7 @@ share fn refresh_everything(boot: Boot, model: Model) -> (Model, [Map]) = {
 share fn on_hn_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "hn")
     match fetched_value(message, ["tab", "ids", "stories"]) {
-        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "hn", slot_after_failure(model.slots.hn, "hn", model.now)), failures: map_set(model.failures, "Hacker News", why) }, []),
+        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "hn", slot_after_failure(model.slots.hn, "hn", model.now, why)), failures: map_set(model.failures, "Hacker News", why) }, []),
         Ok(answer) => {
             let items = fold(answer.stories, model.items, (all, story) => map_set(all, story.id, merge_fetched_item(all[story.id], story)))
             let changed = {
@@ -105,13 +105,14 @@ share fn on_hn_fetched(boot: Boot, model: Model, message: Message) -> (Model, [M
 share fn on_feeds_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "feeds")
     match fetched_value(message, ["feeds", "items", "failures"]) {
-        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "feeds", slot_after_failure(model.slots.feeds, "feeds", model.now)), failures: map_set(model.failures, "Feeds", why) }, []),
+        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "feeds", slot_after_failure(model.slots.feeds, "feeds", model.now, why)), failures: map_set(model.failures, "Feeds", why) }, []),
         Ok(answer) => {
             let by_url = fold(answer.feeds, #{}, (all, feed) => map_set(all, feed.url, feed))
             let feeds = map(model.feeds, (feed) => by_url[feed.url] ?? feed)
             let items = fold(answer.items, model.items, (all, item) => map_set(all, item.id, merge_fetched_item(all[item.id], item)))
-            let failed_titles = map(filter(feeds, (feed) => feed.failures > 0), (feed) => "feed " + (if feed.title == "" => feed.url else => feed.title))
-            let failures = fold(failed_titles, filter_failures(model.failures, (name) => !str.starts_with(name, "feed ") && name != "Feeds"), (all, name) => map_set(all, name, "failing"))
+            let failures = fold(filter(feeds, (feed) => feed.failures > 0), filter_failures(model.failures, (name) => !str.starts_with(name, "feed ") && name != "Feeds"), (all, feed) =>
+                map_set(all, "feed " + (if feed.title == "" => feed.url else => feed.title), feed.error))
+            let any_answered = len(answer.failures) < len(answer.feeds)
             let next_due = fold(feeds, model.now + model.config.feeds.refresh_minutes * SECONDS_A_MINUTE, (soonest, feed) => min(soonest, feed.next_at))
             let changed = {
                 ...model,
@@ -120,7 +121,7 @@ share fn on_feeds_fetched(model: Model, message: Message) -> (Model, [Map]) = {
                 running: running,
                 failures: failures,
                 slots: map_set(model.slots, "feeds", { ...model.slots.feeds, failures: 0, next_at: next_due }),
-                refreshed: map_set(model.refreshed, "feeds", model.now),
+                refreshed: if any_answered => map_set(model.refreshed, "feeds", model.now) else => model.refreshed,
             }
             (with_rows(changed), [])
         },
@@ -130,14 +131,16 @@ share fn on_feeds_fetched(model: Model, message: Message) -> (Model, [Map]) = {
 share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "quotes")
     match fetched_value(message, ["quotes"]) {
-        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "quotes", slot_after_failure(model.slots.quotes, "quotes", model.now)), failures: map_set(model.failures, "Markets", why) }, []),
+        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "quotes", slot_after_failure(model.slots.quotes, "quotes", model.now, why)), failures: map_set(model.failures, "Markets", why) }, []),
         Ok(answer) => {
+            let none_came = len(answer.quotes) == 0 && len(answer.failures) > 0
             let quotes = fold(answer.quotes, model.quotes, (all, quote) => map_set(all, quote.symbol, quote))
             let any_open = any(answer.quotes, (quote) => quote.market_state != "closed")
-            let pace = if any_open || len(answer.quotes) == 0 => model.config.markets.refresh_seconds else => SECONDS_AN_HOUR
-            let slot = slot_after_success({ ...model.slots.quotes, every: pace }, "quotes", model.now)
+            let pace = if any_open => model.config.markets.refresh_seconds else => SECONDS_AN_HOUR
+            let slot = if none_came => slot_after_failure(model.slots.quotes, "quotes", model.now, answer.failures[0][1]) else => slot_after_success({ ...model.slots.quotes, every: pace }, "quotes", model.now)
             let newly_met = filter(model.alerts, (alert) => quotes[alert.symbol] != () && is_alert_met(alert, quotes[alert.symbol]) && !contains(model.alerts_met, alert_words(alert)))
-            let failures = if len(answer.failures) == 0 => map_remove(model.failures, "Markets") else => map_set(model.failures, "Markets", str.join(map(answer.failures, (pair) => pair[0]), ", ") + " failed")
+            let failures = if len(answer.failures) == 0 => map_remove(model.failures, "Markets")
+                else => map_set(model.failures, "Markets", if none_came => answer.failures[0][1] else => "no quote for " + str.join(map(answer.failures, (pair) => pair[0]), ", "))
             // A symbol that failed and has no quote yet is shown as a
             // problem in its row, never left loading.
             let answered = fold(answer.quotes, model.quote_problems ?? #{}, (all, quote) => map_remove(all, quote.symbol))
@@ -150,7 +153,7 @@ share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model
                 failures: failures,
                 quote_problems: problems,
                 alerts_met: model.alerts_met + map(newly_met, alert_words),
-                refreshed: map_set(model.refreshed, "quotes", model.now),
+                refreshed: if none_came => model.refreshed else => map_set(model.refreshed, "quotes", model.now),
             })
             if len(newly_met) == 0 => return (changed, [])
             let fired = map(newly_met, (alert) => { words: alert_words(alert), symbol: alert.symbol, price: quotes[alert.symbol].price, time: model.now })
@@ -164,7 +167,7 @@ share fn on_quotes_fetched(boot: Boot, model: Model, message: Message) -> (Model
 share fn on_weather_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let running = filter(model.running, (name) => name != "weather")
     match fetched_value(message, ["temperature"]) {
-        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "weather", slot_after_failure(model.slots.weather, "weather", model.now)), failures: map_set(model.failures, "Weather", why) }, []),
+        Err(why) => ({ ...model, running: running, slots: map_set(model.slots, "weather", slot_after_failure(model.slots.weather, "weather", model.now, why)), failures: map_set(model.failures, "Weather", why) }, []),
         Ok(weather) => (
             { ...model, weather: weather, running: running, slots: map_set(model.slots, "weather", slot_after_success(model.slots.weather, "weather", model.now)), failures: map_remove(model.failures, "Weather") },
             store_effect(boot, (store) => save_meta(store, "weather", weather))

@@ -8,6 +8,7 @@ use heddle { task }
 use core.factors { index_for, sector_fund }
 use core.overview { OVERVIEW_INDICES, OVERVIEW_RATES, OVERVIEW_SECTORS, MOVER_LISTS }
 use core.market_data { data_key, kept_seconds, currency_pair, whole_currency }
+use core.schedule { is_unreached, retry_wait }
 use core.store { save_meta }
 use fetch.market_source { fetch_market_data, fetch_chart }
 use tui.market_state { data_of, view_of, peers_of }
@@ -153,10 +154,11 @@ share fn with_needs_asked(boot: Boot, model: Model) -> (Model, [Map]) = {
     let keys = map(due, (need) => data_key(need.kind, need.symbol))
     let market = model.market
     let asked = fold(keys, market.asked, (all, key) => map_set(all, key, model.now))
-    let errors = fold(keys, market.errors, (all, key) => map_remove(all, key))
+    // what failed is still said while it is asked again, quietly
+    let retries = fold(due, market.retries, (all, need) => if problem_of(model, need) == "" => map_remove(all, data_key(need.kind, need.symbol)) else => map_set(all, data_key(need.kind, need.symbol), (all[data_key(need.kind, need.symbol)] ?? 0) + 1))
     // Charts are marked as loading with the others of their kind.
     let loading = market.loading + filter(keys, (key) => !str.starts_with(key, CHART_KIND))
-    ({ ...model, market: { ...market, asked: asked, errors: errors, loading: loading } }, map(due, (need) => need_effect(boot, model, need)))
+    ({ ...model, market: { ...market, asked: asked, retries: retries, loading: loading } }, map(due, (need) => need_effect(boot, model, need)))
 }
 
 // The SEC asks for few requests a second, so a list of companies is asked
@@ -173,7 +175,21 @@ fn is_due(model: Model, need: Need) -> Bool = {
     let key = data_key(need.kind, need.symbol)
     let is_chart_loading = str.starts_with(need.kind, CHART_KIND) && contains(model.chart_loading, chart_key(need.symbol, range_of(need.kind)))
     let asked_at = model.market.asked[key]
-    !contains(model.market.loading, key) && !is_chart_loading && (asked_at == () || model.now - asked_at >= kept_seconds(need.kind))
+    !contains(model.market.loading, key) && !is_chart_loading && (asked_at == () || model.now - asked_at >= wait_for(model, need))
+}
+
+// One that could not be reached is asked again soon; any other answer,
+// a refusal too, stands as long as its kind does.
+fn wait_for(model: Model, need: Need) -> Int = {
+    let kept = kept_seconds(need.kind)
+    if is_unreached(problem_of(model, need)) => min(kept, retry_wait((model.market.retries[data_key(need.kind, need.symbol)] ?? 0) + 1)) else => kept
+}
+
+// Why the last try for `need` failed, or `""`.
+fn problem_of(model: Model, need: Need) -> String = {
+    if str.starts_with(need.kind, CHART_KIND) => return model.chart_errors[chart_key(need.symbol, range_of(need.kind))] ?? ""
+    let key = data_key(need.kind, need.symbol)
+    model.market.errors[key] ?? (model.market.data[key] ?? { problem: "" }).problem
 }
 
 fn range_of(kind: String) -> String = str.substring(kind, str.length(CHART_KIND), str.length(kind))
@@ -194,7 +210,7 @@ share fn on_market_fetched(model: Model, message: Message) -> (Model, [Map]) = {
     let settled = { ...market, answers: market.answers + 1, loading: filter(market.loading, (each) => each != key) }
     let changed = match fetched_value(message, ["kind", "symbol", "value"]) {
         Err(why) => { ...settled, errors: map_set(market.errors, key, why) },
-        Ok(kept) => { ...settled, data: map_set(market.data, data_key(kept.kind, kept.symbol), kept) },
+        Ok(kept) => { ...settled, errors: map_remove(market.errors, key), data: map_set(market.data, data_key(kept.kind, kept.symbol), kept) },
     }
     (with_movers_priced({ ...model, market: changed }, message), [])
 }
@@ -209,7 +225,7 @@ fn with_movers_priced(model: Model, message: Message) -> Model = match fetched_v
 }
 
 /// r on a symbol's page: everything it shows is asked for again.
-share fn with_needs_forgotten(model: Model) -> Model = { ...model, market: { ...model.market, asked: #{}, errors: #{} } }
+share fn with_needs_forgotten(model: Model) -> Model = { ...model, market: { ...model.market, asked: #{}, errors: #{}, retries: #{} } }
 
 // ── the page's symbol and how it is drawn ───────────────────────────
 

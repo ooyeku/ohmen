@@ -1661,3 +1661,48 @@ test "an interest left out takes its feeds with it unless another has them too" 
     let off = interest_changes(map(again, (choice) => { ...choice, is_on: false }), followed, [INTERESTS[0].topic] + FIRST_INDUSTRIES)
     assert_eq((len(off.dropped), off.industries), (len(followed), FIRST_INDUSTRIES))
 }
+
+// A start with two hours old data in the cache and every request
+// answered by `failed`.
+fn started_failing(failed, boot = #{}) = {
+    let held = started().model()
+    let then = NOW - 7200
+    let cached = {
+        ...TEST_BOOT, get: (url, headers) => failed, items: map_values(held.items), lists: #{ "top": { ids: [8863, 8864], fetched_at: then } },
+        quotes: fold(map_keys(held.quotes), #{}, (all, symbol) => map_set(all, symbol, { ...held.quotes[symbol], fetched_at: then })),
+        feeds: map(TEST_BOOT.feeds, (feed) => { ...feed, fetched_at: then }), ...boot,
+    }
+    drive(ohmen_program(cached), #{ "size": (120, 40), "effects": STUBS }) |> settle()
+}
+
+test "with no connection, a timeout or an HTTP error every panel shows the cache and since when, and none is blank" {
+    use fetch.net { plain_reason }
+    assert_eq(plain_reason("GET request failed: error sending request for url (https://a.example/x): client error (Connect): dns error: failed to lookup address"), "no connection")
+    assert_eq(plain_reason("timed out"), "timed out")
+    for (failed, why) in [(Err("no connection"), "no connection"), (Err("timed out"), "timed out"), (Ok({ status: 503, body: "", headers: #{} }), "HTTP 503")] {
+        let screen = started_failing(failed)
+        let text = screen.text()
+        assert(str.contains(text, "Second story"), why)
+        assert(len(str.split(text, "from 15:27")) > 3, why + "\n" + text)
+        assert(str.contains(text, if why == "no connection" => "Offline, data from" else => "sources failing"), why + "\n" + text)
+        let empty = started_failing(failed, { items: [], lists: #{}, quotes: #{} }).text()
+        assert(str.contains(empty, "Hacker News: " + why + ". Trying again"), empty)
+        assert(str.contains(empty, "Feeds: " + why + ". Trying again"), empty)
+        let reading = screen |> press("j") |> press("enter") |> settle()
+        assert(str.contains(reading.text(), "Could not load: " + why + ". r tries again"), reading.text())
+        assert(reading.model().reader.loading == false && (reading |> press("r")).model().reader.error == ())
+    }
+}
+
+test "a source out of reach is tried again soon, longer each time, and one that answers clears it" {
+    let screen = started_failing(Err("no connection"))
+    let waits = (model) => model.slots.hn.next_at - model.now
+    assert_eq(waits(screen.model()), 30)
+    let later = screen |> send({ tag: "now", result: Ok(NOW + 31) })
+    assert(later.model().slots.hn.failures >= 1)
+    let again = screen |> send({ tag: "hn.fetched", error: (), result: Err("no connection") })
+    assert_eq(waits(again.model()), 60)
+    let back = again |> send({ tag: "hn.fetched", error: (), result: Ok({ tab: "top", ids: [8863], stories: [] }) })
+    assert_eq(back.model().slots.hn.failures, 0)
+    assert_eq(back.model().failures["Hacker News"], ())
+}

@@ -404,7 +404,7 @@ share fn new_model(boot: Boot) -> Model = {
         slots: first_slots(config, lists, boot.feeds ?? [], boot.quotes ?? #{}, boot.now),
         running: [],
         failures: #{},
-        refreshed: initial_refresh_times(lists, boot.feeds ?? []),
+        refreshed: initial_refresh_times(lists, boot.feeds ?? [], boot.quotes ?? #{}),
         looked: meta.looked ?? #{},
         mode: "dashboard",
         layout: config.layout,
@@ -732,8 +732,9 @@ share fn index_of_selection(rows: [Row], identity: String | ()) -> Int = {
 
 fn slot_due_after(every: Int, fetched_at: Int) -> Slot = { ...new_slot(every), next_at: if fetched_at == 0 => 0 else => fetched_at + every }
 
-fn initial_refresh_times(lists: Map<String, StoredList>, feeds: [StoredFeed]) -> Map<String, Int> = {
+fn initial_refresh_times(lists: Map<String, StoredList>, feeds: [StoredFeed], quotes: Map<String, Quote>) -> Map<String, Int> = {
     let hn_fetched = fold(map_values(lists), 0, (latest, list) => max(latest, list.fetched_at))
     let feeds_fetched = fold(feeds, 0, (latest, feed) => max(latest, feed.fetched_at))
-    #{ "hn": hn_fetched, "feeds": feeds_fetched }
+    let quotes_fetched = fold(map_values(quotes), 0, (latest, quote) => max(latest, quote.fetched_at ?? 0))
+    fold(map_keys(lists), #{ "hn": hn_fetched, "feeds": feeds_fetched, "quotes": quotes_fetched }, (all, tab) => map_set(all, "hn:" + tab, lists[tab].fetched_at))
 }

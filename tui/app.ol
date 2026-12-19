@@ -36,7 +36,7 @@ use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
 use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read, quotes_effect }
-use tui.reader { open_reader, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
+use tui.reader { open_reader, retry_reading, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.work_timer { work_todo, open_work, toggle_work, change_minutes, finish_work, with_time_passed, move_in_todo_notes, delete_todo_note, keep_todo_note, note_to_change, is_todo_note, NEW_TODO_NOTE }
@@ -467,7 +467,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
         let (left, leave_effects) = go_back(boot, finished)
         (left, effects + leave_effects)
     },
-    "refresh" => refresh_everything(boot, with_needs_forgotten(model)),
+    "refresh" => retry_reading(boot, model) ?? refresh_everything(boot, with_needs_forgotten(model)),
     "undo" => undo_last(boot, model),
     // The System panel zooms to the System view, and z there comes back.
     "zoom" => if model.mode == "system" || is_page(model.mode) => go_back(boot, model)

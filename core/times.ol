@@ -105,6 +105,13 @@ share fn day_words(moment: Int, offset_seconds: Int) -> String = {
     `${WEEKDAY_NAMES[fields.weekday]} ${fields.day} ${MONTH_NAMES[fields.month - 1]}`
 }
 
+/// A moment as short as it can be said: the clock today (`09:05`), the
+/// day before it otherwise (`Tue 15 Dec 09:05`).
+share fn moment_words(moment: Int, now: Int, offset_seconds: Int) -> String = {
+    let clock = clock_words(moment, offset_seconds)
+    if local_day_number(moment, offset_seconds) == local_day_number(now, offset_seconds) => clock else => day_words(moment, offset_seconds) + " " + clock
+}
+
 /// The day number (days since 1970-01-01) of a moment at a place.
 share fn local_day_number(moment: Int, offset_seconds: Int) -> Int =
     floor_div(moment + offset_seconds, SECONDS_A_DAY)

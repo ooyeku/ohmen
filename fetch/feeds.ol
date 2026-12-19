@@ -45,8 +45,8 @@ share fn fetch_feed(get: (String, Map) -> Result<Response, String>, feed: Stored
     }
     match parsed {
         Err(why) => {
-            let failed = slot_after_failure(slot, feed.url, now)
-            { feed: { ...feed, failures: failed.failures, next_at: failed.next_at, error: show(why), fetched_at: now }, items: [], outcome: show(why) }
+            let failed = slot_after_failure(slot, feed.url, now, show(why))
+            { feed: { ...feed, failures: failed.failures, next_at: failed.next_at, error: show(why) }, items: [], outcome: show(why) }
         },
         Ok(contents) => {
             let done = slot_after_success(slot, feed.url, now)

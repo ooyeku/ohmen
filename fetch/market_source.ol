@@ -33,7 +33,8 @@ share fn fetch_chart(store: Any, get: Getter, symbol: String, range: String, now
         if len(fetched.quotes) == 0 => Err((first(fetched.failures) ?? ("", "no answer"))[1]) else => Ok(fetched.quotes[0])
     })
     match kept {
-        Ok(data) => Ok({ quotes: [data.value], failures: [], range: range }),
+        // an old chart shown because a fresh one did not come says why
+        Ok(data) => Ok({ quotes: [data.value], failures: if data.problem == "" => [] else => [(symbol, data.problem)], range: range }),
         Err(why) => Ok({ quotes: [], failures: [(symbol, why)], range: range }),
     }
 }
