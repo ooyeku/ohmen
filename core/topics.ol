@@ -35,6 +35,13 @@ share fn title_text(title: String) -> String =
 /// Does a title's text hold a word or phrase?
 share fn has_words(text: String, words: String) -> Bool = str.contains(text, " " + words + " ")
 
+/// A pattern that a title which holds one of `phrases` matches, by the
+/// first word of each: one look at a title rules most of them out.
+share fn first_words_pattern(phrases: [String]) -> String = {
+    let first_words = filter(map(phrases, (phrase) => first(str.split(phrase, " ")) ?? ""), (word) => word != "")
+    "(?i)" + str.join(map(col.unique(first_words), (word) => word |> str.replace(".", "\\.") |> str.replace("+", "\\+")), "|")
+}
+
 /// The word a company is found by: the first of its name, or `""` when
 /// that is too short or too common.
 share fn company_word(name: String) -> String = {
