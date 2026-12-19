@@ -6,9 +6,9 @@
 //! followed (with their ETag and Last-Modified), quotes, to-dos and a few
 //! settings the reader changes as they go.
 //!
-//! The one module of core/ that touches the disk: everything here is a
-//! function of a connection, so a test opens `:memory:` or a folder of
-//! its own (OHMEN_HOME).
+//! With core/note_files.ol, the one module of core/ that touches the
+//! disk: everything here is a function of a connection, so a test opens
+//! `:memory:` or a folder of its own (OHMEN_HOME).
 
 use core.feed { RESEARCH_FOLDER }
 use core.item { Item, new_item }
@@ -102,6 +102,9 @@ let MIGRATIONS = [
     [
         "ALTER TABLE todos ADD COLUMN notes TEXT NOT NULL DEFAULT '[]'",
     ],
+    [
+        "CREATE TABLE notes (id TEXT PRIMARY KEY, file TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, pinned INTEGER NOT NULL, link TEXT NOT NULL, url TEXT NOT NULL, about INTEGER NOT NULL, price REAL NOT NULL, extra TEXT NOT NULL, created_at INTEGER NOT NULL, edited_at INTEGER NOT NULL, modified_ms INTEGER NOT NULL, size INTEGER NOT NULL)",
+    ],
 ]
 
 let ITEM_COLUMNS_WITHOUT_SUMMARY = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author"
@@ -133,11 +136,12 @@ share fn open_store(path: String) -> Result<Any, String> = {
 // ── the search index ────────────────────────────────────────────────
 
 // Everything ohmen can find, in one FTS5 table of trigrams: the items,
-// the to-dos and the symbols, kept in step by triggers, so whatever is
+// the to-dos, the symbols and the notes, kept in step by triggers, so whatever is
 // written is found. Each source's rows have their own range of rowids.
 let SEARCH_TABLE = "CREATE VIRTUAL TABLE search_index USING fts5(kind UNINDEXED, ref UNINDEXED, title, words, state UNINDEXED, time UNINDEXED, tokenize = 'trigram')"
 let TODO_ROWIDS = 2000000000
 let QUOTE_ROWIDS = 3000000000
+let NOTE_ROWIDS = 4000000000
 
 let ITEM_SEARCH_ROW = "new.kind, new.id, new.title, new.source || ' ' || new.author || ' ' || new.folder, new.state, new.time"
 let TODO_SEARCH_ROW = "'todo', new.id, new.title, new.tags || ' ' || new.due, CASE WHEN new.done_at > 0 THEN 'done' ELSE '' END, new.created_at"
@@ -155,6 +159,15 @@ let SEARCH_TRIGGERS = [
     `CREATE TRIGGER quotes_found_delete AFTER DELETE ON quotes BEGIN DELETE FROM search_index WHERE rowid = ${QUOTE_ROWIDS} + old.rowid; END`,
 ]
 
+// The notes came after the index: their triggers are made on a store that
+// has it already.
+let NOTE_SEARCH_ROW = "'note', new.id, new.title, new.body, '', new.edited_at"
+let NOTE_TRIGGERS = [
+    `CREATE TRIGGER IF NOT EXISTS notes_found_insert AFTER INSERT ON notes BEGIN INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${NOTE_ROWIDS} + new.rowid, ${NOTE_SEARCH_ROW}); END`,
+    `CREATE TRIGGER IF NOT EXISTS notes_found_update AFTER UPDATE ON notes BEGIN DELETE FROM search_index WHERE rowid = ${NOTE_ROWIDS} + old.rowid; INSERT INTO search_index (rowid, kind, ref, title, words, state, time) VALUES (${NOTE_ROWIDS} + new.rowid, ${NOTE_SEARCH_ROW}); END`,
+    `CREATE TRIGGER IF NOT EXISTS notes_found_delete AFTER DELETE ON notes BEGIN DELETE FROM search_index WHERE rowid = ${NOTE_ROWIDS} + old.rowid; END`,
+]
+
 // What is already kept, indexed once when the index is made.
 let SEARCH_BACKFILL = [
     "INSERT INTO search_index (rowid, kind, ref, title, words, state, time) SELECT rowid, kind, id, title, source || ' ' || author || ' ' || folder, state, time FROM items",
@@ -165,14 +178,16 @@ let SEARCH_BACKFILL = [
 /// Make the search index, its triggers and its first rows, once. `false`
 /// when this SQLite has no FTS5: search then reads the tables directly.
 share fn ensure_search_index(connection: Any) -> Bool = {
-    if has_search_index(connection) => return true
+    if has_search_index(connection) => return add_note_triggers(connection)
     let made = db.transaction(connection, (inside) => {
         db.execute(inside, SEARCH_TABLE)?
         for statement in SEARCH_TRIGGERS + SEARCH_BACKFILL { db.execute(inside, statement)? }
         Ok(true)
     })
-    made == Ok(true)
+    made == Ok(true) && add_note_triggers(connection)
 }
+
+fn add_note_triggers(connection: Any) -> Bool = all(map(NOTE_TRIGGERS, (statement) => db.execute(connection, statement)), is_ok)
 
 /// Whether the store has its search index.
 share fn has_search_index(connection: Any) -> Bool = match db.query_one(connection, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'search_index'", []) {
