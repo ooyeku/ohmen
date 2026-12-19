@@ -13,15 +13,16 @@ use core.library { topic_markdown }
 use core.providers.quotes { price_words, signed_percent_words }
 use core.store { save_meta }
 use core.times { day_number_to_date, local_day_number, relative_day_words }
-use core.topics { Topic, TopicNote, TOPIC_USAGE, title_text, has_words, names_company, all_topics, topic_named, mentions_by_day, parse_industry, industry_to_typed }
+use core.article_texts { index_articles, items_saying, is_last_batch }
+use core.topics { company_word, Topic, TopicNote, TOPIC_USAGE, title_text, has_words, names_company, all_topics, topic_named, mentions_by_day, parse_industry, industry_to_typed }
 use tui.chart_drawing { direction_style }
-use tui.common { with_notice, with_undo, store_effect, next_in }
+use tui.common { fetched_value, with_notice, with_undo, store_effect, next_in }
 use tui.frame { Span, spans_with_right }
 use tui.market_company { page_quarters }
 use tui.market_export { write_export }
 use tui.market_lists { overview_row }
 use tui.market_state { data_of }
-use tui.model { Boot, Model, Row, chart_quote, index_of_selection, selected_row, today_of }
+use tui.model { Boot, Message, Model, Row, chart_quote, index_of_selection, selected_row, today_of }
 use tui.page_saved { saved_rows, saved_row }
 use tui.rows { row_content }
 
@@ -185,7 +186,7 @@ share fn export_topic(model: Model) -> (Model, [Map]) = {
     let topic = topic_at(model)
     if topic == () => return with_notice(model, "Select a topic to write it as a file")
     let offset = model.offsets.local ?? 0
-    let text = topic_markdown(topic, notes_on(model, topic), mentions_of(model, topic, titled_items(model)), offset)
+    let text = topic_markdown(topic, notes_on(model, topic), map(mentions_of(model, topic, titled_items(model)), (mention) => mention.item), offset)
     let file_name = str.join(str.words(unwrap(re.replace("[^\\p{L}\\p{N}]", str.to_lower(topic.name), " "))), "-")
     (model, [task("page.exported", () => write_export(`topic-${file_name}-${day_number_to_date(today_of(model))}.md`, text))])
 }
@@ -197,12 +198,47 @@ type TitledItem = { item: Item, text: String }
 
 fn titled_items(model: Model) -> [TitledItem] = map(filter(map_values(model.items), (item) => item.state != "dismissed"), (item) => { item: item, text: title_text(item.title) })
 
-// The items that mention a topic, newest first: by its words, and for an
+/// An item that mentions a topic, and whether only its article does.
+type Mention = { item: Item, in_text: Bool }
+
+// The items that mention a topic: those whose title does, newest first,
+// then those whose article does. A topic is found by its words, and an
 // industry by its companies' names too.
-fn mentions_of(model: Model, topic: Topic, titled: [TitledItem]) -> [Item] = {
+fn mentions_of(model: Model, topic: Topic, titled: [TitledItem]) -> [Mention] = {
     let companies = map(topic.symbols, (symbol) => (symbol, company_name(model, symbol)))
     let found = filter(titled, (each) => any(topic.words, (words) => has_words(each.text, words)) || any(companies, ((symbol, name)) => names_company(each.item.title, each.text, symbol, name)))
-    col.sort_by(map(found, (each) => each.item), (item) => 0 - item.time)
+    let in_titles = fold(found, #{}, (all, each) => map_set(all, each.item.id, true))
+    let texts = filter(map(filter(model.topic_texts[topic.name] ?? [], (id) => in_titles[id] == ()), (id) => model.items[id]), (item) => item != () && item.state != "dismissed")
+    let newest = (items) => col.sort_by(items, (item) => 0 - item.time)
+    map(newest(map(found, (each) => each.item)), (item) => { item: item, in_text: false }) + map(newest(texts), (item) => { item: item, in_text: true })
+}
+
+// What a topic is looked for by in an article: its words, and the word
+// each of its companies is known by.
+fn phrases_of(model: Model, topic: Topic) -> [String] =
+    col.unique(topic.words + filter(map(topic.symbols, (symbol) => company_word(company_name(model, symbol))), (word) => word != ""))
+
+/// On Topics, the articles that mention each one looked for again when a
+/// topic, a feed or an article read is new since the last time: a task
+/// brings the index up to date and asks it. The titles show meanwhile.
+share fn with_texts_asked(boot: Boot, model: Model) -> (Model, [Map]) = {
+    if boot.store == () || model.mode != "topics" || model.topics_tab != "topics" => return (model, [])
+    let asked = map(topics_of(model), (topic) => (topic.name, phrases_of(model, topic)))
+    let key = [asked, model.refreshed.feeds, last(model.reading_order)]
+    if key == model.topic_texts_key => return (model, [])
+    let (store, now) = (boot.store, model.now)
+    ({ ...model, topic_texts_key: key }, [task("topics.texts", () => {
+        let found = () => fold(asked, #{}, (all, (name, phrases)) => map_set(all, name, items_saying(store, phrases)))
+        let indexed = unwrap_or(index_articles(store, now), 0)
+        { found: found(), is_done: is_last_batch(indexed) }
+    }, { key: "topics.texts" })])
+}
+
+/// The articles that mention each topic came; asked for again while there
+/// is more to read into the index.
+share fn on_texts_found(model: Model, message: Message) -> (Model, [Map]) = match fetched_value(message, ["found"]) {
+    Err(_) => (model, []),
+    Ok(answer) => ({ ...model, topic_texts: answer.found, topic_texts_key: if answer.is_done => model.topic_texts_key else => () }, []),
 }
 
 fn company_name(model: Model, symbol: String) -> String = (chart_quote(model, symbol, "1d") ?? { name: "" }).name ?? ""
@@ -211,7 +247,7 @@ fn company_name(model: Model, symbol: String) -> String = (chart_quote(model, sy
 /// they are read from changed.
 share fn with_topics_rows(model: Model) -> Model = {
     if model.mode != "topics" => return model
-    let key = ["topics", topics_page(model), model.topic_since, model.items, model.industries, model.keywords, model.topic_notes, model.topic_looked, model.library, model.saved_show, model.market.notes,
+    let key = ["topics", topics_page(model), model.topic_since, model.topic_texts, model.items, model.industries, model.keywords, model.topic_notes, model.topic_looked, model.library, model.saved_show, model.market.notes,
         model.quotes, model.charts, model.market.answers, model.market.errors, model.filters.topics, model.offsets, model.now / 60]
     if key == model.page_rows_key => return model
     let topic = open_topic_of(model)
@@ -226,31 +262,33 @@ fn list_rows(model: Model) -> [Row] = {
     let rows = map(filter(topics_of(model), (topic) => is_wanted(model, topic.name)), (topic) => {
         let mentions = mentions_of(model, topic, titled)
         let looked = model.topic_looked[topic.name] ?? 0
-        let counts = mentions_by_day(mentions, today_of(model), DAYS_COUNTED, model.offsets.local ?? 0)
-        { kind: "topic", id: "topic:" + topic.name, text: topic.name, data: { counts: counts, fresh: len(filter(mentions, (item) => item.seen_at > looked)), companies: len(topic.symbols) } }
+        let counts = mentions_by_day(map(mentions, (mention) => mention.item), today_of(model), DAYS_COUNTED, model.offsets.local ?? 0)
+        { kind: "topic", id: "topic:" + topic.name, text: topic.name, data: { counts: counts, fresh: len(filter(mentions, (mention) => mention.item.seen_at > looked)), companies: len(topic.symbols) } }
     })
     let hint = if len(model.keywords) > 0 => [] else => [{ kind: "note", text: "a follows a word or a phrase, or an industry with its companies." }]
     [{ kind: "topic_heads", text: "" }] + rows + hint
 }
 
 fn section(title: String, rows: [Row]) -> [Row] = if len(rows) == 0 => [] else => [{ kind: "group", text: title }] + rows
-fn item_rows(items: [Item]) -> [Row] = map(items, (item) => { kind: "item", id: item.id })
+fn item_rows(mentions: [Mention]) -> [Row] = map(mentions, (mention) => { kind: "item", id: mention.item.id, in_text: mention.in_text })
 
 fn topic_rows(model: Model, topic: Topic) -> [Row] = {
     let offset = model.offsets.local ?? 0
-    let mentions = filter(mentions_of(model, topic, titled_items(model)), (item) => is_wanted(model, item.title + " " + item.source))
-    let (fresh, earlier) = (filter(mentions, (item) => item.seen_at > model.topic_since), filter(mentions, (item) => item.seen_at <= model.topic_since))
+    let mentions = filter(mentions_of(model, topic, titled_items(model)), (mention) => is_wanted(model, mention.item.title + " " + mention.item.source))
+    let (fresh, earlier) = (filter(mentions, (mention) => mention.item.seen_at > model.topic_since), filter(mentions, (mention) => mention.item.seen_at <= model.topic_since))
     let today = today_of(model)
-    let days = { counts: mentions_by_day(mentions, today, DAYS_COUNTED, offset), today: today }
+    let days = { counts: mentions_by_day(map(mentions, (mention) => mention.item), today, DAYS_COUNTED, offset), today: today }
     let since = if model.topic_since == 0 => "New" else => "New since " + relative_day_words(local_day_number(model.topic_since, offset), today)
     let notes = map(enumerate(notes_on(model, topic)), ((index, note)) => { kind: "topic_note", id: `note:${index}`, text: note.words, data: { at: index, time: note.time } })
-    let news = if len(topic.symbols) > 0 => section(since + ", the most carried first", ranked_rows(model, fresh))
-        else => flatten(map(SOURCE_KINDS, ((kind, title)) => section(since + ", " + title, item_rows(take(filter(fresh, (item) => item.kind == kind), MOST_A_SOURCE)))))
+    let (by_title, by_text) = (filter(fresh, (mention) => !mention.in_text), filter(fresh, (mention) => mention.in_text))
+    let titled = if len(topic.symbols) > 0 => section(since + ", the most carried first", ranked_rows(model, map(by_title, (mention) => mention.item)))
+        else => flatten(map(SOURCE_KINDS, ((kind, title)) => section(since + ", " + title, item_rows(take(filter(by_title, (mention) => mention.item.kind == kind), MOST_A_SOURCE)))))
+    let news = titled + section(since + ", named in the article", map(item_rows(take(by_text, MOST_A_SOURCE)), (entry) => { ...entry, in_text: false }))
     [{ kind: "group", text: "Mentions a day, two weeks" }, { kind: "topic_days", text: "", data: days }, { kind: "topic_dates", text: "", data: days }]
         + company_rows(model, topic)
         + (if len(fresh) == 0 => [{ kind: "note", text: if len(mentions) == 0 => "Nothing kept mentions it yet." else => since + ": nothing." }] else => news)
         + section("Earlier", item_rows(take(earlier, MOST_EARLIER)))
-        + (if len(topic.symbols) > 0 => [] else => section("On your list, named with it", related_rows(model, mentions)))
+        + (if len(topic.symbols) > 0 => [] else => section("On your list, named with it", related_rows(model, map(mentions, (mention) => mention.item))))
         + section("Notes", if len(notes) == 0 => [{ kind: "note", text: "n writes one." }] else => notes)
 }
 
@@ -299,6 +337,9 @@ fn average(values: [Float | ()]) -> Float | () = {
 
 let NAME_CELLS = 22
 let DAY_CELLS = 4
+// At the end of a row whose title does not say why it is there.
+let IN_THE_ARTICLE = "  in the article"
+let IN_THE_ARTICLE_CELLS = 16
 // From this width a company's row has its newest headline.
 let NEWS_FROM = 100
 
@@ -318,7 +359,8 @@ share fn topics_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
             [(pad_left(if move == () => "-" else => signed_percent_words(move), 9), if move == () => "muted" else => direction_style(move)), (" " + pad_right(period, 7), "muted")])),
         "quote" => overview_row(model, entry, width),
         "topic_note" => spans_with_right([("  " + entry.text, "fg")], [(age_words(entry.data.time, model.now), "muted")], width),
-        "item" => row_content(model, "feeds", entry, width),
+        "item" => if entry.in_text != true => row_content(model, "feeds", entry, width)
+            else => row_content(model, "feeds", entry, width - IN_THE_ARTICLE_CELLS) + [(IN_THE_ARTICLE, "muted")],
         "story" => row_content(model, "headlines", entry, width),
         _ => saved_row(model, entry, width),
     }

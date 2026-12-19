@@ -1706,3 +1706,23 @@ test "a source out of reach is tried again soon, longer each time, and one that 
     assert_eq(back.model().slots.hn.failures, 0)
     assert_eq(back.model().failures["Hacker News"], ())
 }
+
+test "a topic is found in the article too, after the titles that name it, and marked" {
+    use core.store { open_store, save_items, save_reading }
+    use core.html { html_to_document }
+    let store = unwrap(open_store(":memory:"))
+    let story = (id, title, summary) => new_item({ id: "feed:" + id, kind: "feed", title: title, source: "Lamplight Notes", folder: "Blogs", url: "https://a.example/" + id, time: NOW - 60, seen_at: NOW - 60, state: "unread", summary: summary })
+    let items = [story("a", "A quiet week", "<p>The bank moved its <b>help desk</b> to C++.</p>"), story("b", "Help desk prices rise", ""), story("c", "Nothing to see", "<p>A desk that helps.</p>"), story("d", "A page read", "")]
+    unwrap(save_items(store, items))
+    unwrap(save_reading(store, "feed:d", "article", { document: html_to_document("<p>Every help desk knows this.</p>") }, NOW))
+    let boot = { ...TEST_BOOT, store: store, items: map(items, (item) => { ...item, summary: "" }), meta: #{ "tour_seen": true, "keywords": ["help desk"] } }
+    let page = drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "topics.texts": run_task, "stored": Ok("") } }) |> settle() |> press("g") |> press("w") |> settle()
+    assert_eq(page.model().topic_texts["help desk"] |> col.sort, ["feed:a", "feed:d"])
+    let topic = page |> press("j") |> press("enter") |> settle()
+    assert_eq(map(topics_rows_of(topic, "item"), (entry) => entry.id), ["feed:b", "feed:a", "feed:d"])
+    assert(str.contains(topic.text(), "New, named in the article"), topic.text())
+    // looked at once, they are earlier ones, and each row says it
+    let again = topic |> press("esc") |> send({ tag: "now", result: Ok(NOW + 60) }) |> press("enter") |> settle()
+    assert_eq(map(topics_rows_of(again, "item"), (entry) => (entry.id, entry.in_text)), [("feed:b", false), ("feed:a", true), ("feed:d", true)])
+    assert_eq(len(str.split(again.text(), "in the article")), 3, again.text())
+}

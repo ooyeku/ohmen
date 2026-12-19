@@ -79,6 +79,8 @@ share type Row = {
     is_new: Bool,
     ids: [String],
     sources: Int,
+    // on a topic, that only the article mentions it
+    in_text: Bool,
     // what a row of the Markets panel's other tabs shows: a symbol's
     // values by column, a sector's widest move, a filing, a release
     data: Any,
@@ -187,6 +189,10 @@ share type Model = {
     topics_tab: String,
     topic_name: String | (),
     topic_since: Int,
+    // the items whose article mentions each topic, by its name, and what
+    // that was worked out from
+    topic_texts: Map<String, [String]>,
+    topic_texts_key: Any,
     industries: [Topic],
     topic_notes: Map<String, [TopicNote]>,
     topic_looked: Map<String, Int>,
@@ -371,6 +377,8 @@ share fn new_model(boot: Boot) -> Model = {
         topics_tab: "topics",
         topic_name: (),
         topic_since: 0,
+        topic_texts: #{},
+        topic_texts_key: (),
         industries: meta.topics ?? FIRST_INDUSTRIES,
         topic_notes: meta.topic_notes ?? #{},
         topic_looked: meta.topic_looked ?? #{},

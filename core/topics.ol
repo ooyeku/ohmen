@@ -1,7 +1,8 @@
 //! topics: the words, phrases and industries you follow. A watched word
 //! or phrase is a topic of one; an industry has several words and the
 //! companies in it. A title mentions a topic when it holds one of its
-//! words as a word. Pure.
+//! words as a word; the articles behind the titles are searched by
+//! core/article_texts.ol. Pure.
 
 use core.item { Item }
 use core.times { local_day_number }
@@ -34,11 +35,18 @@ share fn title_text(title: String) -> String =
 /// Does a title's text hold a word or phrase?
 share fn has_words(text: String, words: String) -> Bool = str.contains(text, " " + words + " ")
 
+/// The word a company is found by: the first of its name, or `""` when
+/// that is too short or too common.
+share fn company_word(name: String) -> String = {
+    let word = str.replace(first(str.words(str.to_lower(name))) ?? "", ",", "")
+    if str.length(word) >= 4 && !contains(COMMON_NAME_WORDS, word) => word else => ""
+}
+
 /// Does a title name a company, by its ticker in capitals or the first
 /// word of its name?
 share fn names_company(title: String, text: String, symbol: String, name: String) -> Bool = {
-    let name_word = str.replace(first(str.words(str.to_lower(name))) ?? "", ",", "")
-    let by_name = str.length(name_word) >= 4 && !contains(COMMON_NAME_WORDS, name_word) && has_words(text, name_word)
+    let name_word = company_word(name)
+    let by_name = name_word != "" && has_words(text, name_word)
     by_name || str.length(symbol) >= 3 && str.contains(" " + title + " ", " " + symbol + " ")
 }
 
