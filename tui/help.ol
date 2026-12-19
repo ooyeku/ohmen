@@ -44,6 +44,7 @@ let LIST_VERBS = #{
     "today": STORY_VERBS + ["tab"],
     "topics": filter(STORY_VERBS, (verb) => verb != "mark") + ["tab"],
     "todos": ["move", "page", "open", "dismiss", "copy", "menu.open"],
+    "notebook": ["move", "page", "menu.open"],
 }
 
 // A run of digits that do one thing is one line.
@@ -104,16 +105,22 @@ share fn with_help_pages(model: Model) -> Model = {
 }
 
 /// Esc or ?: the help closed, and the focus back where it was.
-share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [focus(focus_under(model))])
+share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [focus(focus_under({ ...model, help: () }))])
 
-// What has the focus under the help.
-fn focus_under(model: Model) -> String =
-    if model.setup != () => setup_focus(model)
+/// What has the focus under the help or the quick note.
+share fn focus_under(model: Model) -> String =
+    if model.help != () => body_key(model.help)
+    else if model.setup != () => setup_focus(model)
     else if model.tour != () => "tour:next"
     else if model.view_choices != () => VIEW_LIST_KEY
     else if model.gallery != () => "gallery:list"
     else if model.menu != () => "menu:entry:0"
     else if model.market.is_explaining => "explain:action:0"
+    else if model.find_box != () => "find"
+    else if model.command_box != () => "commands"
+    else if model.market.picker != () => "picker"
+    else if model.command != () => "command"
+    else if model.filter != () => "filter"
     else if model.system.stopping != () => "system:stop:action:1"
     else if model.system.detail_pid != () => "system:detail:action:0"
     else => home_key(model)
@@ -132,6 +139,7 @@ share fn help_groups(name: String, page_tab: String = "") -> [HelpGroup] = filte
     "reader" => [group("", keys_in("reader")), group("Highlighting (v)", keys_in("reader:mark"))],
     "chart" => [group("On the chart", keys_in("detail:chart")), group("On every tab of the page", keys_in("detail"))],
     "symbol" => symbol_groups(page_tab),
+    "notebook" => panel_groups(name) + [group("Writing a note", keys_in("note") + keys_in("note:title") + keys_in("note:body"))],
     "todos" => {
         let working = [group("Working on one (F)", keys_in("work"))]
         if page_tab == "work" => working + panel_groups(name) else => panel_groups(name) + working

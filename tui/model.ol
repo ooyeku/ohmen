@@ -24,6 +24,8 @@ use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
 use core.screens { Screen }
+use core.notes { Note, title_of, holds_words }
+use tui.notebook_state { Notebook, new_notebook, notes_by_name }
 
 /// What main.ol reads before the first frame: the settings, the clock,
 /// what the store holds, and the way to the network (`get`, a fixture's
@@ -38,6 +40,7 @@ share type Boot = {
     feeds: [StoredFeed],
     quotes: Map<String, Quote>,
     todos: [Todo],
+    notes: [Note] | (),
     meta: Map,
     offsets: Map<String, Int>,
     // the open store, or `()` with no store (the tests)
@@ -254,6 +257,8 @@ share type Model = {
     // the card of the tour on screen, or `()`
     tour: Int | (),
     todos: [Todo],
+    // the notes and what is being written (tui/notebook.ol)
+    notebook: Notebook,
     // the timer on a to-do, or `()`
     work: WorkTimer | (),
     weather: Weather | (),
@@ -307,7 +312,7 @@ share type Model = {
 }
 
 /// The panels, in the order they start in.
-share let PANELS = ["hn", "headlines", "feeds", "markets", "todos", "system"]
+share let PANELS = ["notebook", "hn", "headlines", "feeds", "markets", "todos", "system"]
 
 /// The pages that are a list over the whole window, as a panel zoomed:
 /// the mode, the focus and the key of their rows are all the page's name.
@@ -317,7 +322,7 @@ share let PAGES = ["today", "topics"]
 share fn is_page(mode: String) -> Bool = contains(PAGES, mode)
 
 /// Each panel's title.
-share let PANEL_TITLES = #{ "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System", "today": "Today", "topics": "Topics" }
+share let PANEL_TITLES = #{ "notebook": "Notebook", "hn": "Hacker News", "headlines": "Headlines", "feeds": "Feeds", "markets": "Markets", "todos": "To-dos", "system": "System", "today": "Today", "topics": "Topics" }
 
 /// The view key of a panel's list: what takes the focus.
 share fn panel_key(panel: String) -> String = "panel:" + panel
@@ -326,6 +331,7 @@ share fn panel_key(panel: String) -> String = "panel:" + panel
 share fn home_key(model: Model) -> String = match model.mode {
     "system" => "system:page",
     "detail" => "detail",
+    "notebook" => if model.notebook.editor == () => "panel:notebook" else => "note:" + model.notebook.editor.part,
     "reader" => "reader",
     "work" => "work",
     "recent" => "recent",
@@ -341,7 +347,7 @@ share fn panel_of_key(key: Any) -> String | () = {
 
 // Row kinds a selection can rest on; the others (a group's heading, a
 // divider) are skipped over.
-let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place", "topic", "company", "topic_note", "saved", "highlight", "symbol_note"]
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place", "topic", "company", "topic_note", "saved", "highlight", "symbol_note", "notebook_note"]
 let SECONDS_A_MINUTE = 60
 let SECONDS_A_DAY = 86400
 
@@ -375,7 +381,7 @@ share fn new_model(boot: Boot) -> Model = {
         chart_loading: [],
         chart_errors: #{},
         chart_cursor: (),
-        market: new_market_page(meta.market_views ?? #{}, meta.market_notes ?? #{}),
+        market: new_market_page(meta.market_views ?? #{}, notes_by_name(boot.notes ?? [], "symbol")),
         market_sort: meta.market_sort ?? "custom",
         market_tab: "list",
         table_sort: meta.table_sort ?? { column: "", is_reversed: false },
@@ -397,7 +403,7 @@ share fn new_model(boot: Boot) -> Model = {
         topic_texts: #{},
         topic_texts_key: (),
         industries: meta.topics ?? FIRST_INDUSTRIES,
-        topic_notes: meta.topic_notes ?? #{},
+        topic_notes: notes_by_name(boot.notes ?? [], "topic"),
         topic_looked: meta.topic_looked ?? #{},
         library: meta.library ?? #{},
         saved_show: "all",
@@ -426,6 +432,7 @@ share fn new_model(boot: Boot) -> Model = {
         prefix_count: 0,
         tour: (),
         todos: boot.todos ?? [],
+        notebook: new_notebook(boot.notes ?? []),
         work: (),
         weather: meta.weather,
         keywords: col.unique(config.watch.keywords + (meta.keywords ?? [])),
@@ -507,6 +514,7 @@ share fn with_rows(unworded: Model) -> Model = {
         // the other tabs' rows are worked out by tui/market_lists.ol
         "markets": if model.market_tab == "list" => market_rows(model) else => model.rows.markets ?? [],
         "todos": todo_rows(model),
+        "notebook": notebook_rows(model),
         // The System panel is a summary, not a list; its view has its own table.
         "system": [],
         // a page's are worked out by its own file
@@ -525,6 +533,16 @@ share fn with_rows(unworded: Model) -> Model = {
     }
     { ...model, rows: rows, at: at, unread: unread, headline_key: headline_key(model) }
 }
+
+/// `model` with the Notebook's rows alone worked out again.
+share fn with_notebook_rows(model: Model) -> Model = {
+    let rows = notebook_rows(model)
+    { ...model, rows: map_set(model.rows, "notebook", rows), at: map_set(model.at, "notebook", index_of_selection(rows, model.selected.notebook)) }
+}
+
+// The notes in their order, those that hold the filter's words.
+fn notebook_rows(model: Model) -> [Row] =
+    map(filter(model.notebook.notes, (note) => holds_words(note, model.filters.notebook ?? "")), (note) => { kind: "notebook_note", id: note.id, text: title_of(note) })
 
 // What the headlines' rows depend on: the entries (how many, how many
 // dismissed), the filter, the settings and the clock to five minutes.

@@ -22,6 +22,7 @@ use tui.market_company { page_quarters }
 use tui.market_export { write_export }
 use tui.market_lists { overview_row }
 use tui.market_state { data_of }
+use tui.notebook { open_linked_note, delete_note_with_id }
 use tui.model { Boot, Message, Model, Row, chart_quote, index_of_selection, selected_row, today_of }
 use tui.page_saved { saved_rows, saved_row }
 use tui.rows { row_content }
@@ -43,17 +44,12 @@ let BLOCKS = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
 // Where a topic's kinds of source are listed, in this order.
 let SOURCE_KINDS = [("hn", "Hacker News"), ("headline", "Headlines"), ("feed", "Feeds")]
 
-/// The command line's purpose for a topic's note: a new one, or after the
-/// colon the place of the one to change.
-let TOPIC_NOTE = "topic-note:"
-/// Its purpose for an industry being changed: after the colon its name.
+/// The command line's purpose for an industry being changed: after the
+/// colon its name.
 let TOPIC_WAS = "topic-was:"
 
 /// Is the command line open for a topic?
-share fn is_topic_purpose(purpose: String | ()) -> Bool = purpose != () && (str.starts_with(purpose, TOPIC_NOTE) || str.starts_with(purpose, TOPIC_WAS))
-
-/// What the command line asks for a topic.
-share fn topic_prompt(model: Model) -> String = if str.starts_with(model.command_purpose, TOPIC_NOTE) => "Note " else => "Topic "
+share fn is_topic_purpose(purpose: String | ()) -> Bool = purpose != () && str.starts_with(purpose, TOPIC_WAS)
 
 /// Every topic there is.
 share fn topics_of(model: Model) -> [Topic] = all_topics(model.industries, model.keywords)
@@ -122,54 +118,44 @@ share fn keep_industry(boot: Boot, model: Model, typed: String, was: String = ""
     },
 }
 
-/// What u puts back: the industries, the watched words and the notes.
-share fn topics_before(model: Model) -> Map = { industries: model.industries, keywords: model.keywords, notes: model.topic_notes }
+/// What u puts back: the industries and the watched words.
+share fn topics_before(model: Model) -> Map = { industries: model.industries, keywords: model.keywords }
 
-/// The industries, words and notes replaced and saved.
+/// The industries and words replaced and saved.
 share fn with_topics(boot: Boot, model: Model, topics: Map, words: String) -> (Model, [Map]) = {
-    let (noticed, effects) = with_notice({ ...model, industries: topics.industries, keywords: topics.keywords, topic_notes: topics.notes, page_rows_key: () }, words)
-    (noticed, effects + flatten(map([("topics", topics.industries), ("keywords", topics.keywords), ("topic_notes", topics.notes)], ((key, value)) => store_effect(boot, (store) => save_meta(store, key, value)))))
+    let (noticed, effects) = with_notice({ ...model, industries: topics.industries, keywords: topics.keywords, page_rows_key: () }, words)
+    (noticed, effects + flatten(map([("topics", topics.industries), ("keywords", topics.keywords)], ((key, value)) => store_effect(boot, (store) => save_meta(store, key, value)))))
 }
 
-/// e: the selected note to change, else the topic.
+/// e: the topic's words to change, as the command line's purpose and what
+/// it starts with; `()` for a watched word.
 share fn change_selected(model: Model) -> (String, String) | () = {
-    let row = selected_row(model, "topics")
-    if row != () && row.kind == "topic_note" => return (TOPIC_NOTE + to_string(row.data.at), row.text)
     let topic = topic_at(model)
     if topic == () || topic_named(model.industries, topic.name) == () => () else => (TOPIC_WAS + topic.name, industry_to_typed(topic))
 }
 
-/// n: the purpose of a new note, or `()` with no topic to write on.
-share fn note_purpose(model: Model) -> String | () = if topic_at(model) == () => () else => TOPIC_NOTE
+/// The note the selection is on, as its id, or `()`.
+share fn topic_note_at(model: Model) -> String | () = {
+    let row = selected_row(model, "topics")
+    if row == () || row.kind != "topic_note" => () else => row.data.id
+}
+
+/// n: a quick note linked to the topic.
+share fn start_topic_note(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let topic = topic_at(model)
+    if topic == () => with_notice(model, "Select a topic to write a note on it") else => open_linked_note(boot, model, "topic:" + topic.name, model.now)
+}
 
 /// Enter on the command line for a topic.
-share fn keep_topic_words(boot: Boot, model: Model, purpose: String, typed: String) -> (Model, [Map]) = {
-    if typed == "" => return (model, [])
-    if str.starts_with(purpose, TOPIC_WAS) => return keep_industry(boot, model, typed, str.replace(purpose, TOPIC_WAS, ""))
-    let topic = topic_at(model)
-    if topic == () => return (model, [])
-    let notes = notes_on(model, topic)
-    let changed_at = unwrap_or(str.parse_int(str.replace(purpose, TOPIC_NOTE, "")), -1)
-    let kept = if changed_at < 0 => [{ time: model.now, words: typed }] + notes else => map(enumerate(notes), ((index, note)) => if index == changed_at => { ...note, words: typed } else => note)
-    keep_notes(boot, model, topic, kept, "Note kept")
-}
+share fn keep_topic_words(boot: Boot, model: Model, purpose: String, typed: String) -> (Model, [Map]) =
+    if typed == "" => (model, []) else => keep_industry(boot, model, typed, str.replace(purpose, TOPIC_WAS, ""))
 
 fn notes_on(model: Model, topic: Topic) -> [TopicNote] = model.topic_notes[topic.name] ?? []
 
-fn keep_notes(boot: Boot, model: Model, topic: Topic, notes: [TopicNote], words: String) -> (Model, [Map]) = {
-    let before = topics_before(model)
-    with_topics(boot, with_undo(model, { kind: "topics", before: before }), { ...before, notes: map_set(before.notes, topic.name, notes) }, words)
-}
-
-/// d: the selected note dropped, or the topic.
+/// d: the selected note deleted, or the topic dropped.
 share fn drop_selected(boot: Boot, model: Model) -> (Model, [Map]) = {
-    let (row, topic) = (selected_row(model, "topics"), topic_at(model))
-    if topic == () => return (model, [])
-    if row != () && row.kind == "topic_note" => {
-        let notes = notes_on(model, topic)
-        return keep_notes(boot, model, topic, take(notes, row.data.at) + skip(notes, row.data.at + 1), "Note deleted · u to undo")
-    }
-    drop_topic(boot, model, topic.name)
+    let (note_id, topic) = (topic_note_at(model), topic_at(model))
+    if note_id != () => delete_note_with_id(boot, model, note_id) else if topic == () => (model, []) else => drop_topic(boot, model, topic.name)
 }
 
 /// A topic dropped, back on the list.
@@ -282,7 +268,7 @@ fn topic_rows(model: Model, topic: Topic) -> [Row] = {
     let today = today_of(model)
     let days = { counts: mentions_by_day(map(mentions, (mention) => mention.item), today, DAYS_COUNTED, offset), today: today }
     let since = if model.topic_since == 0 => "New" else => "New since " + relative_day_words(local_day_number(model.topic_since, offset), today)
-    let notes = map(enumerate(notes_on(model, topic)), ((index, note)) => { kind: "topic_note", id: `note:${index}`, text: note.words, data: { at: index, time: note.time } })
+    let notes = map(enumerate(notes_on(model, topic)), ((index, note)) => { kind: "topic_note", id: `note:${index}`, text: note.words, data: { id: note.id, time: note.time } })
     let (by_title, by_text) = (filter(fresh, (mention) => !mention.in_text), filter(fresh, (mention) => mention.in_text))
     let titled = if len(topic.symbols) > 0 => section(since + ", the most carried first", ranked_rows(model, map(by_title, (mention) => mention.item)))
         else => flatten(map(SOURCE_KINDS, ((kind, title)) => section(since + ", " + title, item_rows(take(filter(by_title, (mention) => mention.item.kind == kind), MOST_A_SOURCE)))))

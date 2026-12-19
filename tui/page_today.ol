@@ -1,6 +1,6 @@
 //! page_today: the day on one page, g d. Brief is what waits for you and
 //! what happened: the weather, to-dos, alerts, moves, filings and news,
-//! each line opening what it is about. Agenda is what is dated: to-dos,
+//! notes, each line opening what it is about. Agenda is what is dated: to-dos,
 //! reports, dividends, filings and economic figures, by day, week or
 //! month. Weather is the next day by the hour and a week, for the places
 //! of your clocks and any added.
@@ -11,6 +11,7 @@ use core.headlines { top_stories, telling_words }
 use core.item { Item, age_words, new_item }
 use core.market_data { next_dividend }
 use core.company { next_report }
+use core.notes { title_of }
 use core.places { WeatherPlace, weather_places, key_of_place }
 use core.providers.quotes { QuoteAlert, alert_words, is_alert_met, price_words, signed_percent_words }
 use core.store { Todo, save_meta }
@@ -25,6 +26,7 @@ use tui.market_lists { SymbolFiling, filings_since, releases_ahead, overview_row
 use tui.market_state { data_of }
 use tui.market_table { is_company_symbol }
 use tui.model { FiredAlert, Boot, Model, Row, chart_quote, index_of_selection, is_watched, selected_row, today_of }
+use tui.note_view { note_row }
 use tui.rows { row_content }
 
 /// The page's tabs: each with its name and what it is called.
@@ -34,6 +36,7 @@ let SECONDS_A_DAY = 86400
 let MOST_A_SECTION = 5
 let MOST_TODOS = 8
 let DAYS_AHEAD = 7
+let DAYS_A_NOTE_IS_RECENT = 7
 // How close a price is to its alert to be worth saying, in percent.
 let NEAR_AN_ALERT = 3.0
 // Past this a row's end is too far from its start to read across.
@@ -97,7 +100,7 @@ share fn dated_item(entry: Row, now: Int) -> (Item, String) =
 share fn with_today_rows(model: Model) -> Model = {
     if model.mode != "today" => return model
     let place = if model.today_tab == "weather" => model.selected.today else => ()
-    let key = ["today", model.today_tab, model.agenda_span, model.agenda_day, place, model.items, model.todos, model.quotes, model.alerts, model.alerts_fired, model.keywords,
+    let key = ["today", model.today_tab, model.agenda_span, model.agenda_day, place, model.items, model.todos, model.notebook.notes, model.quotes, model.alerts, model.alerts_fired, model.keywords,
         model.market.answers, model.market.errors, model.weather_places, model.starred_feeds, model.config, model.watchlist, model.offsets, model.filters.today, model.now / 60]
     if key == model.page_rows_key => return model
     let rows = match model.today_tab {
@@ -131,6 +134,7 @@ fn brief_rows(model: Model) -> [Row] = {
     let watched = filter(fresh, (item) => item.kind != "headline" && is_watched(model, item)) |> col.sort_by((item) => 0 - item.time)
     weather_line(model)
         + section("To-dos due", if len(todo_rows) == 0 => [note("Nothing due today.")] else => todo_rows)
+        + section("Notes", note_rows(model, today))
         + section("Alerts", alert_rows(model, since))
         + section("Biggest moves on your list", moves(model))
         + section("This week", map(take(col.sort_by(ahead, (each) => each.day), MOST_A_SECTION), (each) => each.entry))
@@ -139,6 +143,13 @@ fn brief_rows(model: Model) -> [Row] = {
         + section("Hacker News, the last day", item_rows(take(best, MOST_A_SECTION)))
         + starred_section(model, posts)
         + section("Your watched words", item_rows(take(watched, MOST_A_SECTION)))
+}
+
+// The notes pinned, then those written in lately.
+fn note_rows(model: Model, today: Int) -> [Row] = {
+    let offset = model.offsets.local ?? 0
+    let wanted = filter(model.notebook.notes, (note) => is_wanted(model, title_of(note)) && (note.is_pinned || today - local_day_number(note.edited_at, offset) < DAYS_A_NOTE_IS_RECENT))
+    map(take(wanted, MOST_A_SECTION), (note) => { kind: "notebook_note", id: note.id, text: title_of(note) })
 }
 
 // The posts of the starred feeds; how to star one when none is.
@@ -262,6 +273,7 @@ share fn today_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
         "empty_day" => spans_with_right([(entry.text, "muted")], [("nothing", "border")], min(width, 40)),
         "note" => [("  " + truncate(entry.text, width - 2), "muted")],
         "quote" => overview_row(model, entry, width),
+        "notebook_note" => note_row(model, entry, width),
         "filing" => spans_with_right([("  ", ()), (pad_right(entry.text, 8), { fg: "fg", bold: true }), (pad_right(entry.data.form, 9), "muted"), (entry.data.words, "fg")], [(pad_left(age_words(entry.data.moment, model.now), 5), "muted")], width),
         "event" => event_row(model, entry, width),
         "alert" => spans_with_right([("! ", "warn"), (entry.text, "fg")], [(fired_when(model, entry.data), "muted")], width),

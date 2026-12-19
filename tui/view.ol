@@ -13,7 +13,7 @@ use tui.freshness { source_state, state_spans, trouble_words }
 use tui.prefix { with_prefix_panel, listening_for_key }
 use tui.view_strip { draw_view_strip }
 use tui.highlights { marked_lines, picked_note }
-use tui.page_topics { TOPICS_TABS, topics_row, is_topic_purpose, topic_prompt }
+use tui.page_topics { TOPICS_TABS, topics_row, is_topic_purpose }
 use tui.page_today { TODAY_TABS, today_row, today_facts }
 use heddle { column, row, text, rich, input, box, memo, list_view, text_width, input_value, button, dialog, truncate }
 use core.item { age_words, short_count, domain_of }
@@ -24,10 +24,12 @@ use core.weather { weather_words }
 use core.times { clock_words, day_words }
 use core.todo { is_overdue }
 use core.html { READING_MEASURE }
-use tui.market_notes { is_note_purpose, note_prompt }
+use tui.note_view { note_row, note_peek, draw_note_pane, draw_quick_note }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol, is_page }
 use tui.frame { lines_around, lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
-use tui.plan { plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
+use tui.notebook { note_of_editor }
+use core.notes { title_of }
+use tui.plan { list_rows_in, note_list_width, plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
 use tui.rows { row_content, empty_words }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_dialogs { draw_market_dialogs }
@@ -71,7 +73,7 @@ fn draw_splash(model: Model, width: Int, height: Int) -> Map = {
     let left = max(0, (width - logo_columns) / 2)
     let top = max(0, (height - len(lines) - 2) / 2)
     let drawn = map(enumerate(lines), ((index, spans)) => rich([(str.repeat(" ", left), ())] + spans, { key: "splash:" + to_string(index), truncate: "end" }))
-    let tagline = rich([(str.repeat(" ", left + len(SIGN_LINES[0]) + 3), ()), ("news, markets and to-dos", "muted")], { key: "splash:tagline", truncate: "end" })
+    let tagline = rich([(str.repeat(" ", left + len(SIGN_LINES[0]) + 3), ()), ("notes, news, markets and to-dos", "muted")], { key: "splash:tagline", truncate: "end" })
     box({ key: "splash", focusable: true, on_text: "splash.skip", label: "ohmen", width: "fill", height: height, pad: [top, 0, 0, 0] }, drawn + [text("splash:gap", ""), tagline])
 }
 
@@ -88,6 +90,7 @@ share fn place_words(model: Model) -> [String] = match model.mode {
     "zoom" => [PANEL_TITLES[model.focus] ?? "", "Zoomed"],
     "detail" => ["Markets", model.detail_symbol ?? ""],
     "system" => ["System"],
+    "notebook" => ["Notebook"] + (if model.notebook.editor == () => [] else => [title_of(note_of_editor(model, model.notebook.editor))]),
     "today" => ["Today", (first(filter(TODAY_TABS, (tab) => tab[0] == model.today_tab)) ?? ("", ""))[1]],
     "topics" => if model.topics_tab == "saved" => ["Topics", "Saved"] else if model.topic_name == () => ["Topics"] else => ["Topics", model.topic_name],
     "work" => ["To-dos", (work_todo(model) ?? { title: "" }).title],
@@ -109,6 +112,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         "system" => column(draw_system_page(model, (width, body_height)), { key: "system:place" }),
         "recent" => draw_recent(model, width, body_height),
         "work" => draw_work(model, (width, body_height)),
+        "notebook" => draw_notebook(model, width, body_height),
         _ => draw_columns(model, width, body_height),
     }
     column([
@@ -116,7 +120,7 @@ fn draw_dashboard(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
     ] + (if body_height == 0 => [] else => [with_prefix_panel(model, box({ key: "body", dir: "row", width: "fill", height: body_height }, [body]), width, body_height)]) + suggestions + [
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_commands(model, width, height) + draw_gallery(model, width, height) + draw_view_editor(model, width, height) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_menu(model, width) + draw_find(model, width, height) + draw_commands(model, width, height) + draw_gallery(model, width, height) + draw_view_editor(model, width, height) + draw_setup(model, width, height) + draw_market_dialogs(model, width, height) + draw_help(model, width, height) + draw_quick_note(model))
 }
 
 // The symbol box's suggestions, framed under the panels: symbol, name,
@@ -140,6 +144,14 @@ fn draw_columns(model: Model, width: Int, height: Int) -> Map = {
     row(if len(planned) > 1 => with_gutters(drawn, height) else => drawn, { width: "fill", height: height })
 }
 
+// The Notebook: the list beside the note, or in a narrow window one of
+// them.
+fn draw_notebook(model: Model, width: Int, height: Int) -> Map = {
+    if width >= TWO_COLUMNS_FROM => row([draw_panel(model, "notebook", note_list_width(width), height), box({ key: "notebook:gap", width: COLUMN_GAP }, []), draw_note_pane(model)], { key: "notebook:place", width: "fill", height: height })
+    else if model.notebook.editor != () => draw_note_pane(model)
+    else => draw_panel(model, "notebook", width, height)
+}
+
 // Between columns, a gutter a cell wide: dragged, it moves the columns'
 // edge (a drag that strays over a panel keeps moving it); clicked twice,
 // it puts the edge back.
@@ -161,7 +173,7 @@ fn draw_find(model: Model, width: Int, height: Int) -> [Map] = {
     let lines = if typed == "" => recent_lines(box, line_width)
         else if len(box.found) == 0 => [rich([(if box.waiting => "Searching…" else => "Nothing matches.", "muted")], { key: "find:none" })]
         else => found_lines(model, box, line_width, room)
-    let tip = rich([("hn: feed: todo: $ ", KEY_WORDS_STYLE), ("narrow it", "muted")], { key: "find:tip" })
+    let tip = rich([("hn: feed: todo: note: $ ", KEY_WORDS_STYLE), ("narrow", "muted")], { key: "find:tip" })
     [dialog("Search", column([field, text("find:gap", "")] + take(lines, room + 2) + [text("find:gap2", ""), tip], { key: "find:body" }), [], { key: "find:box", width: box_width, modal: true })]
 }
 
@@ -186,7 +198,7 @@ let FIND_LINES = 16
 let KEY_WORDS_STYLE = { fg: "accent" }
 
 fn recent_lines(box: Map, width: Int) -> [Map] = {
-    if len(box.recent) == 0 => return [rich([("Stories, feeds, headlines, to-dos, symbols, topics and views, as you type.", "muted")], { key: "find:empty", wrap: true })]
+    if len(box.recent) == 0 => return [rich([("Notes, stories, feeds, headlines, to-dos, symbols, topics and views, as you type.", "muted")], { key: "find:empty", wrap: true })]
     [rich([("Recent", { fg: "muted", bold: true })], { key: "find:recent" })] + map(enumerate(box.recent), ((index, words)) =>
         found_line(index, index == box.at, [(words, "fg")], [], width))
 }
@@ -231,6 +243,7 @@ fn found_facts(model: Model, found: Map) -> [(String, Any)] = {
     let candidate = found.candidate
     let item = model.items[candidate.ref]
     let words = match candidate.kind {
+        "note" => "edited " + age_words(candidate.time, model.now) + " ago",
         "todo" => if candidate.state == "done" => "done" else => "to-do",
         "symbol" => candidate.words,
         "view" => view_facts(model, candidate.ref),
@@ -336,7 +349,7 @@ fn draw_panel(model: Model, panel: String, width: Int, height: Int) -> Map = mem
 // What a panel's drawing reads: what its rows show, the focus and where
 // the list is.
 share fn panel_inputs(model: Model, panel: String, width: Int, height: Int) -> [Any] =
-    [panel_rows_key(model, panel, width, height), model.focus == panel, model.at[panel], (model.tops ?? #{})[panel]]
+    [panel_rows_key(model, panel, width, height), has_the_keys(model, panel), model.at[panel], (model.tops ?? #{})[panel]]
 
 /// What a panel's rows show, and nothing of where the selection is: the
 /// rows, the size, the row under the pointer (lit unless it is the
@@ -347,7 +360,7 @@ share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) ->
     panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.failures, model.refreshed, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "notebook" => (model.notebook.notes, model.mode) else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 // The row the pointer lights in `panel`: none on the selected row, which
@@ -355,8 +368,12 @@ share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) ->
 fn lit_hover(model: Model, panel: String) -> Int | () =
     if model.hover != () && model.hover.place == panel && model.hover.index != model.at[panel] => model.hover.index else => ()
 
+// Is `panel` the one the keys go to? The Notebook's list is not while a
+// note beside it is written.
+fn has_the_keys(model: Model, panel: String) -> Bool = model.focus == panel && !(panel == "notebook" && model.mode == "notebook" && model.notebook.editor != ())
+
 fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
-    let focused = model.focus == panel
+    let focused = has_the_keys(model, panel)
     if panel == "chart" => {
         let symbol = selected_symbol(model) ?? model.chart_symbol
         return draw_chart_panel(model, symbol, (width, height), false)
@@ -367,7 +384,7 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
         return framed(panel_key(panel), title, [], (width, height), focused, body, { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" })
     }
     let rows = model.rows[panel] ?? []
-    let list_rows = max(1, height - FRAME_ROWS)
+    let list_rows = list_rows_in(model, panel, height)
     let top = (model.tops ?? #{})[panel] ?? 0
     let at = model.at[panel] ?? 0
     let row_width = framed_row_width(width) - MARKER_WIDTH
@@ -375,15 +392,18 @@ fn build_panel(model: Model, panel: String, width: Int, height: Int) -> Map = {
     let shown = if len(rows) == 0 => rich([(empty_words(model, panel), "muted")], { key: panel + ":empty", truncate: "end" })
         else if focused => focused_list(panel + ":rows", len(rows), (index) => lit_if(hovered == index && index != at, panel_row(model, panel, rows[index], row_width), row_width), at, panel_rows_key(model, panel, width, height))
         else => list_body(panel + ":rows", map(top..min(len(rows), top + list_rows), (index) => lit_if(hovered == index, [("  ", ())] + quieted(panel_row(model, panel, rows[index], row_width)), row_width + MARKER_WIDTH)), row_width + MARKER_WIDTH)
+    let peek = if panel == "notebook" && model.mode != "notebook" => note_peek(model, framed_row_width(width), height - FRAME_ROWS - list_rows) else => []
+    let body = if len(peek) == 0 => shown else => column([box({ key: "notebook:list", height: list_rows, width: "fill" }, [shown])] + map(enumerate(peek), ((index, spans)) => rich(spans, { key: "notebook:peek:" + to_string(index), width: framed_row_width(width), truncate: "end" })), { key: "notebook:stack", width: "fill" })
     let title = panel_title(model, panel, focused) + map(panel_tab_entries(model, panel, width), (entry) => entry[0])
     let options = { context: panel, label: PANEL_TITLES[panel], on_click: "panel.click", on_drag: "split.drag", on_right_click: "menu.open", on_hover: "pointer.hover" }
-    framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, shown, options)
+    framed(panel_key(panel), title, panel_facts(model, panel, max(0, width - spans_width(title) - FACTS_MARGIN)), (width, height), focused, body, options)
 }
 
 fn panel_row(model: Model, panel: String, entry: Row, width: Int) -> [(String, Any)] =
     if panel == "today" => today_row(model, entry, width)
     else if panel == "topics" => topics_row(model, entry, width)
-    else if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width) else => row_content(model, panel, entry, width)
+    else if panel == "markets" && model.market_tab != "list" => market_tab_row(model, entry, width)
+    else if panel == "notebook" => note_row(model, entry, width) else => row_content(model, panel, entry, width)
 
 // The columns a list's marker takes: "› " on the selected row.
 let MARKER_WIDTH = 2
@@ -646,7 +666,7 @@ let STATUS_GAP = 3
 // Less room than this says nothing of the status.
 let LEAST_STATUS = 12
 
-fn command_prompt(model: Model) -> String = if is_note_purpose(model.command_purpose) => note_prompt(model) else if is_todo_note(model.command_purpose) => "Note " else if is_topic_purpose(model.command_purpose) => topic_prompt(model) else => match model.command_purpose {
+fn command_prompt(model: Model) -> String = if is_todo_note(model.command_purpose) => "Note " else if is_topic_purpose(model.command_purpose) => "Topic " else => match model.command_purpose {
     "symbol" => "Add symbol ",
     "highlight-note" => "Note ",
     _ => ": ",
@@ -699,7 +719,7 @@ fn draw_reader(model: Model, width: Int, height: Int) -> Map = {
         draw_view_strip(model, width),
         with_prefix_panel(model, box({ key: "reader:place", dir: "row", pad: [0, margin], width: "fill", height: max(1, height - CHROME_ROWS) }, [framed_page]), width, max(1, height - CHROME_ROWS)),
         listening_for_key(model, bottom_line(model, width)),
-    ] + draw_tour(model) + draw_help(model, width, height))
+    ] + draw_tour(model) + draw_help(model, width, height) + draw_quick_note(model))
 }
 
 // Over a page that shows in part: that the rest is coming, or why it

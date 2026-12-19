@@ -40,6 +40,7 @@ share fn empty_words(model: Model, panel: String) -> String = problem_words(mode
         else if !any(model.feeds, (feed) => feed.kind == "headline") => "No headline sources yet. Press g o to pick some." else => "Headlines arrive with the next refresh.",
     "markets" => "No symbols yet. Press a to add one.",
     "todos" => "Nothing due. Press a to add one.",
+    "notebook" => if (model.filters.notebook ?? "") == "" => "No notes yet. ctrl+n writes one, from any view." else => "No note has those words.",
     _ => "",
 }
 

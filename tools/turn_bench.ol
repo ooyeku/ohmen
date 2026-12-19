@@ -88,11 +88,11 @@ fn measured(runtime_in, name: String, chords: [String], rounds: Int) = {
 let ACTIONS = [
     ("hn j and k", ["j", "j", "j", "k", "k", "k"], 15),
     ("tab between panels", ["tab"], 20),
-    ("feeds j and k", ["3", "j", "j", "j", "k", "k", "k"], 12),
+    ("feeds j and k", ["6", "j", "j", "j", "k", "k", "k"], 12),
     ("feeds page down and up", ["ctrl+d", "ctrl+u"], 10),
     ("open and back", ["enter", "h"], 6),
     ("zoom", ["z"], 10),
-    ("markets j and k", ["4", "j", "j", "k", "k"], 10),
+    ("markets j and k", ["3", "j", "j", "k", "k"], 10),
     ("open a symbol's page", ["enter", "esc"], 6),
     ("symbol page cursor", ["enter", ".", ",", ".", ",", ".", ",", ".", ",", "esc"], 3),
     ("symbol page j and up", ["enter", "j", "up", "j", "up", "esc"], 3),
@@ -101,6 +101,7 @@ let ACTIONS = [
     ("today's tabs", ["]"], 12),
     ("open Topics", ["g", "w", "esc"], 6),
     ("topics j and k", ["g", "w", "enter", "j", "j", "j", "k", "k", "k"], 5),
+    ("write a quick note", ["ctrl+n", "a", "enter", "b", "c", " ", "d", "up", "down", "esc"], 5),
 ]
 
 // In the System view, with the machine sampled.

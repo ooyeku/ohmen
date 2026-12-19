@@ -17,7 +17,7 @@ share type CommandBox = { input: Map, at: Int }
 share type Command = { label: String, keys: String, msg: Any, view: String }
 
 // The keys of what opens over the screen do nothing from here.
-let LEFT_OUT = ["dialog", "help", "input", "picker", "find", "themes", "tour", "views", "views:dialog", "prefix", "commands", "reader:mark"]
+let LEFT_OUT = ["dialog", "help", "input", "picker", "find", "themes", "tour", "views", "views:dialog", "prefix", "commands", "reader:mark", "note", "note:title", "note:body"]
 
 let VIEW_COMMANDS: [Command] = map(DEFAULT_VIEWS, (name) => { label: "Go to " + view_named(name).title, keys: "", msg: { tag: "go", arg: name }, view: name })
 
@@ -25,6 +25,7 @@ let VIEW_COMMANDS: [Command] = map(DEFAULT_VIEWS, (name) => { label: "Go to " + 
 fn view_opened(msg: Any) -> String = match msg.tag {
     "system.open" => "system",
     "topics.open" => "topics",
+    "notebook.open" => "notebook",
     _ => "",
 }
 

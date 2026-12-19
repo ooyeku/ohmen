@@ -16,7 +16,7 @@ share type Place = {
     focus: String,
     search_query: String | (),
     symbol: String | (),
-    // which of a view's pages: the to-do worked on
+    // which of a view's pages: the to-do worked on, the note open
     page: String | (),
     reader: Any,
     selected: Map<String, Any>,
@@ -40,6 +40,7 @@ share fn place_identity(place: Place) -> [String | ()] = match place.view {
     "detail" => ["detail", place.symbol],
     "recent" => ["recent"],
     "system" => ["system"],
+    "notebook" => ["notebook"],
     "work" => ["work", place.page],
     "today" => ["today", place.page],
     "topics" => ["topics", place.page],

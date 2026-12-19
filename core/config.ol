@@ -14,6 +14,7 @@ share type Config = {
     layout: String,
     views: [String],
     open_command: String,
+    notes_dir: String,
     hn: { tabs: [String], stories: Int, refresh_minutes: Int },
     feeds: { refresh_minutes: Int },
     headlines: { enabled: Bool, stories_a_group: Int, refresh_minutes: Int },
@@ -34,7 +35,7 @@ share let THEMES = ["auto", "ink", "paper", "terminal"]
 share let LAYOUTS = ["overview", "reading", "markets", "focus", "today"]
 
 /// Every view, in the order they start in: the first is 0.
-share let DEFAULT_VIEWS = ["today", "hn", "headlines", "feeds", "markets", "todos", "system", "topics"]
+share let DEFAULT_VIEWS = ["today", "notebook", "todos", "markets", "hn", "headlines", "feeds", "topics", "system"]
 
 /// The feeds a first run follows, so the Feeds panel is not empty; the
 /// reader replaces them with `ohmen import feeds.opml` or `:feed`.
@@ -78,10 +79,14 @@ layout = \"overview\"
 
 # The views, in order: the first is 0 on the keyboard, the next 1. One
 # left out is hidden; / still finds it. g v changes this inside ohmen.
-views = [\"today\", \"hn\", \"headlines\", \"feeds\", \"markets\", \"todos\", \"system\", \"topics\"]
+views = [\"today\", \"notebook\", \"todos\", \"markets\", \"hn\", \"headlines\", \"feeds\", \"topics\", \"system\"]
 
 # The command that opens a link. Empty: `open` on macOS, `xdg-open` elsewhere.
 open_command = \"\"
+
+# The folder the notebook keeps its notes in, a Markdown file each. Empty:
+# notes, in ohmen's data folder (~/.local/share/ohmen).
+notes_dir = \"\"
 
 [hn]
 # Hacker News tabs, in order: top, best, new, ask, show, job.
@@ -282,6 +287,7 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
         layout: layout,
         views: views_setting(table.views)?,
         open_command: string_setting(table.open_command, "open_command", "")?,
+        notes_dir: string_setting(table.notes_dir, "notes_dir", "")?,
         hn: {
             tabs: string_list_setting(hn.tabs, "hn.tabs", ["top", "best", "new", "ask", "show"])?,
             stories: whole_setting(hn.stories, "hn.stories", 30, 5, 100)?,

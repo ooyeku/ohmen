@@ -4,7 +4,9 @@
 //! symbol, a to-do, a feed). Everywhere: / searches everything (Tab
 //! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
 //! r refreshes, u undoes, z zooms, L changes the layout, the digits reach
-//! the views in the order of the settings, h or Backspace goes back and l forward, g r lists
+//! the views in the order of the settings, ctrl+n writes a quick note over
+//! any view, N opens the Notebook and D the day's note, h or Backspace goes
+//! back and l forward, g r lists
 //! the recent places, ? shows the keys of the view you are in (tui/help.ol),
 //! q quits. The reader has its own
 //! moves (n the next thread, Enter folds one, c between the article and
@@ -24,8 +26,8 @@ use tui.model { is_page }
 // The list keys work in the panels ohmen draws (the dashboard, a zoomed
 // panel, the recent places) while no input is open.
 // The System panel is a summary, so they don't work there.
-let IN_A_LIST = (model) => model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.command_box == () && model.menu == () && model.gallery == ()
-    && (model.mode == "recent" || is_page(model.mode) || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
+let IN_A_LIST = (model) => model.notebook.quick == () && (model.mode != "notebook" || model.notebook.editor == ()) && model.command == () && model.filter == () && model.splash == () && model.tour == () && model.find_box == () && model.command_box == () && model.menu == () && model.gallery == ()
+    && (model.mode == "recent" || model.mode == "notebook" || is_page(model.mode) || ((model.mode == "dashboard" || model.mode == "zoom") && model.focus != "system"))
 
 // Back with Esc only when there is somewhere to go back to, so Esc on
 // the dashboard does nothing (and never quits).
@@ -124,7 +126,7 @@ let BOUND_KEYS = [
     hinted(key(["p"], "Pick the peers", "picker.open:peers", { when: "detail:peers" }), "peers", 4),
     hinted(key([",", "shift+up"], "The note above", "note.move:-1", { when: "detail:notes" }), "note", 3),
     hinted(key([".", "shift+down"], "The note below", "note.move:1", { when: "detail:notes" }), "note", 3),
-    hinted(key(["enter"], "Change the note", "note.change", { when: "detail:notes" }), "change", 4),
+    hinted(key(["enter"], "Open the note in the Notebook", "note.change", { when: "detail:notes" }), "open", 4),
     hinted(key(["x", "delete"], "Delete the note (u brings it back)", "note.delete", { when: "detail:notes" }), "delete", 5),
     hinted(key([",", "shift+up"], "The filing above", "filing.move:-1", { when: "detail:filings" }), "filing", 3),
     hinted(key([".", "shift+down"], "The filing below", "filing.move:1", { when: "detail:filings" }), "filing", 3),
@@ -152,6 +154,52 @@ let BOUND_KEYS = [
     key(["K"], "Move the star up", "market.move:-1", { when: "markets" }),
     key(["d", "-"], "Remove the symbol (u brings it back)", "market.remove", { when: "markets" }),
     key(["p"], "Open the Markets layout on this chart", "market.pin", { when: "markets" }),
+
+    hinted(key(["enter"], "Open the note to write in it", "read", { when: "notebook" }), "write", 2),
+    hinted(key(["a"], "New note", "notebook.new", { when: "notebook" }), "add", 3),
+    hinted(key(["p"], "Pin the note to the top, or unpin it", "note.pin", { when: "notebook" }), "pin", 4),
+    key(["e"], "Change the title", "note.rename", { when: "notebook" }),
+    hinted(key(["d", "x", "delete"], "Delete the note (u brings it back)", "note.delete", { when: "notebook" }), "delete", 5),
+    hinted(key(["o"], "Open what the note is about, or its first link", "note.follow", { when: "notebook" }), "its link", 6),
+    key(["y"], "Copy the note's text", "note.copy", { when: "notebook" }),
+    hinted(key(["/"], "Search everything, the notes' text too (ctrl+f filters the list)", "find.open", { when: "notebook" }), "search", 7),
+
+    // a note being written, in the Notebook or over another view
+    hinted(key(["esc"], "Back to where you were (it is saved as you type)", "note.close", { when: "note" }), "close", 1),
+    hinted(key(["tab", "shift+tab"], "From the title to the text, or back", "note.part", { when: "note" }), "title or text", 2),
+    hinted(key(["ctrl+l"], "Link the note to the story, symbol or topic you came from, or unlink it", "note.link", { when: "note" }), "link", 3),
+    hinted(key(["ctrl+o"], "Open what it is about, or the link on the line", "note.follow", { when: "note" }), "open link", 4),
+    key(["ctrl+c"], "Copy what is selected; with nothing selected, save and quit", "note.copy_or_quit", { when: "note" }),
+    key(["enter", "down"], "To the text", "note.part:body", { when: "note:title" }),
+    key(["enter"], "New line; in a list, its next item", "note.edit:newline", { when: "note:body" }),
+    hinted(key(["ctrl+z", "ctrl+_"], "Undo in this note", "note.edit:undo", { when: "note:body" }), "undo", 5),
+    key(["ctrl+y"], "Put back what was undone", "note.edit:redo", { when: "note:body" }),
+    key(["up"], "Up a line", "note.edit:up", { when: "note:body", hidden: true }),
+    key(["down"], "Down a line", "note.edit:down", { when: "note:body", hidden: true }),
+    key(["left", "ctrl+b"], "Left", "note.edit:left", { when: "note:body", hidden: true }),
+    key(["right", "ctrl+f"], "Right", "note.edit:right", { when: "note:body", hidden: true }),
+    key(["backspace", "ctrl+h"], "Delete back", "note.edit:backspace", { when: "note:body", hidden: true }),
+    key(["delete", "ctrl+d"], "Delete on", "note.edit:delete", { when: "note:body", hidden: true }),
+    key(["home", "ctrl+a"], "Start of the line", "note.edit:home", { when: "note:body" }),
+    key(["end", "ctrl+e"], "End of the line", "note.edit:end", { when: "note:body" }),
+    key(["alt+left", "ctrl+left", "alt+b"], "A word back", "note.edit:word_left", { when: "note:body" }),
+    key(["alt+right", "ctrl+right", "alt+f"], "A word on", "note.edit:word_right", { when: "note:body" }),
+    key(["ctrl+home", "alt+up"], "Start of the note", "note.edit:top", { when: "note:body" }),
+    key(["ctrl+end", "alt+down"], "End of the note", "note.edit:bottom", { when: "note:body" }),
+    key(["pageup"], "Page up", "note.edit:page_up", { when: "note:body" }),
+    key(["pagedown"], "Page down", "note.edit:page_down", { when: "note:body" }),
+    key(["shift+left"], "Select with shift and the arrows, or drag", "note.edit:select_left", { when: "note:body" }),
+    key(["shift+right"], "Select on", "note.edit:select_right", { when: "note:body", hidden: true }),
+    key(["shift+up"], "Select up", "note.edit:select_up", { when: "note:body", hidden: true }),
+    key(["shift+down"], "Select down", "note.edit:select_down", { when: "note:body", hidden: true }),
+    key(["shift+home"], "Select to the line's start", "note.edit:select_home", { when: "note:body", hidden: true }),
+    key(["shift+end"], "Select to its end", "note.edit:select_end", { when: "note:body", hidden: true }),
+    key(["alt+shift+left", "ctrl+shift+left"], "Select a word back", "note.edit:select_word_left", { when: "note:body", hidden: true }),
+    key(["alt+shift+right", "ctrl+shift+right"], "Select a word on", "note.edit:select_word_right", { when: "note:body", hidden: true }),
+    key(["ctrl+w", "alt+backspace"], "Delete the word before", "note.edit:kill_word", { when: "note:body" }),
+    key(["alt+d"], "Delete the word after", "note.edit:kill_word_right", { when: "note:body" }),
+    key(["ctrl+u"], "Delete to the line's start", "note.edit:kill_start", { when: "note:body" }),
+    key(["ctrl+k"], "Delete to the line's end", "note.edit:kill_end", { when: "note:body" }),
 
     hinted(key(["enter"], "The System view: graphs, cores and the processes", "system.open", { when: "system" }), "open", 2),
 
@@ -199,7 +247,7 @@ let BOUND_KEYS = [
     key(["left"], "On a topic's page, the topic before", "topics.step:-1", { when: "topics" }),
     key(["right"], "The one after", "topics.step:1", { when: "topics" }),
     hinted(key(["a"], "Follow a word, a phrase or an industry", "topics.add", { when: "topics" }), "add", 5),
-    key(["e"], "Change the industry or the note; on Saved, the tags", "topics.change", { when: "topics" }),
+    key(["e"], "Change the industry, or open the note; on Saved, the tags", "topics.change", { when: "topics" }),
     key(["d"], "Drop the topic or the note", "topics.drop", { when: "topics" }),
     hinted(key(["n"], "Write a note on the topic", "topics.note", { when: "topics" }), "note", 6),
     key(["v"], "On Saved: to read, finished, highlights, symbol notes, what you read", "saved.show", { when: "topics" }),
@@ -236,18 +284,18 @@ let BOUND_KEYS = [
     hinted(key(["esc"], "Cancel, or clear the filter", "input.escape", { when: "input" }), "cancel", 1),
 
     hinted(key(["enter"], "Pick it, or take it off", "picker.choose", { when: "picker" }), "add or remove", 1),
-    hinted(key(["down", "ctrl+n"], "Next", "picker.move:1", { when: "picker" }), "move", 2),
-    hinted(key(["up", "ctrl+p"], "Previous", "picker.move:-1", { when: "picker" }), "move", 2),
+    hinted(key(["down"], "Next", "picker.move:1", { when: "picker" }), "move", 2),
+    hinted(key(["up"], "Previous", "picker.move:-1", { when: "picker" }), "move", 2),
     hinted(key(["esc"], "Close the picker", "picker.close", { when: "picker" }), "close", 3),
     hinted(key(["enter"], "Open it (a recent search: search it again)", "find.pick", { when: "find" }), "open", 1),
-    hinted(key(["down", "ctrl+n"], "Next", "find.move:1", { when: "find" }), "move", 2),
-    hinted(key(["up", "ctrl+p"], "Previous", "find.move:-1", { when: "find" }), "move", 2),
+    hinted(key(["down"], "Next", "find.move:1", { when: "find" }), "move", 2),
+    hinted(key(["up"], "Previous", "find.move:-1", { when: "find" }), "move", 2),
     hinted(key(["tab"], "Filter the panel by these words instead", "find.narrow", { when: "find" }), "narrow", 4),
     hinted(key(["esc"], "Close the search", "find.close", { when: "find" }), "close", 3),
 
     hinted(key(["enter"], "Run it", "commands.run", { when: "commands" }), "run", 1),
-    hinted(key(["down", "ctrl+n"], "Next", "commands.move:1", { when: "commands" }), "move", 2),
-    hinted(key(["up", "ctrl+p"], "Previous", "commands.move:-1", { when: "commands" }), "move", 2),
+    hinted(key(["down"], "Next", "commands.move:1", { when: "commands" }), "move", 2),
+    hinted(key(["up"], "Previous", "commands.move:-1", { when: "commands" }), "move", 2),
     hinted(key(["esc"], "Close the commands", "commands.close", { when: "commands" }), "close", 3),
 
     hinted(key(["down", "j"], "Next theme (the screen shows it)", "themes.move:1", { when: "themes" }), "move", 1),
@@ -259,7 +307,13 @@ let BOUND_KEYS = [
     hinted(key(["left", "h", "p"], "The tour's card before", "tour.previous", { when: "tour" }), "back", 2),
     hinted(key(["esc", "q"], "Close the tour", "tour.close", { when: "tour" }), "close", 3),
 
-    hinted(key(["/"], "Search everything: stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
+    hinted(key(["/"], "Search everything: notes, stories, feeds, headlines, to-dos, symbols", "find.open"), "search", 8),
+    hinted(key(["ctrl+n"], "New note, over whatever is on screen (esc keeps it)", "note.quick"), "new note", 4),
+    // a dialog holds the keys, so each has it too
+    key(["ctrl+n"], "New note, over the dialog", "note.quick", { when: "dialog", hidden: true }),
+    key(["ctrl+n"], "New note", "note.quick", { when: "prefix", hidden: true }),
+    key(["N"], "Open the Notebook: every note", "notebook.open"),
+    key(["D"], "The day's note, made if there is none", "note.day"),
     key(["ctrl+p"], "Every command by name", "commands.open"),
     key(["ctrl+f"], "Filter this panel", "filter.start"),
     key([":"], "Command line", "command.open"),

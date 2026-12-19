@@ -24,6 +24,7 @@ share let SEARCH_SCOPES = #{
     "hn:": ["hn"],
     "feed:": ["feed", "headline"],
     "todo:": ["todo"],
+    "note:": ["note"],
     "$": ["symbol"],
 }
 
@@ -192,6 +193,7 @@ share fn ranked(candidates: [Candidate], query: SearchQuery, limit: Int) -> [Fou
 share let SEARCH_GROUPS = [
     ("view", "Go to"),
     ("topic", "Topics"),
+    ("note", "Notes"),
     ("saved", "Saved"),
     ("hn", "Hacker News"),
     ("feed", "Feeds"),

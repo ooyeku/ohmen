@@ -36,6 +36,8 @@ type Binding = { index: Int, binding: Map, context: String, chords: [String], bu
 let GLOBAL_CONTEXT = "global"
 let PREDICATE_PREFIX = "when#"
 let HELP_VERB = "keys"
+// Said on every line but a dialog's, before "? keys".
+let NOTE_VERB = "new note"
 let HINT_GAP = "   "
 let KEY_STYLE = { fg: "accent", bold: true }
 let VERB_STYLE = "muted"
@@ -81,6 +83,7 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 /// places, or the focused panel; then Heddle's overlay.
 share fn focus_contexts(model: Model) -> [String] = {
     let focused = if is_prefix_shown(model) => ["prefix"]
+        else if model.notebook.quick != () => ["dialog", "note", "note:" + model.notebook.quick.part]
         else if model.help != () => ["dialog", "help"] + (if model.help_pages > 1 => ["help:pages"] else => [])
         else if model.setup != () => setup_contexts(model)
         else if model.tour != () => ["dialog", "tour", "button"]
@@ -97,6 +100,7 @@ share fn focus_contexts(model: Model) -> [String] = {
             "system" => if model.system.stopping != () || model.system.detail_pid != () || model.menu != () => ["dialog", "button"] else => ["system:page"],
             "recent" => ["recent"],
             "work" => ["work"],
+            "notebook" => if model.menu != () => ["dialog", "button"] else if model.notebook.editor == () => ["notebook"] else => ["note", "note:" + model.notebook.editor.part],
             _ => if model.menu != () => ["dialog", "button"] else => [model.focus],
         }
     if model.overlay == () => focused else => focused + ["overlay", model.overlay]
@@ -106,7 +110,7 @@ fn is_prefix_shown(model: Model) -> Bool = model.prefix != () && model.prefix.is
 
 // One of ohmen's dialogs is open; each is modal.
 fn has_modal_dialog(model: Model) -> Bool =
-    model.help != () || model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.command_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
+    model.notebook.quick != () || model.help != () || model.setup != () || model.tour != () || model.view_choices != () || model.gallery != () || model.find_box != () || model.command_box != () || model.menu != () || model.market.picker != () || model.market.is_explaining || model.system.detail_pid != () || model.system.stopping != ()
 
 /// The contexts Heddle tries a key in while `model` is on screen,
 /// innermost first, ending with each predicate that holds and `global`.
@@ -163,9 +167,10 @@ share fn hints_for(model: Model) -> [Hint] = {
         else => hints + [{ chords: [chord], verb: hint.verb, rank: hint.rank, msg: if entry.builtin => () else => entry.binding.msg }]
     })
     // In the help itself ? only closes it, and where you type it is a letter.
-    let help = if model.help != () || model.overlay != () || model.find_box != () || model.command_box != () || model.market.picker != () => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
-    let ranked = col.sort_by(filter(found, (hint) => hint.verb != HELP_VERB), (hint) => hint.rank)
-    col.sort_by(take(merged_by_verb(ranked), MOST_HINTS), place_of) + help
+    let help = if model.help != () || model.overlay != () || model.find_box != () || model.command_box != () || model.market.picker != () || is_writing(model) => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
+    let note = if modal => [] else => filter(found, (hint) => hint.verb == NOTE_VERB)
+    let ranked = col.sort_by(filter(found, (hint) => !contains([HELP_VERB, NOTE_VERB], hint.verb)), (hint) => hint.rank)
+    col.sort_by(take(merged_by_verb(ranked), MOST_HINTS), place_of) + note + help
 }
 
 // Every line reads the same way: how to move, what Enter does, the keys
@@ -186,7 +191,10 @@ fn has_buttons(model: Model) -> Bool = model.help == () && last(focus_contexts(m
 fn is_in_a_box(model: Model) -> Bool =
     model.help == () && (model.find_box != () || model.command_box != () || model.market.picker != ())
 
-fn is_typing(model: Model) -> Bool = model.command != () || model.filter != () || is_in_a_box(model)
+// A note is being written.
+fn is_writing(model: Model) -> Bool = model.notebook.quick != () || model.mode == "notebook" && model.notebook.editor != ()
+
+fn is_typing(model: Model) -> Bool = model.command != () || model.filter != () || is_in_a_box(model) || is_writing(model)
 
 /// The hints as spans in `width` cells: the highest ranks dropped until
 /// they fit, "? keys" kept.

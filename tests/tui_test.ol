@@ -103,6 +103,9 @@ let STUBS = #{
     "setup.found": run_task,
     "find.found": run_task,
     "opened": Ok(""),
+    // the notes folder is only read and written where a test has one
+    "notes.read": "pending",
+    "note.saved": "pending",
 }
 
 fn started(size = (120, 40)) = drive(PROGRAM, #{ "size": size, "effects": STUBS }) |> settle()
@@ -132,7 +135,7 @@ fn tag_of_message(message) = if typeof(message) == "String" => str.split(message
 
 
 // A symbol's page, opened from the Markets list on its first symbol.
-fn market_page(screen) = screen |> press("4") |> press("enter") |> settle()
+fn market_page(screen) = screen |> press("3") |> press("enter") |> settle()
 
 test "the program passes Heddle's boot check" {
     assert_eq(boot_check(PROGRAM), [])
@@ -291,7 +294,7 @@ test "a layout change and a zoom are places; g r lists them to jump back" {
 
 test "Enter on a symbol opens its chart, ] fetches a longer range, Esc returns" {
     // The fixture answers every symbol with Apple's chart, kept as AAPL.
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let apple_row = first(filter(0..len(markets.model().rows.markets), (index) => markets.model().rows.markets[index].id == "AAPL"))
     let detail = fold(0..apple_row, markets, (screen, unused) => screen |> press("j")) |> press("enter")
     assert_eq(detail.model().mode, "detail")
@@ -303,7 +306,7 @@ test "Enter on a symbol opens its chart, ] fetches a longer range, Esc returns" 
 
 test "a in Markets adds a symbol, never a to-do; it shows at once and its quote comes" {
     // Ola's first try: Markets focused, a, a ticker, Enter. It made a to-do.
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let typed = markets |> press("a") |> type("apple")
     assert_eq(typed.model().command_purpose, "symbol")
     let suggested = typed |> advance(300) |> settle()
@@ -322,7 +325,7 @@ test "a in Markets adds a symbol, never a to-do; it shows at once and its quote 
 }
 
 test "a ticker typed and entered before the suggestions is looked up; a wrong one is named" {
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let unknown = markets |> press("+") |> type("ZZZQ") |> press("enter") |> settle()
     assert(!contains(unknown.model().watchlist, "ZZZQ"))
     assert_eq(unknown.model().notice, "Yahoo knows no symbol ZZZQ")
@@ -342,12 +345,12 @@ test ":add names what it adds; a in Hacker News adds nothing" {
     let nothing = screen |> press("a")
     assert_eq(nothing.model().command, ())
     assert_eq(nothing.model().todos, [])
-    let feed_prompt = screen |> press("3") |> press("a")
+    let feed_prompt = screen |> press("6") |> press("a")
     assert(str.contains(feed_prompt.text(), "add feed"))
 }
 
 test "f stars a symbol to the top, J and K order the stars, d removes and u brings it back" {
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let rows = (screen) => map(filter(screen.model().rows.markets, (row) => row.kind == "quote"), (row) => row.id)
     let last_symbol = last(rows(markets))
     let starred = markets |> press("G") |> press("f")
@@ -460,13 +463,13 @@ test "the opening mark plays, ends by itself, and any key skips it" {
 test "Tab and the digits move between panels" {
     let screen = started()
     assert_eq((screen |> press("tab")).focused(), "panel:headlines")
-    assert_eq((screen |> press("3")).focused(), "panel:feeds")
-    assert_eq((screen |> press("5")).focused(), "panel:todos")
+    assert_eq((screen |> press("6")).focused(), "panel:feeds")
+    assert_eq((screen |> press("2")).focused(), "panel:todos")
 }
 
 test "a to-do is captured from the command line and undone with u" {
     // a adds what the focused panel holds: in To-dos, a to-do.
-    let added = started() |> press("5") |> press("a") |> type("call the dentist tomorrow !1") |> press("enter")
+    let added = started() |> press("2") |> press("a") |> type("call the dentist tomorrow !1") |> press("enter")
     let todos = added.model().todos
     assert_eq(len(todos), 1)
     assert_eq(todos[0].title, "call the dentist")
@@ -517,7 +520,7 @@ test "a feed entry whose link is on Hacker News is shown there only" {
 test "papers have a tab of their own, and stay out of All" {
     let paper = new_item({ id: "feed:https://rss.arxiv.org/rss/cs.HC#1", kind: "feed", title: "A study of terminals", url: "https://arxiv.org/abs/1", folder: "Research", time: NOW, seen_at: NOW })
     let boot = { ...TEST_BOOT, items: [paper], feeds: TEST_BOOT.feeds + [new_stored_feed({ url: "https://rss.arxiv.org/rss/cs.HC", folder: "Research", next_at: NOW + 9000 })] }
-    let screen = drive(ohmen_program(boot), #{ "size": (180, 45), "effects": STUBS }) |> settle() |> press("3")
+    let screen = drive(ohmen_program(boot), #{ "size": (180, 45), "effects": STUBS }) |> settle() |> press("6")
     let shown = (driver) => any(driver.model().rows.feeds, (row) => row.id == paper.id)
     assert(!shown(screen))
     let research = screen |> press("[")
@@ -534,7 +537,7 @@ test "a wrong setting is named on the status bar" {
 
 test "the screens hold at every size" {
     let screen = started()
-    let problems = sweep_report(PROGRAM, [screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("5") |> press("a"), screen |> press("4") |> press("a") |> type("apple") |> advance(300) |> settle(), screen |> press("g s") |> settle(), screen |> press("g s") |> settle() |> press("enter") |> settle()])
+    let problems = sweep_report(PROGRAM, [screen, screen |> press("enter") |> settle(), screen |> press("?"), screen |> press("2") |> press("a"), screen |> press("3") |> press("a") |> type("apple") |> advance(300) |> settle(), screen |> press("g s") |> settle(), screen |> press("g s") |> settle() |> press("enter") |> settle()])
     assert_eq(map(take(problems, 5), (problem) => `${show(problem.size)} ${problem.kind}: ${problem.detail}`), [])
 }
 
@@ -583,14 +586,14 @@ test "every hint on the bottom line names a key that works where it shows" {
     let screen = started_hearing((180, 45))
     let places = [
         ("hacker news", screen),
-        ("headlines", screen |> press("2")),
-        ("feeds", screen |> press("3")),
-        ("markets", screen |> press("4")),
-        ("to-dos", screen |> press("5")),
+        ("headlines", screen |> press("5")),
+        ("feeds", screen |> press("6")),
+        ("markets", screen |> press("3")),
+        ("to-dos", screen |> press("2")),
         ("zoom", screen |> press("z")),
         ("reader", screen |> press("enter") |> settle()),
         ("symbol page", market_page(screen)),
-        ("add a symbol", screen |> press("4") |> press("a")),
+        ("add a symbol", screen |> press("3") |> press("a")),
         ("command", screen |> press(":")),
         ("search", screen |> press("/")),
         ("commands", screen |> press("ctrl+p")),
@@ -598,7 +601,7 @@ test "every hint on the bottom line names a key that works where it shows" {
         ("help", screen |> press("?")),
         ("tour", screen |> press("g t")),
         ("recent places", screen |> press("g r")),
-        ("system panel", screen |> press("6")),
+        ("system panel", screen |> press("8")),
         ("system view", screen |> press("g s") |> settle()),
         ("process detail", screen |> press("g s") |> settle() |> press("enter") |> settle()),
         ("stop a process", screen |> press("g s") |> settle() |> press("x")),
@@ -628,7 +631,7 @@ test "? opens the help on the view you are in, and closing it goes back there" {
     let screen = started((180, 45))
     let page = market_page(screen)
     let places = [
-        ("hn", screen), ("headlines", screen |> press("2")), ("feeds", screen |> press("3")), ("markets", screen |> press("4")), ("todos", screen |> press("5")), ("system", screen |> press("6")),
+        ("hn", screen), ("headlines", screen |> press("5")), ("feeds", screen |> press("6")), ("markets", screen |> press("3")), ("todos", screen |> press("2")), ("system", screen |> press("8")),
         ("system", screen |> press("g s") |> settle()), ("system", screen |> press("g s") |> settle() |> press("enter") |> settle()), ("reader", screen |> press("enter") |> settle()),
         ("chart", page), ("chart", page |> press("w")), ("symbol", page |> press("3") |> settle()), ("symbol", page |> press("6") |> settle()),
         ("general", screen |> press("g r")), ("dialogs", screen |> press("g t")), ("dialogs", screen |> press("g c")),
@@ -642,14 +645,14 @@ test "? opens the help on the view you are in, and closing it goes back there" {
             assert_eq((index, closed.model().help, closed.model().mode, focused(closed)), (index, (), at.model().mode, focused(at)))
         }
     }
-    assert_eq((screen |> press("4") |> press("a") |> press("?")).model().help, (), "where you type, ? is a letter")
+    assert_eq((screen |> press("3") |> press("a") |> press("?")).model().help, (), "where you type, ? is a letter")
 }
 
 test "the help shows one view at a time, and its keys stay in it" {
     use tui.help { help_tabs }
     let chart = market_page(started((180, 45))) |> press("?")
     assert(str.contains(chart.text(), "Measure from the cursor") && !str.contains(chart.text(), "Sort by CPU"))
-    let system = chart |> press("6")
+    let system = chart |> press("8")
     assert(str.contains(system.text(), "Sort by CPU") && !str.contains(system.text(), "Measure from the cursor"))
     for tab in help_tabs(default_config().views) { assert_eq((chart |> press(tab.digit)).model().help, tab.name) }
     assert_eq(map(["right", "tab", "left", "shift+tab"], (chord) => (chart |> press(chord)).model().help), ["general", "general", "symbol", "symbol"])
@@ -675,7 +678,7 @@ test "every key is on some tab of the help, and a long tab scrolls to its end" {
     for tab in help_tabs(default_config().views) {
         let first_page = fold([tab.digit], started((80, 24)) |> press("?"), (screen, digit) => if tab.name == "general" => screen |> press("e") else => screen |> press(digit))
         let count = first_page.model().help_pages
-        assert(count <= (if tab.name == "dialogs" => 6 else => 3), `${tab.name} has ${count} pages`)
+        assert(count <= (if tab.name == "dialogs" => 6 else if tab.name == "notebook" => 4 else => 3), `${tab.name} has ${count} pages`)
         let pages = fold(1..count, [first_page], (all, unused) => all + [last(all) |> press("space")])
         let words = str.join(map(pages, (page) => page.text()), "\n")
         for group in help_groups(tab.name) { for (keys, does) in group.rows { assert(str.contains(words, first(str.split(first(str.split(first(str.split(first(str.split(does, ": ")), ", ")), "; ")), " (")) |> str.substring(0, 30)), does) } }
@@ -814,15 +817,18 @@ test "a note is kept on its day with its price, changed, deleted and brought bac
     let page = market_page(started((180, 45)))
     let symbol = page.model().detail_symbol
     let notes_in = (app) => map(app.model().market.notes[symbol] ?? [], (note) => note.words)
-    let noted = page |> press(",") |> press(",") |> press("n") |> type("sold half") |> press("enter") |> settle()
+    let noted = page |> press(",") |> press(",") |> press("n") |> type("sold half") |> press("esc") |> settle()
     let drawing = noted.model().market.drawing
     assert_eq(notes_in(noted), ["sold half"])
     assert_eq(noted.model().market.notes[symbol][0].price, drawing.quote.points[len(drawing.quote.points) - 2])
     assert(any(drawing.markers ?? [], (marker) => marker.sign == "N") || str.contains(noted.text(), "N"), "the chart marks it")
     let tab = noted |> press("6") |> settle()
     assert(str.contains(tab.text(), "sold half"))
-    let changed = tab |> press("enter") |> type(" at noon") |> press("enter") |> settle()
-    assert_eq(notes_in(changed), ["sold half at noon"])
+    // Enter has it in the Notebook, and Esc comes back to the page
+    let opened = tab |> press("enter")
+    assert_eq((opened.model().mode, focused(opened)), ("notebook", "note:body"))
+    let changed = opened |> press("tab") |> type(" at noon") |> press("esc") |> press("esc") |> settle()
+    assert_eq((notes_in(changed), changed.model().mode), (["sold half at noon"], "detail"))
     let deleted = changed |> press("x") |> settle()
     assert_eq((notes_in(deleted), notes_in(deleted |> press("u") |> settle())), ([], ["sold half at noon"]))
 }
@@ -862,7 +868,7 @@ test "the chart's cursor moves with , and . and the wheel, and lands where click
 }
 
 test "s sorts the list by move, by name, then back to your order, and remembers" {
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let symbols = (screen) => map(filter(screen.model().rows.markets, (row) => row.kind == "quote"), (row) => row.id)
     let by_move = markets |> press("s")
     assert_eq(by_move.model().market_sort, "change")
@@ -966,8 +972,8 @@ test "each panel's title starts with the digit that focuses it, at every width; 
     let screen = started((180, 45))
     // under the strip of views, which has the same words
     let in_the_panels = (words) => first(filter(map(2..45, (y) => (str.index_of(screen_line(screen, y), words), y)), (place) => place[0] != ()))
-    let (focused_x, focused_y) = in_the_panels("1 Hacker News")
-    let (other_x, other_y) = in_the_panels("2 Headlines")
+    let (focused_x, focused_y) = in_the_panels("4 Hacker News")
+    let (other_x, other_y) = in_the_panels("5 Headlines")
     let grid = cells(screen)
     // the focused digit is in the title's light; another's is quiet, not bold
     assert_eq(grid.st[focused_y][focused_x], grid.st[focused_y][focused_x - 1])
@@ -985,16 +991,17 @@ test "j in Hacker News leaves every other panel's memo inputs as they were" {
     }
 }
 
-// What screen row `y` shows in the first column: its text, and the
+// What screen row `y` shows in the column of Hacker News: its text, and the
 // style of every cell but a blank one (a space's colour shows nothing,
 // and Heddle may leave one there from before).
 fn row_cells(screen, y) = {
     use tui.plan { plan_columns }
     use heddle.lib.theme { style_bg }
-    let width = plan_columns(screen.model())[0].width
+    let plan = plan_columns(screen.model())
+    let (start, width) = (plan[0].width + 1, plan[1].width)
     let grid = cells(screen)
-    let characters = take(str.chars((screen_text(screen) |> str.lines())[y]), width)
-    str.join(characters, "") + show(map(0..len(characters), (x) => if characters[x] == " " => style_bg(grid.st[y][x]) else => grid.st[y][x]))
+    let characters = take(skip(str.chars((screen_text(screen) |> str.lines())[y]), start), width)
+    str.join(characters, "") + show(map(0..len(characters), (x) => if characters[x] == " " => style_bg(grid.st[y][start + x]) else => grid.st[y][start + x]))
 }
 
 test "the focused list keeps its rows only while they stay: read, saved, an age, the theme and a column's width show on the next frame" {
@@ -1026,16 +1033,16 @@ test "the gap between columns drags to resize them, kept per layout; = puts them
     let screen = started((180, 45))
     let before = map(plan_columns(screen.model()), (placed) => placed.width)
     let gutter_x = plan_columns(screen.model())[0].width
-    let dragged = screen |> drag((gutter_x, 10), (gutter_x - 12, 10))
+    let dragged = screen |> drag((gutter_x, 10), (gutter_x + 12, 10))
     let after = map(plan_columns(dragged.model()), (placed) => placed.width)
-    assert_eq(after[0], before[0] - 12)
-    assert_eq(after[1], before[1] + 12)
+    assert_eq(after[0], before[0] + 12)
+    assert_eq(after[1], before[1] - 12)
     // kept as shares: the same split at another width, the keys too
     let wider = dragged |> resize(200, 45)
-    assert(plan_columns(wider.model())[0].width < plan_columns(started((200, 45)).model())[0].width)
+    assert(plan_columns(wider.model())[0].width > plan_columns(started((200, 45)).model())[0].width)
     assert_eq(map(plan_columns((dragged |> press("=")).model()), (placed) => placed.width), before)
     let widened = screen |> press(">")
-    assert_eq(plan_columns(widened.model())[0].width, before[0] + 4)
+    assert_eq(plan_columns(widened.model())[1].width, before[1] + 4)
 }
 
 test "/ searches everything as you type, a typo too; Enter opens it and keeps the search" {
@@ -1071,9 +1078,8 @@ test "a scope narrows the search; Tab filters the panel instead; Esc closes" {
 test "the System panel sums up the machine; Enter opens the System view" {
     let screen = started((180, 45)) |> advance(1000)
     assert(str.contains(screen.text(), "System"))
-    assert(str.contains(screen.text(), "Busiest"))
-    assert(str.contains(screen.text(), "of 24.0 GB"))
-    let view = screen |> press("6") |> press("enter") |> settle()
+    for words in ["CPU ", "Memory ", "disk "] { assert(str.contains(screen.text(), words), screen.text()) }
+    let view = screen |> press("8") |> press("enter") |> settle()
     assert_eq(view.model().mode, "system")
     assert(str.contains(view.text(), "PID"))
     assert(str.contains(view.text(), "WindowServer"))
@@ -1163,7 +1169,7 @@ test "on macOS iostat's line each second brings the CPU and asks for the rest" {
 
 test "z on the System panel opens the full page at every size: tiles, detail and the table" {
     for (size, has_detail) in [((180, 45), true), ((120, 35), true), ((90, 30), true), ((60, 24), false)] {
-        let page = started(size) |> advance(1000) |> press("6") |> press("z") |> settle() |> advance(1000)
+        let page = started(size) |> advance(1000) |> press("8") |> press("z") |> settle() |> advance(1000)
         assert_eq(page.model().mode, "system")
         let words = page.text()
         assert(str.contains(words, "PID"), show(size) + ": the table's heading")
@@ -1179,7 +1185,7 @@ test "z on the System panel opens the full page at every size: tiles, detail and
 fn symbols_shown(screen) = map(filter(screen.model().rows.markets, (entry) => entry.kind == "quote"), (entry) => entry.id)
 
 test "Markets has an overview: indices, rates, sectors by their move, the day's movers; Enter opens any of them" {
-    let overview = started() |> press("4") |> press("z") |> press("]") |> settle()
+    let overview = started() |> press("3") |> press("z") |> press("]") |> settle()
     assert_eq(overview.model().market_tab, "overview")
     let text = overview.text()
     assert(str.contains(text, "Nasdaq") && str.contains(text, "10-year yield"), text)
@@ -1193,7 +1199,7 @@ test "Markets has an overview: indices, rates, sectors by their move, the day's 
 }
 
 test "the watchlist as a table: s sorts it by its columns, S turns it round, a heading click sorts too" {
-    let table = started() |> press("4") |> press("z") |> press("]") |> press("]") |> settle()
+    let table = started() |> press("3") |> press("z") |> press("]") |> press("]") |> settle()
     assert(str.contains(table.text(), "Off high"), table.text())
     assert_eq(len(symbols_shown(table)), len(table.model().watchlist))
     let sorted = table |> press("s")
@@ -1206,7 +1212,7 @@ test "the watchlist as a table: s sorts it by its columns, S turns it round, a h
 }
 
 test "a screen is a tab of the table with the symbols that pass it, until it is dropped" {
-    let markets = started() |> press("4") |> press("z")
+    let markets = started() |> press("3") |> press("z")
     let screened = markets |> press("v") |> type("rising percent > 50") |> press("enter") |> settle()
     assert_eq(screened.model().market_tab, "screen:rising")
     assert_eq(symbols_shown(screened), [])
@@ -1218,20 +1224,20 @@ test "a screen is a tab of the table with the symbols that pass it, until it is 
 }
 
 test "Filings lists what the watchlist filed; a filing opens in the browser, or in the reader with the SEC's contact set" {
-    let filings = started() |> press("4") |> press("z") |> press("[") |> settle()
+    let filings = started() |> press("3") |> press("z") |> press("[") |> settle()
     assert(str.contains(filings.text(), "Quarterly report to 2026-10-31"), filings.text())
     let browsed = filings |> press("enter")
     assert(any(performed(browsed), (effect) => effect.tag == "opened"))
     assert_eq(len((filings |> press("t")).model().todos), 1)
     let config = default_config()
     let with_contact = ohmen_program({ ...TEST_BOOT, config: { ...config, markets: { ...config.markets, sec_contact: "A Reader reader@example.com" } } })
-    let read = drive(with_contact, #{ "size": (120, 40), "effects": STUBS }) |> settle() |> press("4") |> press("z") |> press("[") |> settle() |> press("enter") |> settle()
+    let read = drive(with_contact, #{ "size": (120, 40), "effects": STUBS }) |> settle() |> press("3") |> press("z") |> press("[") |> settle() |> press("enter") |> settle()
     assert_eq(read.model().mode, "reader")
     assert(str.contains(read.text(), "The quarterly report itself."), read.text())
 }
 
 test "7 on a company's page is what it filed and its insiders; . and Enter open one" {
-    let markets = started() |> press("4")
+    let markets = started() |> press("3")
     let page = fold(0..len(filter(take(markets.model().rows.markets, col.index_of(map(markets.model().rows.markets, (entry) => entry.id), "AAPL")), (entry) => entry.kind == "quote")), markets, (screen, unused) => screen |> press("j")) |> press("enter") |> settle() |> press("7") |> settle()
     let text = page.text()
     assert(str.contains(text, "Insiders, 90 days") && str.contains(text, "2 reports of trades") && str.contains(text, "Results"), text)
@@ -1242,7 +1248,7 @@ test "7 on a company's page is what it filed and its insiders; . and Enter open 
 }
 
 test "F gives a to-do the window: its time counts down, also from elsewhere, and its notes are kept" {
-    let working = started() |> press("5") |> press("a") |> type("write the report fri") |> press("enter") |> press("F") |> settle() |> send({ tag: "now", result: NOW })
+    let working = started() |> press("2") |> press("a") |> type("write the report fri") |> press("enter") |> press("F") |> settle() |> send({ tag: "now", result: NOW })
     assert_eq(working.model().mode, "work")
     let text = working.text()
     assert(str.contains(text, "write the report") && str.contains(text, "25:00") && str.contains(text, "No notes yet"), text)
@@ -1280,7 +1286,7 @@ fn at_today(screen, kind) = {
 }
 
 test "g d is the day's brief, each line opening what it is about, Esc coming back to it" {
-    let brief = started() |> press("5") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> settle()
+    let brief = started() |> press("2") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> settle()
     let text = brief.text()
     for words in ["To-dos due", "write the report", "Biggest moves on your list", "Hacker News, the last day", "Starred feeds"] { assert(str.contains(text, words), words + " in " + text) }
     let symbol = brief |> at_today("quote") |> press("enter") |> settle()
@@ -1292,12 +1298,12 @@ test "g d is the day's brief, each line opening what it is about, Esc coming bac
     assert(done.model().todos[0].done_at > 0)
     assert_eq(len((brief |> at_today("item") |> press("t")).model().todos), 2)
     assert_eq((brief |> press("esc")).model().mode, "dashboard")
-    assert_eq((brief |> press("4")).model().mode, "dashboard", "a digit goes to its panel")
+    assert_eq((brief |> press("3")).model().mode, "dashboard", "a digit goes to its panel")
     assert_eq((brief |> press("?")).model().help, "today")
 }
 
 test "the Agenda has what is dated by week, month and day" {
-    let agenda = started() |> press("5") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> press("]") |> settle()
+    let agenda = started() |> press("2") |> press("a") |> type("write the report today") |> press("enter") |> press("g") |> press("d") |> press("]") |> settle()
     assert(str.contains(agenda.text(), "14 Dec to 20 Dec 2026") && str.contains(agenda.text(), "Tue 15 Dec, today"), agenda.text())
     assert_eq(len(today_rows_of(agenda, "todo")), 1)
     assert_eq(len(today_rows_of(agenda |> press("right"), "todo")), 0)
@@ -1324,7 +1330,7 @@ test "an alert that went off is on Today, f in Feeds stars a feed for it, and oh
     let alerted = started() |> press(":") |> type("watch AAPL above 1") |> press("enter") |> send({ tag: "quotes.fetched", result: Ok({ quotes: map_values(started().model().quotes), failures: [], range: "1d" }) })
     assert_eq(map(alerted.model().alerts_fired, (fired) => fired.symbol), ["AAPL"])
     assert_eq(len(today_rows_of(alerted |> press("g") |> press("d") |> settle(), "alert")), 1)
-    let starred = started() |> press("3") |> press("f")
+    let starred = started() |> press("6") |> press("f")
     assert_eq(starred.model().starred_feeds, [FEED_URL])
     let on_today = drive(ohmen_program({ ...TEST_BOOT, config: { ...default_config(), layout: "today" } }), #{ "size": (80, 24), "effects": STUBS }) |> settle()
     assert_eq((on_today.model().mode, (on_today |> press("esc")).model().mode), ("today", "dashboard"))
@@ -1339,7 +1345,7 @@ test "g w lists the topics; a word, a phrase or an industry is followed, changed
     assert_eq((followed.model().keywords, followed.model().topic_name), (["second story"], "second story"))
     assert(str.contains(followed.text(), "Second story") && str.contains(followed.text(), "Mentions a day"), followed.text())
     assert_eq(len(topics_rows_of(followed, "item")), 1, "the one that mentions it")
-    let noted = followed |> press("n") |> type("ask who wrote it") |> press("enter")
+    let noted = followed |> press("n") |> type("ask who wrote it") |> press("esc")
     assert_eq(map(noted.model().topic_notes["second story"], (note) => note.words), ["ask who wrote it"])
     let list = noted |> press("esc")
     assert_eq((list.model().mode, list.model().topic_name, len(topics_rows_of(list, "topic"))), ("topics", (), 2))
@@ -1379,7 +1385,7 @@ test "Saved has what you saved with its time, tags and whether it is finished" {
 }
 
 test "v in the reader highlights a paragraph, with a note, and Saved lists it" {
-    let reader = started() |> press("3") |> press("enter") |> settle()
+    let reader = started() |> press("6") |> press("enter") |> settle()
     let marking = reader |> press("v")
     assert_eq(marking.model().marking, 0)
     let id = reader.model().reader.item_id
@@ -1435,7 +1441,7 @@ test "W opens the topic a story or a symbol belongs to, and Esc comes back" {
     let nothing = following |> press("W")
     assert_eq(nothing.model().mode, "dashboard")
     assert(str.contains(nothing.text(), "In none of your topics"), nothing.text())
-    let symbol = fold(0..4, started() |> press("4"), (screen, unused) => if screen.model().selected.markets == "MSFT" => screen else => screen |> press("j")) |> press("enter") |> settle()
+    let symbol = fold(0..4, started() |> press("3"), (screen, unused) => if screen.model().selected.markets == "MSFT" => screen else => screen |> press("j")) |> press("enter") |> settle()
     assert(str.contains(symbol.text(), "CX / CRM  W"), symbol.text())
     assert_eq((symbol |> press("W")).model().topic_name, "CX / CRM")
 }
@@ -1478,28 +1484,28 @@ test "after g a panel lists what can follow, once the pause is over; a key typed
 test "views are hidden, ordered and numbered in a list, and the whole program follows" {
     let editing = started() |> press("g v")
     assert_eq(focused(editing), "views:list")
-    for words in ["[x] 0  Today", "[x] 7  Topics", "space show or hide", "enter", "esc cancel"] { assert(str.contains(str.replace(editing.text(), "↵", "enter"), words), words + editing.text()) }
+    for words in ["[x] 0  Today", "[x] 1  Notebook", "[x] 7  Topics", "space show or hide", "enter", "esc cancel"] { assert(str.contains(str.replace(editing.text(), "↵", "enter"), words), words + editing.text()) }
     let asked = editing |> press("?")
     assert_eq((asked.model().help, focused(asked |> press("esc"))), ("dialogs", "views:list"))
     // Markets first, To-dos and System hidden
-    let moved = fold(0..4, editing, (screen, unused) => screen |> press("j")) |> press("K K K K") |> press("j j j j j") |> press("space") |> press("j") |> press("space")
-    assert(str.contains(screen_line(moved, 1), "0 Markets  1 Today  2 Hacker News  3 Headlines  4 Feeds  5 Topics"), "the line shows the result as you go: " + screen_line(moved, 1))
+    let moved = editing |> press("j j j") |> press("K K K") |> press("j j j") |> press("space") |> press("j j j j j") |> press("space")
+    assert(str.contains(screen_line(moved, 1), "0 Markets  1 Today  2 Notebook  3 Hacker News  4 Headlines  5 Feeds  6 Topics"), "the line shows the result as you go: " + screen_line(moved, 1))
     assert_eq((moved |> press("esc")).model().config.views, default_config().views)
     let kept = moved |> press("enter")
-    assert_eq(kept.model().config.views, ["markets", "today", "hn", "headlines", "feeds", "topics"])
-    assert_eq((focused(kept), (kept |> press("0")).model().focus, (kept |> press("1")).model().mode, (kept |> press("5")).model().mode), ("panel:hn", "markets", "today", "topics"))
-    assert_eq((kept |> press("6")).model(), kept.model(), "no view has 6 now")
-    for words in ["0 Markets", "2 Hacker News", "3 Headlines", "4 Feeds"] { assert(str.contains(kept.text(), words), words) }
+    assert_eq(kept.model().config.views, ["markets", "today", "notebook", "hn", "headlines", "feeds", "topics"])
+    assert_eq((focused(kept), (kept |> press("0")).model().focus, (kept |> press("1")).model().mode, (kept |> press("6")).model().mode), ("panel:hn", "markets", "today", "topics"))
+    assert_eq((kept |> press("7")).model(), kept.model(), "no view has 7 now")
+    for words in ["0 Markets", "2 Notebook", "3 Hacker News", "4 Headlines", "5 Feeds"] { assert(str.contains(kept.text(), words), words) }
     assert(!str.contains(kept.text(), "To-dos") && !str.contains(kept.text(), "System"), kept.text())
     let helped = kept |> press("?")
-    assert_eq((helped.model().help, (helped |> press("0")).model().help, (helped |> press("5")).model().help), ("hn", "markets", "topics"))
+    assert_eq((helped.model().help, (helped |> press("0")).model().help, (helped |> press("6")).model().help), ("hn", "markets", "topics"))
     assert(str.contains((kept |> press("g t")).text(), "0 is Markets"))
     // a hidden view is still found, marked, and shows on its own; Esc comes back
     let searching = kept |> press("/") |> type("to-dos") |> settle()
     assert(str.contains(searching.text(), "hidden"), searching.text())
     let todos = searching |> press("enter")
     assert_eq((todos.model().mode, todos.model().focus, focused(todos)), ("zoom", "todos", "panel:todos"))
-    assert(str.contains(screen_line(todos, 1), "5 Topics  To-dos"), screen_line(todos, 1))
+    assert(str.contains(screen_line(todos, 1), "6 Topics  To-dos"), screen_line(todos, 1))
     assert_eq((todos |> press("esc")).model().mode, "dashboard")
     assert(contains(["hn", "markets"], (todos |> press("z")).model().focus))
     // L passes over a layout with a hidden panel: focus has the to-dos
@@ -1508,14 +1514,14 @@ test "views are hidden, ordered and numbered in a list, and the whole program fo
 
 test "the mouse shows, hides and drags views; one always stays" {
     let editing = started((80, 24)) |> press(":") |> type("views") |> press("enter")
-    let (x, y) = find(editing, "[x] 2")
+    let (x, y) = find(editing, "[x] 5")
     let hidden = editing |> click((x + 1, y))
     assert(str.contains(hidden.text(), "[ ]    Headlines"), hidden.text())
-    let dragged = editing |> drag((x + 8, y), (x + 8, y - 2))
-    assert_eq(map(take(dragged.model().view_choices.entries, 3), (entry) => entry.name), ["headlines", "today", "hn"])
-    let one = fold(0..8, editing, (screen, unused) => screen |> press("space") |> press("j")) |> press("space")
+    let dragged = editing |> drag((x + 8, y), (x + 8, y - 5))
+    assert_eq(map(take(dragged.model().view_choices.entries, 3), (entry) => entry.name), ["headlines", "today", "notebook"])
+    let one = fold(0..9, editing, (screen, unused) => screen |> press("space") |> press("j")) |> press("space")
     assert(str.contains(one.text(), "One view has to stay."), one.text())
-    assert_eq((one |> press("enter")).model().config.views, ["topics"])
+    assert_eq((one |> press("enter")).model().config.views, ["system"])
 }
 
 test "ohmen starts where the views allow, and with no panels the first page is home" {
@@ -1578,7 +1584,7 @@ test "a first run is set up in five steps, then opens where you chose with every
         assert_eq(map(picked.model().setup.stocks, (stock) => stock.symbol), ["^IXIC", "^DJI", "MSFT", "NVDA", "BTC-USD", "AAPL"])
         let views = picked |> press("enter")
         assert_eq(focused(views), "views:list")
-        let hidden = views |> press("j j j j j j") |> press("space")
+        let hidden = views |> press("j j j j j j j j") |> press("space")
         assert(!str.contains(screen_line(hidden, 1), "System"), screen_line(hidden, 1))
         let look = hidden |> press("enter") |> press("space") |> press("j")
         assert_eq((look.model().look.name, str.contains(look.text(), "[ Finish ]")), ("ink", true))
@@ -1777,9 +1783,9 @@ test "ctrl+p has every command and view, and says which go to a hidden view" {
 
 // Each view and dialog, and the keys that reach it from the dashboard.
 let VIEW_KEYS = [
-    ("today", ["0"]), ("agenda", ["0", "]"]), ("weather", ["0", "]", "]"]), ("hn", ["1"]), ("headlines", ["2"]), ("feeds", ["3"]), ("markets", ["4"]), ("overview", ["4", "]"]),
-    ("table", ["4", "]", "]"]), ("to-dos", ["5"]), ("system", ["6"]), ("system page", ["g", "s"]), ("topics", ["7"]), ("a topic", ["7", "enter"]), ("saved", ["7", "]"]),
-    ("reader", ["1", "enter"]), ("comments", ["1", "enter", "c"]), ("highlighting", ["1", "enter", "v"]), ("recent", ["g", "r"]), ("zoom", ["1", "z"]), ("help", ["?"]),
+    ("today", ["0"]), ("agenda", ["0", "]"]), ("weather", ["0", "]", "]"]), ("hn", ["4"]), ("headlines", ["5"]), ("feeds", ["6"]), ("markets", ["3"]), ("overview", ["3", "]"]),
+    ("table", ["3", "]", "]"]), ("to-dos", ["2"]), ("system", ["8"]), ("system page", ["g", "s"]), ("topics", ["7"]), ("a topic", ["7", "enter"]), ("saved", ["7", "]"]),
+    ("reader", ["4", "enter"]), ("comments", ["4", "enter", "c"]), ("highlighting", ["4", "enter", "v"]), ("recent", ["g", "r"]), ("zoom", ["4", "z"]), ("help", ["?"]),
     ("search", ["/"]), ("commands", ["ctrl+p"]), ("command line", [":"]), ("filter", ["ctrl+f"]), ("themes", ["g", "c"]), ("views", ["g", "v"]), ("actions", ["."]),
     ("setup", ["g", "o"]), ("setup interests", ["g", "o", "tab"]), ("setup stocks", ["g", "o", "tab", "tab"]), ("setup views", ["g", "o", "tab", "tab", "tab"]), ("setup look", ["g", "o", "tab", "tab", "tab", "tab"]),
 ]
@@ -1793,11 +1799,11 @@ test "every view's keys line reads the same way: move, Enter, its own keys, the 
     for (name, screen) in places {
         let hints = hints_for(screen.model())
         let line = name + ": " + str.join(map(hints, (hint) => str.join(hint.chords, " ") + " " + hint.verb), " | ")
-        let place = (hint) => if contains(["move", "symbol"], hint.verb) => 0 else if contains(hint.chords, "enter") => 1 else if hint.verb == "keys" => 4
+        let place = (hint) => if contains(["move", "symbol"], hint.verb) => 0 else if contains(hint.chords, "enter") => 1 else if hint.verb == "keys" => 5 else if hint.verb == "new note" => 4
             else if contains(["back", "close", "cancel"], hint.verb) && contains(hint.chords, "esc") => 3 else => 2
         let places_in_line = map(hints, place)
         assert_eq(places_in_line, col.sort(places_in_line), line)
-        let own = filter(hints, (hint) => hint.verb != "keys")
+        let own = filter(hints, (hint) => hint.verb != "keys" && hint.verb != "new note")
         assert(len(own) <= 5 && len(hints) >= 3, line)
         // at 80 columns there are still three, "? keys" among them
         let ways_out = (from) => filter(map(from, (hint) => hint.verb), (verb) => contains(["back", "close", "cancel"], verb))
@@ -1829,8 +1835,8 @@ test "a screen reader hears what is selected, a page's lines and each notice" {
         str.join(skip(after.lines(), len(screen.lines())), "\n")
     }
     for (keys, words) in [
-        (["j"], "2, Second story"), (["0"], "group, Today"), (["7"], "CX / CRM"), (["7", "enter"], "SAP"), (["7", "]"], "Everything"), (["4", "j"], "^IXIC"), (["4", "enter", "5"], "Daily moves"),
-        (["ctrl+p", "down"], "Go to Hacker News"), (["g", "v", "j"], "[x] 1, Hacker News"), (["g", "o", "tab"], "[ ] Tech"), (["g", "c", "j"], "Ink"), (["?", "space"], "Copy the link"), (["u"], "Nothing to undo"),
+        (["j"], "2, Second story"), (["0"], "group, Today"), (["7"], "CX / CRM"), (["7", "enter"], "SAP"), (["7", "]"], "Everything"), (["3", "j"], "^IXIC"), (["3", "enter", "5"], "Daily moves"),
+        (["ctrl+p", "down"], "Go to Hacker News"), (["g", "v", "j"], "[x] 1, Notebook"), (["g", "o", "tab"], "[ ] Tech"), (["g", "c", "j"], "Ink"), (["?", "space"], "Copy the link"), (["u"], "Nothing to undo"),
     ] {
         let said = heard(speaking, keys)
         assert(str.contains(said, words), `${show(keys)} said: ${said}`)
@@ -1839,4 +1845,109 @@ test "a screen reader hears what is selected, a page's lines and each notice" {
     // the same line is not said twice, nor anything to one who sees
     assert_eq(heard(speaking |> press("j"), ["f5"]), "")
     assert_eq(started().model().spoken.lines, [])
+}
+
+// ohmen over a notes folder and a store of its own, its files really
+// written; the folder goes afterwards.
+fn with_notes_home(name: String, check: (Any, String) -> Any) = {
+    use core.store { open_store }
+    let folder = fs.join([os.temp_dir(), `ohmen-notes-${name}-${os.pid()}`])
+    let boot = { ...TEST_BOOT, store: unwrap(open_store(":memory:")), config: { ...default_config(), notes_dir: folder }, meta: #{ "tour_seen": true } }
+    check(drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "note.saved": run_task, "notes.read": run_task, "quit.saved": run_task, "stored": Ok(""), "note.copied": Ok("") } }) |> settle(), folder)
+    if fs.exists(folder) => { unwrap(fs.remove_dir_all(folder)) }
+}
+
+// The pause after typing over, and the file written.
+fn written(screen) = screen |> advance(700) |> settle()
+fn note_names(screen) = map(screen.model().rows.notebook, (entry) => entry.text)
+fn note_files_in(folder) = sort(filter(unwrap(fs.list_dir(folder)), (name) => str.ends_with(name, ".md")))
+
+test "a note is written in the Notebook and saved as you type, with no key for it" {
+    with_notes_home("write", (screen, folder) => {
+        let typed = screen |> press("N") |> press("a") |> type("Bread") |> press("enter") |> type("- 500 g flour") |> press("enter") |> type("350 g water") |> written()
+        assert_eq((typed.model().mode, focused(typed)), ("notebook", "note:body"))
+        assert_eq(note_files_in(folder), ["bread.md"])
+        assert_eq(unwrap(fs.read_file(fs.join([folder, "bread.md"]))), "# Bread\n\n- 500 g flour\n- 350 g water\n")
+        assert(str.contains(typed.text(), "6 words"), typed.text())
+        // undo and redo in the note, a word at a time and the line whole
+        let undone = typed |> press("ctrl+z")
+        assert(!str.contains(undone.text(), "350 g water"), undone.text())
+        assert(str.contains((undone |> press("ctrl+y")).text(), "350 g water"))
+        // Esc, and it is in the list; e changes the title and the file's name
+        let list = typed |> press("esc")
+        assert_eq((note_names(list), focused(list)), (["Bread"], "panel:notebook"))
+        let renamed = list |> press("e") |> press("ctrl+u") |> type("Sourdough") |> press("esc") |> settle()
+        assert_eq((note_names(renamed), note_files_in(folder)), (["Sourdough"], ["sourdough.md"]))
+        // another program's change is read
+        unwrap(fs.write_file(fs.join([folder, "Reading list.md"]), "# Reading list\n\nThe history of the pencil\n"))
+        let read = renamed |> send({ tag: "notes.changed" }) |> settle()
+        assert_eq(sort(note_names(read)), ["Reading list", "Sourdough"])
+        assert_eq(note_names(read |> press("ctrl+f") |> type("pencil")), ["Reading list"])
+        // pinned is on top; deleted comes back with u
+        let pinned = read |> press("g") |> press("g") |> press("j") |> press("p") |> settle()
+        assert_eq(note_names(pinned)[0], note_names(read)[1])
+        let deleted = pinned |> press("g") |> press("g") |> press("d") |> settle()
+        assert_eq((len(note_names(deleted)), len(note_files_in(folder))), (1, 1))
+        let back = deleted |> press("u") |> settle()
+        assert_eq((note_names(back), len(note_files_in(folder))), (note_names(pinned), 2))
+    })
+}
+
+test "quitting writes what was typed a moment before" {
+    with_notes_home("quit", (screen, folder) => {
+        let quitting = screen |> press("ctrl+n") |> type("Last words") |> press("enter") |> type("kept") |> press("ctrl+c") |> settle()
+        assert_eq(len(note_files_in(folder)), 1)
+        assert(str.contains(unwrap(fs.read_file(fs.join([folder, note_files_in(folder)[0]]))), "kept"))
+    })
+}
+
+test "ctrl+n writes a note over every view and dialog, and Esc goes back to it as it was" {
+    let press_all = (screen, keys) => fold(keys, screen, (each, chord) => each |> press(chord) |> settle())
+    let places = map(VIEW_KEYS, ((name, keys)) => (name, press_all(started((80, 24)), keys))) + [("a symbol's page", market_page(started((80, 24)))), ("the Notebook", started((80, 24)) |> press("1"))]
+    for (name, screen) in places {
+        let noted = screen |> press("ctrl+n")
+        assert_eq((name, focused(noted)), (name, "quick:title"))
+        assert(str.contains(noted.text(), "Quick note"), name)
+        let typed = noted |> type("Call q?") |> press("enter") |> type("0 at nine")
+        assert_eq((name, focused(typed), typed.model().notebook.quick.title.value, typed.model().notebook.quick.body.value), (name, "quick:body", "Call q?", "0 at nine"))
+        let back = typed |> press("esc")
+        assert_eq((name, back.model().notebook.quick, back.model().mode, focused(back)), (name, (), screen.model().mode, focused(screen)))
+        assert_eq((name, len(back.model().notebook.notes)), (name, 1))
+        assert_eq((name, len((noted |> press("esc")).model().notebook.notes)), (name, 0), "a blank one is not kept")
+    }
+}
+
+test "a note links to the story, symbol or topic under it, and ctrl+o opens that" {
+    let story = started() |> press("ctrl+n")
+    assert(str.contains(story.text(), "ctrl+l links it to"), story.text())
+    let linked = story |> press("ctrl+l") |> type("Ask about this") |> press("esc")
+    let note = linked.model().notebook.notes[0]
+    assert(str.starts_with(note.link, "item:"), note.link)
+    let opened = linked |> press("N") |> press("o") |> settle()
+    assert_eq((opened.model().mode, "item:" + opened.model().reader.item_id), ("reader", note.link))
+    let symbol_page = market_page(started())
+    let on_symbol = symbol_page |> press("n") |> type("trimmed") |> press("esc")
+    assert_eq(on_symbol.model().notebook.notes[0].link, "symbol:" + symbol_page.model().detail_symbol)
+    let followed = on_symbol |> press("N") |> press("enter") |> press("ctrl+o") |> settle()
+    assert_eq((followed.model().mode, followed.model().detail_symbol), ("detail", symbol_page.model().detail_symbol))
+    // D is the day's note, made once
+    let day = started() |> press("D")
+    assert_eq((day.model().mode, focused(day)), ("notebook", "note:body"))
+    let again = day |> type("Rain") |> press("esc") |> press("D")
+    assert_eq((len(again.model().notebook.notes), again.model().notebook.editor.body.value), (1, "Rain"))
+    // and / finds a note by its words
+    let found = again |> press("esc") |> press("/") |> type("rain") |> settle()
+    assert(any(found.model().find_box.found, (hit) => hit.candidate.kind == "note"), found.text())
+}
+
+test "the dashboard has what is yours on the left and no panel taller than what it lists" {
+    use tui.plan { plan_columns }
+    let columns_at = (size) => map(plan_columns(started(size).model()), (placed) => map(placed.panels, (spot) => spot.panel))
+    assert_eq(columns_at((228, 55)), [["notebook", "todos", "markets", "system"], ["hn", "headlines"], ["feeds"]])
+    assert_eq(columns_at((120, 40)), [["notebook", "todos", "markets", "system"], ["hn", "headlines", "feeds"]])
+    assert_eq(columns_at((80, 24)), [["hn"]])
+    let plan = plan_columns(started((228, 55)).model())
+    assert_eq(map(plan, (placed) => sum(map(placed.panels, (spot) => spot.height))), [52, 52, 52])
+    assert_eq(plan[1].panels[0].height, 32, "thirty stories and the frame")
+    assert_eq(last(plan[0].panels).height, 4)
 }

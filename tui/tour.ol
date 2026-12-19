@@ -1,5 +1,5 @@
-//! tour: six cards the first time ohmen opens, over the dashboard: the
-//! panels, going in and back, a symbol's page, and the keys line. → or
+//! tour: seven cards the first time ohmen opens, over the dashboard: the
+//! panels, the notebook, going in and back, a symbol's page, and the keys line. → or
 //! Enter on Next moves on, ← goes back a card, Esc closes it; once
 //! closed it is not shown again. g t (or :tour) shows it again.
 
@@ -18,6 +18,11 @@ share fn tour_cards(views: [String]) -> [TourCard] = [
         "The line under the clock has every view and its key.", `0 is ${view_named(views[0]).title}.`,
         "Tab walks the panels; a click on a name works too.",
         "z zooms a panel, L changes the layout, g v picks your views.",
+    ] },
+    { title: "The notebook", lines: [
+        "ctrl+n writes a quick note over any view. Esc keeps it and puts you back.",
+        "N opens the Notebook, every note with its search; D opens the day's note.",
+        "What you type is saved as you go, each note a Markdown file of its own.",
     ] },
     { title: "In and back", lines: [
         "Enter opens what is selected: a story, an article, a symbol.",

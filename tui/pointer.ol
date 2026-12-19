@@ -108,6 +108,7 @@ let MENU_CHORDS = #{
     "feeds": ["enter", "o", "s", "t", "y", "m", "W", "x"],
     "markets": ["enter", "W", "f", "p", "d"],
     "todos": ["space", "F", "e", "x"],
+    "notebook": ["enter", "e", "p", "o", "y", "x"],
     "system": ["enter"],
     "topics": ["enter", "m", "o", "s", "t", "y", "e", "n", "d"],
     "today": ["enter", "space", "F", "o", "s", "t", "y", "m", "W"],

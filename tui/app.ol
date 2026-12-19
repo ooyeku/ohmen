@@ -17,7 +17,7 @@ use core.topics { title_text }
 use core.library { entry_of }
 use tui.highlights { HIGHLIGHT_NOTE, start_marking, move_marking, stop_marking, toggle_highlight, keep_highlight_note, picked_note }
 use tui.page_saved { next_show, on_measured, selected_saved, toggle_finished, set_tags, with_end_noted, with_saved_measured, with_entry, export_saved }
-use tui.page_topics { open_topics, step_topic, step_topics_tab, keep_industry, change_selected, note_purpose, is_topic_purpose, keep_topic_words, drop_selected, drop_topic, export_topic, with_topics, with_topics_rows, with_texts_asked, on_texts_found, open_topic_of_this }
+use tui.page_topics { open_topics, step_topic, step_topics_tab, keep_industry, change_selected, start_topic_note, topic_note_at, is_topic_purpose, keep_topic_words, drop_selected, drop_topic, export_topic, with_topics, with_topics_rows, with_texts_asked, on_texts_found, open_topic_of_this }
 use tui.page_today { open_today, pick_today_tab, step_today_tab, next_agenda_span, shift_agenda, change_places, drop_place, with_today_rows, dated_item }
 use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, input_state, input_edit, input_value }
 use core.feed { feed_asked_for }
@@ -48,9 +48,12 @@ use tui.market_table { column_at, is_table_shown }
 use core.providers.filings { Filing }
 use fetch.net { with_access }
 use tui.market_page { page_title, with_tab_lines }
-use tui.help { open_help, pick_help_tab, step_help_tab, step_help_page, with_help_pages, close_help, pick_help_view }
+use tui.help { focus_under, open_help, pick_help_tab, step_help_tab, step_help_page, with_help_pages, close_help, pick_help_view }
 use tui.market_export { export_page, on_exported }
-use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
+use tui.market_notes { start_symbol_note, selected_note, move_in_notes }
+use tui.notebook { open_notebook, open_note, start_note, open_day_note, open_quick_note, close_quick_note, close_note, with_no_quick, with_editor_left, with_editors_fitted, edit_title, edit_body, go_to_part, other_part, on_note_focused, click_note, drag_note, scroll_note, pin_note, delete_note_with_id, restore_note, copy_note, text_in_selection, url_in_hand, note_in_hand, selected_note_of, toggle_link, save_typed, on_note_saved, on_notes_read, look_at_folder, quit_with_notes, problem_at_quit }
+use core.note_files { notes_folder }
+use core.notes { link_parts }
 use tui.market_tabs { pick_page_tab, scroll_page }
 use tui.market_chart { page_rows_shown }
 use tui.market_compare { open_picker, close_picker, edit_picker, search_picker, on_picker_found, move_in_picker, choose_in_picker }
@@ -62,7 +65,7 @@ use tui.market_chart { with_drawing }
 use tui.tour { open_tour, next_card, previous_card, close_tour }
 use tui.system_actions { with_filter_applied, on_system_tick, on_system_sampled, on_iostat_line, on_system_slow, move_process_selection, shown_processes, selected_index, with_selected_at, sort_processes, toggle_tree, open_process_detail, on_process_detail, ask_to_stop, send_stop, on_signalled, close_system_dialog }
 use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads }
-use tui.plan { panel_sizes }
+use tui.plan { panel_sizes, list_rows_in }
 use fetch.machine { IOSTAT_ARGV, is_macos }
 use heddle { stream, message_of }
 use tui.gallery { open_gallery, move_in_gallery, choose_theme, close_gallery, set_theme }
@@ -103,7 +106,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.more", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "notebook.open", "notebook.new", "note.quick", "note.day", "note.title", "note.type", "note.edit", "note.part", "note.close", "note.click", "note.drag", "note.wheel", "note.pin", "note.rename", "note.copy", "note.copied", "note.copy_or_quit", "note.follow", "note.link", "note.save", "note.saved", "notes.read", "notes.changed", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.more", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -121,9 +124,11 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let fresh = { ...new_model(boot), tour: if first_run => 0 else => () }
     // Today is a page of its own, with the overview behind it.
     let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => on_a_shown_panel(boot, fresh)
-    let (scheduled, effects) = due_effects(boot, if boot.setup == () => model else => start_in_setup(boot, model))
-    if boot.animate != true => return (scheduled, effects + [focus(first_focus(scheduled))])
-    ({ ...scheduled, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
+    let (scheduled, due) = due_effects(boot, if boot.setup == () => model else => start_in_setup(boot, model))
+    let (looking, look_effects) = look_at_folder(boot, scheduled)
+    let effects = due + look_effects
+    if boot.animate != true => return (looking, effects + [focus(first_focus(looking))])
+    ({ ...looking, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
 
 // The layout's own first panel when Hacker News isn't in it, or with
@@ -154,10 +159,40 @@ fn start_in_setup(boot: Boot, model: Model) -> Model = {
     open_setup(bare, is_first)[0]
 }
 
-// Enter on a note: the command line with its words.
-fn change_note(model: Model) -> (Model, [Map]) = {
+// Enter on a symbol's note: it, in the Notebook.
+fn open_symbol_note(boot: Boot, model: Model) -> (Model, [Map]) = {
     let note = selected_note(model)
-    if note == () => (model, []) else => open_command_line(model, note.words, CHANGED_NOTE)
+    if note == () => (model, []) else => open_note(boot, model, note.id)
+}
+
+// d or x on a note: of the Notebook, or of the symbol whose page is open.
+fn delete_chosen_note(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let note = if model.mode == "detail" => selected_note(model) else => selected_note_of(model)
+    if note == () => (model, []) else => delete_note_with_id(boot, model, note.id)
+}
+
+// What a note is about opened: the story, the symbol's page, the topic;
+// for a note about nothing the link it holds, in the browser.
+fn follow_note(boot: Boot, model: Model) -> (Model, [Map]) = {
+    if model.notebook.quick != () => return with_notice(model, "Esc goes back to where you were")
+    let note = note_in_hand(model)
+    if note == () => return (model, [])
+    let (kind, name) = link_parts(note.link)
+    let item = model.items[name]
+    let url = if note.url != "" => note.url else => url_in_hand(model)
+    match kind {
+        "symbol" => open_symbol(model, name),
+        "topic" => open_topics(boot, model, "topic:" + name),
+        "item" => if item != () => open_reader(boot, model, item) else if url == "" => with_notice(model, "That story is no longer kept") else => (model, [open_url_effect(model, url)]),
+        _ => if url == "" => with_notice(model, "No link in this note") else => (model, [open_url_effect(model, url)]),
+    }
+}
+
+// Quit with every note written; a second ctrl+c does not wait.
+fn copy_or_quit(boot: Boot, model: Model) -> (Model, [Map]) = {
+    if text_in_selection(model) != "" => copy_note(model)
+    else if model.notebook.is_quitting => (model, [quit()])
+    else => quit_after_saving(boot, model)
 }
 
 // A tab of a symbol's page scrolled, as far as its lines go.
@@ -181,7 +216,8 @@ fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focu
 fn subscriptions(boot: Boot, model: Model) -> [Map] = {
     let seconds = if model.mode == "work" && model.work != () && model.work.is_running => [every(WORK_TICK_MS, "work.tick")] else => []
     let ticking = [every(TICK_MS, "tick")] + seconds + system_subscriptions(boot, model)
-    if boot.config_path == () => ticking else => ticking + [watch_file(boot.config_path, "config.changed")]
+    let notes = if boot.store == () => [] else => [watch_file(notes_folder(model.config.notes_dir), "notes.changed")]
+    ticking + notes + (if boot.config_path == () => [] else => [watch_file(boot.config_path, "config.changed")])
 }
 
 // The machine is sampled every second while the System view or its
@@ -248,7 +284,10 @@ fn answer(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = if mod
     "history.recent" => open_recent(model),
     _ => {
         let (changed, effects) = if model.mode == "recent" => in_recent(boot, model, message) else => route(boot, model, message)
-        (with_place_recorded(with_hidden_zoomed(changed)), effects)
+        // a note left for another place is closed, and written
+        let left = with_editor_left(changed)
+        let (settled, save_effects) = if left.notebook.editor == changed.notebook.editor => (changed, []) else => save_typed(boot, left)
+        (with_place_recorded(with_hidden_zoomed(settled)), effects + save_effects)
     },
 }
 
@@ -356,12 +395,35 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "alerts.missed" => on_missed_found(boot, model, message),
     "topics.step" => step_topic(boot, model, message.arg),
     "topics.add" => open_command_line(model, "topic ", ()),
-    "topics.change" => change_on_topics(model),
+    "topics.change" => change_on_topics(boot, model),
     "topics.drop" => drop_selected(boot, model),
-    "topics.note" => {
-        let purpose = note_purpose(model)
-        if purpose == () => with_notice(model, "Select a topic to write a note on it") else => open_command_line(model, "", purpose)
+    "topics.note" => start_topic_note(boot, model),
+    "notebook.open" => open_notebook(model),
+    "notebook.new" => start_note(model),
+    "note.quick" => open_quick_note(boot, model),
+    "note.day" => open_day_note(boot, model),
+    "note.title" => edit_title(boot, model, message.arg),
+    "note.type" => edit_body(boot, model, "insert", message.arg),
+    "note.edit" => edit_body(boot, model, message.arg),
+    "note.part" => go_to_part(model, if message.arg == () => other_part(model) else => message.arg),
+    "note.close" => if model.notebook.quick != () => close_quick_note(boot, model, focus_under(with_no_quick(model))) else => close_note(boot, model),
+    "note.click" => click_note(boot, model, message),
+    "note.drag" => drag_note(model, message),
+    "note.wheel" => scroll_note(model, message.arg),
+    "note.pin" => pin_note(boot, model),
+    "note.rename" => {
+        let note = selected_note_of(model)
+        if note == () => (model, []) else => open_note(boot, model, note.id, "title")
     },
+    "note.copy" => copy_note(model),
+    "note.copied" => with_notice(model, if message.error == () => "Copied" else => "Could not copy: " + show(message.error)),
+    "note.copy_or_quit" => copy_or_quit(boot, model),
+    "note.follow" => follow_note(boot, model),
+    "note.link" => toggle_link(boot, model),
+    "note.save" => save_typed(boot, model),
+    "note.saved" => after_files(boot, on_note_saved(boot, model, message)),
+    "notes.read" => after_files(boot, on_notes_read(boot, model, message)),
+    "notes.changed" => look_at_folder(boot, model),
     "saved.show" => next_show(model),
     "saved.measured" => on_measured(boot, model, message),
     "mark.start" => start_marking(model),
@@ -382,9 +444,9 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "filing.open" => open_filing(boot, model, model.detail_symbol, selected_filing(model)),
     "filing.todo" => make_todo_of_filing(boot, model),
     "alert.new" => if model.mode != "detail" => (model, []) else => open_command_line(model, alert_started(model), ()),
-    "note.new" => if model.mode != "detail" => (model, []) else => open_command_line(model, "", new_note_purpose(model)),
-    "note.change" => change_note(model),
-    "note.delete" => delete_note(boot, model),
+    "note.new" => if model.mode != "detail" => (model, []) else => start_symbol_note(boot, model),
+    "note.change" => open_symbol_note(boot, model),
+    "note.delete" => delete_chosen_note(boot, model),
     "note.move" => move_in_notes(model, message.arg),
     "chart.explain" => open_explanation(model),
     "picker.open" => open_picker(model, message.arg),
@@ -489,19 +551,21 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "refresh" => retry_reading(boot, model) ?? refresh_everything(boot, with_needs_forgotten(model)),
     "undo" => undo_last(boot, model),
     // The System panel zooms to the System view, and z there comes back.
-    "zoom" => if model.mode == "system" || is_page(model.mode) => go_back(boot, model)
+    "zoom" => if model.mode == "system" || model.mode == "notebook" || is_page(model.mode) => go_back(boot, model)
+        else if model.focus == "notebook" => open_notebook(model)
         else if model.focus == "system" && model.mode != "zoom" => open_system_view(boot, model)
         else if model.mode == "zoom" && !contains(model.config.views, model.focus) => switch_layout(boot, model, model.layout)
         else => ({ ...model, mode: if model.mode == "zoom" => "dashboard" else => "zoom" }, [focus(panel_key(model.focus))]),
     "layout.next" => switch_layout(boot, model, next_in(offered_layouts(model.config.views), model.layout)),
     "quit" => quit_after_saving(boot, model),
-    "quit.saved" => (model, [quit()]),
+    "quit.saved" => on_quit_saved(model, message),
     "tick" => (model, [task("now", read_clock)]),
     "work.tick" => (model, [task("now", read_clock)]),
     "now" => {
         let (timed, timer_effects) = with_time_passed(model, message.result)
         let (clocked, effects) = on_clock(boot, timed, message.result)
-        (clocked, timer_effects + effects)
+        let (looking, look_effects) = look_at_folder(boot, clocked)
+        (looking, timer_effects + effects + look_effects)
     },
     "hn.fetched" => on_hn_fetched(boot, model, message),
     "feeds.fetched" => on_feeds_fetched(model, message),
@@ -531,8 +595,9 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
         let (moved, move_effects) = if read.config.views == model.config.views => (read, []) else => off_hidden_panel(boot, read)
         (moved, effects + move_effects)
     },
-    "heddle.resize" => (with_reader_lines({ ...model, size: message.arg }), []),
-    "heddle.focused" => on_focus_moved(boot, model, message.key),
+    "heddle.resize" => (with_editors_fitted(with_reader_lines({ ...model, size: message.arg })), []),
+    "heddle.focused" => on_focus_moved(boot, on_note_focused(model, message.key), message.key),
+    "heddle.terminal_focus" => if message.arg == false => save_typed(boot, model) else => look_at_folder(boot, model),
     _ => (model, []),
 }
 
@@ -550,6 +615,10 @@ fn read_selected(boot: Boot, model: Model) -> (Model, [Map]) = match model.focus
         if row != () && row.kind == "filing" => open_filing(boot, model, row.text, row.data) else => open_market_page(boot, model)
     },
     "system" => open_system_view(boot, model),
+    "notebook" => {
+        let note = selected_note_of(model)
+        if note == () => start_note(model) else => open_note(boot, model, note.id)
+    },
     _ => open_row(boot, model, selected_row(model, model.focus)),
 }
 
@@ -562,12 +631,10 @@ fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
         "quote" => open_symbol(model, row.id),
         "company" => open_symbol(model, row.id),
         "topic" => open_topics(boot, model, "topic:" + row.text),
-        "topic_note" => change_on_topics(model),
+        "topic_note" => open_note(boot, model, row.data.id),
+        "notebook_note" => open_note(boot, model, row.id),
         "highlight" => open_row(boot, model, { kind: "item", id: row.data.item_id }),
-        "symbol_note" => {
-            let (opened, effects) = open_symbol(model, row.data.symbol)
-            ({ ...opened, market: { ...opened.market, view: { ...opened.market.view, tab: "notes" } } }, effects)
-        },
+        "symbol_note" => open_note(boot, model, row.data.id),
         "alert" => open_symbol(model, row.id),
         "event" => if row.data.symbol == "" => (model, []) else => open_symbol(model, row.data.symbol),
         "place" => if model.today_tab == "weather" => (model, []) else => open_today(model, "weather"),
@@ -582,8 +649,10 @@ fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
 fn open_symbol(model: Model, symbol: String) -> (Model, [Map]) =
     (with_symbol_shown({ ...model, focus: "markets", selected: map_set(model.selected, "markets", symbol) }, symbol), [focus("detail")])
 
-// e on Topics: the note's or the industry's words, or a saved item's tags.
-fn change_on_topics(model: Model) -> (Model, [Map]) = {
+// e on Topics: the note opened, the industry's words, or a saved item's tags.
+fn change_on_topics(boot: Boot, model: Model) -> (Model, [Map]) = {
+    let note_id = topic_note_at(model)
+    if note_id != () => return open_note(boot, model, note_id)
     let saved = selected_saved(model)
     if saved != () => return open_command_line(model, "tag " + str.join(entry_of(model.library, saved.id).tags, " "), ())
     let change = change_selected(model)
@@ -797,6 +866,7 @@ fn run_chosen(boot: Boot, model: Model, index: Any) -> (Model, [Map]) = {
 fn go_to_view(boot: Boot, model: Model, name: String) -> (Model, [Map]) = match name {
     "today" => open_today(model, "brief"),
     "topics" => open_topics(boot, model, "topics"),
+    "notebook" => open_notebook(model),
     _ => if contains(PANELS, name) => focus_panel(boot, { ...model, reader: (), command: (), filter: () }, name) else => (model, []),
 }
 
@@ -828,7 +898,7 @@ fn off_hidden_panel(boot: Boot, model: Model) -> (Model, [Map]) =
 // A hidden panel opened from elsewhere (a search, a to-do, a place gone
 // back to) has no room on the dashboard, so it shows zoomed.
 fn with_hidden_zoomed(model: Model) -> Model =
-    if model.mode != "dashboard" || contains(model.config.views, model.focus) || contains(layout_panels(model.layout, model.config.views), model.focus) => model else => { ...model, mode: "zoom" }
+    if model.mode != "dashboard" || contains(model.config.views, model.focus) || contains(layout_panels(model.layout, model.config.views), model.focus) => model else => { ...model, mode: if model.focus == "notebook" => "notebook" else => "zoom" }
 
 fn on_focus_moved(boot: Boot, model: Model, key: Any) -> (Model, [Map]) = {
     let panel = panel_of_key(key)
@@ -849,7 +919,7 @@ fn go_back(boot: Boot, model: Model) -> (Model, [Map]) = {
         let origin = last(filter(model.history.back, (place) => place.view != "detail"))
         return if origin != () && is_page(origin.view) => restore_place(boot, model, origin) else => leave_market_page(model)
     }
-    if model.mode == "system" && len(model.filters.system ?? "") > 0 => return clear_filter(model)
+    if contains(["system", "notebook"], model.mode) && len(model.filters[model.focus] ?? "") > 0 => return clear_filter(model)
     if has_back(model) => return step_history(boot, model, -1)
     match model.mode {
         "reader" => ({ ...model, mode: model.reader.return_mode ?? "dashboard", reader: () }, [focus(panel_key(model.focus))]),
@@ -879,6 +949,8 @@ fn click_panel(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let (x, y) = message.at
     let focused = { ...model, focus: panel }
     if y == 0 => return click_tab(boot, focused, panel, x - TITLE_COLUMN)
+    // under the Notebook's list on the dashboard is the note selected
+    if panel == "notebook" && y > list_rows_in(model, panel, panel_height(model, panel)) => return read_selected(boot, focused)
     let index = ((model.tops ?? #{})[panel] ?? 0) + y - 1
     let rows = model.rows[panel] ?? []
     if index < 0 || index >= len(rows) => return (focused, [])
@@ -894,6 +966,7 @@ fn click_panel(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
 // The cells a list's marker takes before its rows.
 let TABLE_MARKER = 2
 
+fn panel_height(model: Model, panel: String) -> Int = (panel_sizes(model)[panel] ?? (0, model.size[1]))[1]
 fn panel_width(model: Model, panel: String) -> Int = (panel_sizes(model)[panel] ?? (model.size[0], 0))[0]
 
 fn click_tab(boot: Boot, model: Model, panel: String, column: Int) -> (Model, [Map]) = {
@@ -971,7 +1044,7 @@ fn select_under_pointer(model: Model, message: Message) -> Model = {
 // The row of `panel`'s list at the frame's line `y`, or `()`.
 fn row_index_at(model: Model, panel: String, y: Int) -> Int | () = {
     let index = ((model.tops ?? #{})[panel] ?? 0) + y - 1
-    if y < 1 || index >= len(model.rows[panel] ?? []) => () else => index
+    if y < 1 || y > list_rows_in(model, panel, panel_height(model, panel)) || index >= len(model.rows[panel] ?? []) => () else => index
 }
 
 // The process at the System page's line `y`, or `()`.
@@ -1041,8 +1114,7 @@ fn run_command_line(boot: Boot, model: Model) -> (Model, [Map]) = {
     let purpose = model.command_purpose
     let (closed, close_effects) = close_command_line(model)
     if purpose == "symbol" => return add_from_symbol_box(boot, model)
-    let (done, effects) = if is_note_purpose(purpose) => keep_note(boot, closed, purpose, typed)
-        else if is_todo_note(purpose) => keep_todo_note(boot, closed, purpose, typed)
+    let (done, effects) = if is_todo_note(purpose) => keep_todo_note(boot, closed, purpose, typed)
         else if is_topic_purpose(purpose) => keep_topic_words(boot, closed, purpose, typed)
         else if purpose == HIGHLIGHT_NOTE => keep_highlight_note(boot, closed, typed)
         else if purpose != () => replace_todo(boot, closed, purpose, strip_word(typed, "edit"))
@@ -1064,6 +1136,8 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "watch" => add_watch(boot, model, rest),
         "topic" => change_topics(boot, model, rest),
         "saved" => open_topics(boot, model, "saved"),
+        "note" => open_quick_note(boot, model, rest),
+        "notes" => open_notebook(model),
         "tag" => set_tags(boot, model, skip(words, 1)),
         "unwatch" => remove_watch(boot, model, rest),
         "export" => export_page(boot, model),
@@ -1082,7 +1156,7 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, setup, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, note, notes, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, setup, quit`),
     }
 }
 
@@ -1206,7 +1280,7 @@ fn undo_last(boot: Boot, model: Model) -> (Model, [Map]) = {
             (noticed, effects + flatten(writes))
         },
         "watchlist" => set_watchlist(boot, rest, step.before, "Undone", step.favourites_before),
-        "notes" => with_all_notes(boot, rest, step.before, "Undone"),
+        "note" => restore_note(boot, rest, step.before),
         "topics" => with_topics(boot, rest, step.before, "Undone"),
         _ => (rest, []),
     }
@@ -1214,6 +1288,21 @@ fn undo_last(boot: Boot, model: Model) -> (Model, [Map]) = {
 
 fn quit_after_saving(boot: Boot, model: Model) -> (Model, [Map]) = {
     let looked = map_set(model.looked, model.focus, model.now)
-    if boot.store == () => (model, [quit()])
-    else => (model, [task("quit.saved", () => save_meta(boot.store, "looked", looked))])
+    if boot.store == () => (model, [quit()]) else => quit_with_notes(boot, model, () => save_meta(boot.store, "looked", looked))
+}
+
+// The last writes are done. A note that could not be written keeps ohmen
+// open once, to say so; the next q quits.
+fn on_quit_saved(model: Model, message: Message) -> (Model, [Map]) = {
+    let problem = problem_at_quit(model, message)
+    if problem == "" => return (model, [quit()])
+    with_notice({ ...model, notebook: { ...model.notebook, problem: problem } }, `Could not save a note: ${problem}. q again quits without it`)
+}
+
+// The files are free again: what waited for them goes on.
+fn after_files(boot: Boot, answered: (Model, [Map])) -> (Model, [Map]) = {
+    let (model, effects) = answered
+    if !model.notebook.is_quitting || model.notebook.is_busy => return answered
+    let (quitting, quit_effects) = quit_after_saving(boot, model)
+    (quitting, effects + quit_effects)
 }

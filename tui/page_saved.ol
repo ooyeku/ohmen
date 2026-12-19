@@ -83,7 +83,7 @@ fn highlight_rows(model: Model, items: [Item]) -> [Row] = flatten(map(items, (it
 
 fn symbol_note_rows(model: Model) -> [Row] = {
     let notes = flatten(map(map_keys(model.market.notes), (symbol) => map(enumerate(model.market.notes[symbol]), ((index, note)) =>
-        { kind: "symbol_note", id: `symbol_note:${symbol}:${index}`, text: note.words, data: { symbol: symbol, time: note.time } })))
+        { kind: "symbol_note", id: `symbol_note:${symbol}:${index}`, text: note.words, data: { symbol: symbol, time: note.time, id: note.id } })))
     let wanted = filter(notes, (entry) => is_wanted(model, entry.data.symbol + " " + entry.text))
     if len(wanted) == 0 => [] else => [{ kind: "group", text: "Symbol notes" }] + col.sort_by(wanted, (entry) => 0 - entry.data.time)
 }

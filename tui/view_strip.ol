@@ -21,7 +21,7 @@ share fn view_shown(model: Model) -> String = match model.mode {
     _ => model.focus,
 }
 
-/// The line, in full names, short ones, or digits with only the view on
+/// The line, in full names, short ones, those closer together, or digits with only the view on
 /// screen named, as `width` allows; with no digits to show, the view on
 /// screen alone. A hidden view on screen is named at the end. While the
 /// views are being chosen the line shows how they would be.
@@ -33,9 +33,11 @@ share fn draw_view_strip(model: Model, width: Int) -> Map = {
     let pieces_of = (some, title_of) => map(some, (name) => (name, view_spans(if has_digits => digit_of_view(views, name) else => "", title_of(name), name == shown)))
     let full = pieces_of(names, (name) => view_named(name).title)
     let short = pieces_of(names, (name) => view_named(name).short)
+    // the same a space apart, for a window of 80
+    let tight = map(short, ((name, spans)) => (name, take(spans, len(spans) - 1)))
     let narrowest = if has_digits => pieces_of(names, (name) => if name == shown => view_named(name).short else => "")
         else => pieces_of([shown], (name) => view_named(name).short)
-    let fitting = first(filter([full, short], (pieces) => sum(map(pieces, (piece) => spans_width(piece[1]))) <= width)) ?? narrowest
+    let fitting = first(filter([full, short, tight], (pieces) => sum(map(pieces, (piece) => spans_width(piece[1]))) <= width)) ?? narrowest
     row(map(fitting, ((name, spans)) => rich(spans, { key: "views:" + name, width: spans_width(spans), on_click: "go:" + name })), { key: "views", height: 1, width: width })
 }
 

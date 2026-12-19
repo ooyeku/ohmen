@@ -12,8 +12,9 @@ share type NamedView = { name: String, title: String, short: String }
 
 let NAMED_VIEWS: [NamedView] = [
     { name: "today", title: "Today", short: "Today" },
+    { name: "notebook", title: "Notebook", short: "Notes" },
     { name: "hn", title: "Hacker News", short: "HN" },
-    { name: "headlines", title: "Headlines", short: "Headlines" },
+    { name: "headlines", title: "Headlines", short: "News" },
     { name: "feeds", title: "Feeds", short: "Feeds" },
     { name: "markets", title: "Markets", short: "Markets" },
     { name: "todos", title: "To-dos", short: "To-dos" },

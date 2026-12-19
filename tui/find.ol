@@ -14,6 +14,8 @@ use tui.page_today { open_today }
 use heddle { task, focus, input_state, input_edit, input_value }
 use core.search { Candidate, Found, SearchQuery, SEARCH_SCOPES, parse_search, fts_expression, ranked, in_scope, grouped }
 use core.store { search_candidates, save_meta }
+use core.notes { title_of }
+use tui.notebook { open_notebook, open_note }
 use tui.model { Boot, Model, Message, panel_key, with_rows, with_selected_index, home_key, is_page }
 use tui.common { store_effect }
 
@@ -82,6 +84,7 @@ fn page_candidates(model: Model) -> [Candidate] = {
         place("view", "today:weather", "Weather", "today forecast rain"),
         place("view", "topics:topics", "Topics", "watched words industries industry follow"),
         place("view", "topics:saved", "Saved", "topics library reading queue later highlights"),
+        place("view", "notebook:notebook", "Notebook", "notes journal write"),
         place("view", "panel:hn", "Hacker News", "front page stories comments"),
         place("view", "panel:headlines", "Headlines", "news world"),
         place("view", "panel:feeds", "Feeds", "blogs rss papers releases"),
@@ -102,7 +105,8 @@ share fn held_candidates(model: Model, query: SearchQuery) -> [Candidate] = {
         let quote = model.quotes[symbol]
         { kind: "symbol", ref: symbol, title: symbol + (if quote == () => "" else => " " + quote.name), words: if quote == () => "" else => quote.exchange, state: "", time: 0 }
     })
-    filter(items + todos + symbols, (candidate) => in_scope(query, candidate.kind))
+    let notes = map(model.notebook.notes, (note) => { kind: "note", ref: note.id, title: title_of(note), words: note.body, state: "", time: note.edited_at })
+    filter(items + todos + symbols + notes, (candidate) => in_scope(query, candidate.kind))
 }
 
 /// The answer arrived: kept if it is for what is typed now.
@@ -152,6 +156,7 @@ share fn open_found(boot: Boot, model: Model, index: Any, open_item: Opener) -> 
 // reader, a to-do selected in its panel, a symbol's page.
 fn open_candidate(boot: Boot, model: Model, candidate: Candidate, open_item: Opener) -> (Model, [Map]) = match candidate.kind {
     "todo" => selected_in(model, "todos", candidate.ref),
+    "note" => open_note(boot, model, candidate.ref),
     "view" => open_page(boot, model, candidate.ref),
     "topic" => open_page(boot, model, candidate.ref),
     "symbol" => {
@@ -171,7 +176,8 @@ fn open_candidate(boot: Boot, model: Model, candidate: Candidate, open_item: Ope
 fn open_page(boot: Boot, model: Model, ref: String) -> (Model, [Map]) = {
     let at = str.index_of(ref, ":")
     let tab = str.substring(ref, at + 1, str.length(ref))
-    if ref == "open:views" => open_view_editor(model)
+    if ref == "notebook:notebook" => open_notebook(model)
+    else if ref == "open:views" => open_view_editor(model)
     else if ref == "open:setup" => open_setup(model)
     else if str.starts_with(ref, "panel:") => {
         // on the dashboard as it is, or on the overview when it isn't there
@@ -181,7 +187,7 @@ fn open_page(boot: Boot, model: Model, ref: String) -> (Model, [Map]) = {
     else if str.starts_with(ref, "today:") => open_today(model, tab) else => open_topics(boot, model, tab)
 }
 
-let PANEL_OF_KIND = #{ "hn": "hn", "feed": "feeds", "headline": "headlines" }
+let PANEL_OF_KIND = #{ "note": "notebook", "hn": "hn", "feed": "feeds", "headline": "headlines" }
 
 // The row with `id` in `panel` selected, the panel focused; the panel's
 // filter cleared when it hid the row.

@@ -11,8 +11,9 @@ use core.times { local_day_number }
 /// lower case, and its companies' symbols (none for a watched word).
 share type Topic = { name: String, words: [String], symbols: [String] }
 
-/// What you wrote about a topic, and when.
-share type TopicNote = { time: Int, words: String }
+/// A note about a topic, as its page shows it: when, its title, its text
+/// and which note it is.
+share type TopicNote = { time: Int, words: String, text: String, id: String }
 
 /// The industries there before any is added or dropped. Zendesk is no
 /// longer listed; Freshworks, which sells the same, stands in for it.

@@ -6,6 +6,7 @@
 
 use tui.theme { Palette, palette_from_toml, is_theme }
 use core.store { data_folder, open_store, load_items_without_summaries, load_lists, load_feeds, load_quotes, load_todos, load_meta, save_meta, save_feed, new_stored_feed, prune_items, prune_readings, prune_market_data, STORE_FILE_NAME }
+use core.note_files { notes_folder, load_notes, move_old_notes }
 use core.config { Config, DEFAULT_FEEDS, RESEARCH_AND_RELEASES, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
 use fetch.net { web_get }
@@ -61,9 +62,13 @@ share fn read_boot() -> Result<Boot, String> = {
     prune_items(store, now)?
     prune_readings(store, now)?
     prune_market_data(store, now)?
+    let notes_problem = match move_old_notes(store, notes_folder(settings.config.notes_dir)) {
+        Ok(_) => "",
+        Err(why) => `could not move your notes to the notebook: ${show(why)}`,
+    }
     Ok({
         config: settings.config,
-        config_problem: str.join(filter([settings.problem, unknown_theme_problem(settings.config.theme, themes)] + theme_problems, (problem) => problem != ""), "; "),
+        config_problem: str.join(filter([settings.problem, notes_problem, unknown_theme_problem(settings.config.theme, themes)] + theme_problems, (problem) => problem != ""), "; "),
         themes: themes,
         config_path: config_path(),
         now: now,
@@ -72,6 +77,7 @@ share fn read_boot() -> Result<Boot, String> = {
         feeds: load_feeds(store),
         quotes: load_quotes(store),
         todos: load_todos(store),
+        notes: load_notes(store),
         meta: fold(KEPT_META, #{}, (meta, key) => map_set(meta, key, load_meta(store, key))),
         offsets: #{ "local": local_offset_seconds() },
         store: store,
@@ -83,7 +89,7 @@ share fn read_boot() -> Result<Boot, String> = {
 // What ohmen keeps between runs in the store's meta table, read back at
 // start: the watchlist and its stars, sorts, the pinned chart, the
 // columns' sizes, and whether the tour was seen.
-let KEPT_META = ["looked", "alerts", "alerts_checked_at", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches", "market_views", "market_notes", "table_sort", "screens", "alerts_fired", "weather_places", "starred_feeds", "topics", "topic_notes", "topic_looked", "library"]
+let KEPT_META = ["looked", "alerts", "alerts_checked_at", "keywords", "watchlist", "weather", "favourites", "market_sort", "process_sort", "chart_symbol", "splits", "tour_seen", "searches", "market_views", "table_sort", "screens", "alerts_fired", "weather_places", "starred_feeds", "topics", "topic_looked", "library"]
 
 // The setting names a palette that isn't there: Auto stands in.
 fn unknown_theme_problem(name: String, themes: [Palette]) -> String =

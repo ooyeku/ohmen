@@ -470,30 +470,38 @@ let COMMAND_LINES = 3
 
 // ── the dashboard's panel ───────────────────────────────────────────
 
-/// The System panel's lines: the CPU, memory, network and disk in a line
-/// each with a bar or a rate, and the busiest processes.
+/// The System panel's two lines: the CPU and the memory with a bar each,
+/// then what moves over the network and the disk, the battery and the
+/// busiest process, as much as fits.
 share fn system_panel_lines(model: Model, width: Int) -> [Map] = {
     let system = model.system
     let sample = system.sample
     if sample == () && system.cpu == () => return [text("system:panel:waiting", "Reading the machine…", { style: "muted" })]
-    let label = (words) => (pad_right(words, 8), "muted")
-    let bar_width = max(6, min(20, width - 30))
+    let bar_width = clamp((width - BAR_LABEL_CELLS) / 2, 4, 14)
     let cpu = system.cpu ?? 0.0
     let memory = if sample == () => () else => sample.memory
     let memory_used = if memory == () || memory.total == 0 => 0.0 else => to_float(memory.used) / to_float(memory.total)
     let received = total_of(map(system.interfaces, (rate) => rate.received))
     let sent = total_of(map(system.interfaces, (rate) => rate.sent))
     let disk = total_of(map(system.disks, (rate) => rate.received + rate.sent))
-    let busiest = if sample == () => [] else => take(col.sort_by(sample.processes, (process) => -process.cpu), 2)
-    let lines = [
-        [label("CPU")] + fraction_bar(cpu, bar_width, level_of(cpu, CPU_WARN, CPU_DANGER)) + [("  " + percent_words(cpu), "fg"), ("  load " + str.fixed(system.load[0], 2), "muted")],
-        [label("Memory")] + fraction_bar(memory_used, bar_width, level_of(memory_used, MEMORY_WARN, MEMORY_DANGER)) + [("  " + (if memory == () => "…" else => bytes_words(to_float(memory.used)) + " of " + bytes_words(to_float(memory.total))), "fg")],
-        [label("Network"), ("↓ " + rate_words(received), "fg"), ("   ↑ " + rate_words(sent), "fg")],
-        [label("Disk"), (rate_words(disk), "fg")] + (if system.slow == () || system.slow.battery == () => [] else => [("   " + battery_words(system.slow.battery), "muted")]),
-        [label("Busiest")] + flatten(map(enumerate(busiest), ((index, process)) => [(if index == 0 => "" else => "  ·  ", "border"), (process.name + " ", "fg"), (str.fixed(process.cpu, 0) + "%", "muted")])),
+    let busiest = if sample == () => () else => first(col.sort_by(sample.processes, (process) => -process.cpu))
+    let gauge = (label, value, warn, danger) => [(label + " ", "muted")] + fraction_bar(value, bar_width, level_of(value, warn, danger)) + [(" " + pad_left(percent_words(value), 4), "fg")]
+    let moving = [
+        [("↓ " + rate_words(received), "fg"), ("  ↑ " + rate_words(sent), "fg")],
+        [("disk ", "muted"), (rate_words(disk), "fg")],
+        if system.slow == () || system.slow.battery == () => [] else => [(battery_words(system.slow.battery), "muted")],
+        if busiest == () => [] else => [(busiest.name + " ", "muted"), (str.fixed(busiest.cpu, 0) + "%", "fg")],
     ]
+    let fitting = fold(filter(moving, (part) => len(part) > 0), [], (line, part) => {
+        let longer = line + (if len(line) == 0 => [] else => [("   ", ())]) + part
+        if spans_width(longer) > width => line else => longer
+    })
+    let lines = [gauge("CPU", cpu, CPU_WARN, CPU_DANGER) + [("   ", ())] + gauge("Memory", memory_used, MEMORY_WARN, MEMORY_DANGER), fitting]
     map(enumerate(lines), ((index, spans)) => rich(truncate_spans(spans, width), { key: "system:panel:" + to_string(index), width: width }))
 }
+
+// What the first line takes besides its bars.
+let BAR_LABEL_CELLS = 25
 
 fn fraction_bar(fraction: Float, width: Int, level: String) -> [Span] = {
     let filled = clamp(to_int(math.round(fraction * to_float(width))), 0, width)
