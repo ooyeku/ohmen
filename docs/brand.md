@@ -55,16 +55,17 @@ The palettes are ohmen's own: each started from what its page should feel like (
 ## Where it appears
 
 - The top bar: `Ω ohmen` at the left.
-- The opening: the logo drawn left to right as ohmen starts, under 600 ms.
+- The opening: the logo drawn left to right on a start with nothing cached, under 600 ms.
 - `ohmen help` and `ohmen --version`: the logo above the text, plain, so it survives a pipe.
 - The README.
 
 ## The opening
 
-The first time ohmen starts, with nothing cached, it draws the logo a few columns at a time over eight frames of 40 ms, holds it for three more, then shows the dashboard: 11 frames, 440 ms planned and about 520 ms measured. The cache is already read before the first frame and the fetches start under the animation, so it delays nothing. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
+The first time ohmen starts, with nothing cached, it draws the logo a few columns at a time over eight frames of 40 ms, holds it for three more, then shows the dashboard: 11 frames, 440 ms planned and about 520 ms measured. The fetches start under the animation. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
 
 It doesn't play:
 
+- once something is cached: the dashboard is the first frame
 - when ohmen isn't in a terminal
 - with `HEDDLE_REDUCED_MOTION=1` in the environment (less motion, for any Heddle program)
 - with `animation = false` under `[ui]` in config.toml

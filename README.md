@@ -9,27 +9,18 @@
 
 A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headlines, a market watchlist and my to-dos on one screen, with a reader for articles and comment threads.
 
-It's written in olang on the Heddle TUI framework. Heddle is copied into `vendor/heddle`, so there's nothing else to install.
+![Today: the brief, with to-dos, market moves, headlines and Hacker News](docs/screens/today-120x36.png)
 
-```bash
-olang main.ol            # the dashboard
-olang main.ol brief      # what changed in the last day, printed from the cache
-olang main.ol add "renew passport fri !2 #admin"
-olang main.ol help       # every command
-```
-
-ohmen draws its first frame from the local cache, before it fetches anything. After that it keeps itself current: Hacker News every 2 minutes, feeds every 30 minutes (a feed that fails waits longer each time), quotes every 30 seconds while a market is open, and the weather every 30 minutes. It does nothing while there's nothing to do.
+It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/ooyeku/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`.
 
 ## Install
-
-ohmen comes two ways: as one archive with a ready-to-run program, or as the source, which runs on olang.
 
 **The archive** (macOS on Apple silicon) needs nothing installed. The `ohmen` inside carries the olang runtime and all of its code:
 
 ```bash
-tar -xzf ohmen-0.1.0-macos-arm64.tar.gz
+tar -xzf ohmen-0.2.0-macos-arm64.tar.gz
 mkdir -p ~/.local/bin
-mv ohmen-0.1.0-macos-arm64/ohmen ~/.local/bin/
+mv ohmen-0.2.0-macos-arm64/ohmen ~/.local/bin/
 ohmen
 ```
 
@@ -47,389 +38,64 @@ olang main.ol
 
 `tools/dist.sh` makes the archive for the machine it runs on, in `dist/`. It checks the archive by unpacking it in a temporary folder and running it there with olang off PATH. Run it on each platform you want an archive for.
 
-**The first run** needs no setup. ohmen writes `~/.config/ohmen/config.toml` with commented defaults and keeps its cache in `~/.local/share/ohmen/`. A short tour opens, and Esc closes it. Hacker News, feeds, headlines and quotes need the network. The weather stays off until you set a place in the settings.
+## First run
 
-## The screen
+```bash
+ohmen            # or: olang main.ol
+```
 
-The width decides the layout:
+The first start opens a setup of five short steps: your city, your interests, your stocks, which views show, and the theme. Any step can be passed over, and `Esc` leaves with the defaults. `g o` opens it again.
 
-- 160 columns or more: three columns.
-- 100 to 159: two columns.
-- Under 100: one panel at a time.
+ohmen writes its settings to `~/.config/ohmen/config.toml`, with a comment on each, and keeps its data in `~/.local/share/ohmen/`.
 
-The line under the clock has every view and its key: `0 Today`, the six panels as `1` to `6`, and `7 Topics`, until you choose others (below). The one you are in is lit, and a click on a name goes there. The names shorten as the window narrows.
+## The views
 
-Feeds has a tab for each folder. Two come filled in: `Research` has the day's new papers from arXiv (AI, language and human-computer interaction), the abstract opening in the reader, and `Releases` has the new versions of a few projects on GitHub. Papers only show on their own tab, since a day brings a couple of hundred, and they are dropped after a week unless saved. `:feed add arxiv cs.LG` follows another category, `:feed add arxiv agent memory` follows new papers with those words, `:feed add ziglang/zig` follows a project's releases, and `:feed remove` stops following the feed of the selected entry.
+The line under the clock has every view and its number.
 
-`g v` (or `:views`) chooses your views. Each has a box: `space` or a click on the box shows or hides it, and `J`, `K` or a drag move it. The first is `0`, the next `1`, and the line under the clock shows the result as you go. `Enter` keeps it and `Esc` leaves things as they were. The panels, the help's tabs, the tour and the layouts follow. A hidden view is still found with `/`, marked `hidden`, and opens with the window to itself. One view always stays.
+| key | view |
+|---|---|
+| `0` | Today: the brief, an agenda and the weather |
+| `1` | Hacker News, with its comments and articles in the reader |
+| `2` | Headlines, a story once however many publishers carry it |
+| `3` | Feeds: blogs, papers from arXiv, releases on GitHub |
+| `4` | Markets: a watchlist, and a page for each symbol |
+| `5` | To-dos, each with a timer and notes |
+| `6` | System: CPU, memory, network, disks and processes |
+| `7` | Topics: words and industries you follow, and what you saved |
 
-A column too short for all its panels shows the focused one first, and the rest stay a digit away.
+A symbol's page has its chart, financials, earnings, peers, risk, your notes and its filings:
 
-A link is shown once. A feed entry whose link is on the Hacker News list only appears there, beside its discussion. A story several publishers carry is one headline, ranked by how many carry it, and it appears in one group only.
+![A symbol's page in Markets: the chart with the figures beside it](docs/screens/symbol-120x36.png)
 
-`0` opens Today, the day on one page with three tabs.
+A topic's page has its mentions a day over two weeks, then what is new by source, with the stories that name it only in their text:
 
-- Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
-- Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one, and `0` again to the Brief.
-- Weather has the next 24 hours and seven days for the place in the settings, one for each clock in another zone, and any you add with `a` or `:weather Berlin`. A click on the weather in the top bar opens it.
-
-With `layout = "today"` in the settings ohmen opens on it.
-
-`7` opens Topics: the words, phrases and industries you follow, each with its mentions a day over two weeks and how many are new since you last opened it. `a` adds one: `rust`, `customer experience`, or an industry as `Chips: gpu, chip maker; NVDA AMD`, which is a name, its words and its companies. Mentions are found in titles.
-
-A topic's page has what is new by source, what came before, the symbols on your list named with it, and your notes (`n`). An industry's page also has a board of its companies: price and move, the days to the next report, the last filing and the newest headline, with the group's average move beside the S&P 500 over a day, a month and a year. Its news puts the stories most sources carry first. ohmen starts with one industry, CX / CRM: SAP, CRM, NOW, ORCL, MSFT, HUBS and FRSH (Zendesk is no longer listed). `e` changes it and `d` drops it.
-
-Saved, the second tab, has everything you saved: what is to read, with how long each article takes, what you finished, and your notes on symbols. `v` picks one part, or the highlights, or what you opened by source and by topic with the feeds you never open. `ctrl+f` filters by title, source and `#tag`; `e` sets tags. An article read to its end counts as finished, and `m` changes that by hand. The text of what you saved is kept for good.
-
-In the reader `v` picks a paragraph: `j` and `k` go to others, `Enter` highlights it and `n` highlights it with a note. Highlighting saves the article. `E` on a topic or on Saved writes it as Markdown in `exports`.
-
-There are four layouts, and `L` cycles through them:
-
-- `overview`: everything.
-- `reading`: Hacker News and feeds.
-- `markets`: the watchlist and a chart of the selected symbol.
-- `focus`: to-dos and headlines.
-
-A click works where a key would: on a panel's row it selects it and a second click opens it, on a panel's tab (a Hacker News list, a feed folder) it picks it, on a symbol page's range it picks the range, and on its chart it puts the cursor there. A click on a key at the bottom right does what that key does. The wheel scrolls the panel under the pointer, and the row under the pointer is lit.
-
-A right-click on a row selects it and opens its actions: for a story, read, open in the browser, save, make a to-do, copy the link, mark read and dismiss; for a symbol, its page, star, pin the chart and remove; for a to-do, done, edit and dismiss; for a process, its detail and stop. Each action shows its key. `.` opens the same menu from the keyboard.
-
-The gap between two columns drags to resize them. The sizes are kept for each layout, as shares of the width, so they hold when the window changes. `>` and `<` widen and narrow the focused column, and `=` or a double click on the gap puts the columns back.
-
-Each panel sits in a frame with its title in the top edge and its counts at the right. The focused panel has a heavy frame in the accent colour, its title in reverse, its selection bar and a `›` beside the selected row; the other panels are drawn in a quieter colour and show no selection. When a list is longer than its panel, the focused panel's right edge carries an accent thumb showing where you are. The top bar has the mark, the date, up to three clocks, the weather, and a trail of where you are (`Overview › Hacker News`, `Hacker News › <story> › Comments`).
-
-The bottom line has how long ago things refreshed, which sources are failing and the unread counts on the left. On the right are the keys that work where you are, the most used first, ending with `? keys`, which lists every key of the view. They come from the key table, so they change with the place: a panel, a symbol's page, the reader, the add-symbol box, the help. As the window narrows the least used drop off first.
-
-The first time ohmen opens with a store it shows a short tour of six cards: the panels, going in and back, Today and Topics, a symbol's page, System, and this line. `→` moves on, `←` goes back a card, `Esc` closes it. `g t` or `:tour` shows it again.
-
-The colours are Ink on a dark terminal and Paper on a light one. There's one accent colour, for focus and unread. Green and red only appear on a signed number, and amber only on something late. A quote that is out of date is marked stale and never shown as live.
+![A topic's page: mentions by day, new stories by source, and the symbols named with it](docs/screens/topic-120x36.png)
 
 ## Keys
 
-In a panel:
-
 | key | does |
 |---|---|
-| `j` `k` | next, previous |
-| `g g` `G` | first, last |
-| `ctrl+d` `ctrl+u` | page down, up |
-| `Enter` | read it |
-| `o` | open in the browser |
-| `s` | save, or unsave |
-| `x` | dismiss (a to-do: done) |
-| `t` | make a to-do of it |
-| `y` | copy the link |
-| `m` | mark read or unread |
-| `space` | a to-do done or not |
-| `e` | edit the to-do |
-| `f` | in Feeds, star the post's feed: its new posts come to Today |
-| `F` | work on the to-do: a timer and its notes (below) |
-| `[` `]` | the panel's tabs: HN tab, feed folder |
-
-`?` opens on the view you are in and shows only its keys. The other views are tabs above them: the views have the numbers the line under the clock gives them, `r` is the reader, `s` a symbol's page, `c` its chart, `e` the keys that work everywhere and `i` the dialogs. `←` and `→`, `Tab` and `Shift+Tab` or a click go to another one, `↑` and `↓` scroll a long one, and `Esc` or `?` closes it.
-
-Everywhere:
-
-| key | does |
-|---|---|
-| `0` to `7` | go to a view, as the line under the clock numbers them |
+| `j` `k` `Enter` `Esc` | move, open, go back |
+| `0` to `7` | go to a view |
+| `/` | search everything |
+| `ctrl+p` | every command, by name |
+| `?` | the keys of the view you are in |
+| `s` `t` `o` | save, make a to-do of it, open in the browser |
+| `a` | add a symbol, a to-do, a feed or a topic |
+| `.` | the actions for the selected row (so does a right-click) |
 | `g v` | choose your views |
-| `g o` | set up ohmen again |
-| `g d` | Today: the brief, the agenda, the weather |
-| `g w` | Topics: the words and industries you follow |
-| `g l` | Saved, your library |
-| `W` | the topic the selected story or symbol belongs to |
-| `Tab` `Shift+Tab` | the next or previous panel |
-| `/` | search everything (below) |
-| `ctrl+f` | filter the panel |
-| `:` | the command line |
-| `a` | add what the panel holds: a symbol in Markets, a to-do in To-dos, a feed in Feeds |
-| `r` | refresh everything |
-| `u` | undo (state changes, to-dos, the watchlist) |
-| `z` | zoom the panel, or back |
-| `L` | the next layout |
-| `>` `<` | widen or narrow the focused column |
-| `=` | put the columns back |
-| `.` | the actions for the selected row (a right-click does the same) |
-| `?` | the keys of the view you are in (below) |
-| `ctrl+p` | the palette |
-| `Esc` `h` `Backspace` `alt+Left` | go back (on the dashboard `Esc` does nothing: it never quits) |
-| `l` `alt+Right` | go forward |
-| the mouse's back and forward buttons | go back, forward |
-| `g r` | recent places, to jump back to one |
-| `g s` | the System view |
-| `g t` | the tour again |
-| `g c` | themes: pick how ohmen looks |
+| `g c` | themes |
 | `q` | quit |
 
-After `g`, wait a moment and a panel at the foot of the screen lists every key that can follow and what it does where you are. `Esc` ends the wait. Type the two keys quickly and the panel never shows.
+The bottom line always has the keys that work where you are, and the mouse works everywhere.
 
-Back and forward work like a browser's. Every place you open is kept: the dashboard in each layout, a zoomed panel, a story's comments or its article, a symbol's chart, search results. Going back puts the place on screen as you left it, with the same row selected and the reader scrolled to the same comment.
+From a shell, `ohmen brief` prints the last day from the cache, `ohmen add "renew passport fri !2 #admin"` adds a to-do, and `ohmen help` lists the rest.
 
-In Markets:
+## More
 
-| key | does |
-|---|---|
-| `a` `+` | add a symbol: type a company or a ticker, pick from Yahoo's suggestions with the arrows, Enter adds it |
-| `d` `-` | remove the symbol (`u` brings it back) |
-| `f` | star the symbol: stars sit at the top of the panel |
-| `J` `K` | move a symbol down or up in your order |
-| `[` `]` | the panel's tabs: List, Overview, Table (and a tab for each screen you saved), Filings |
-| `s` | sort: by the day's move, by name, or your order; on the table, by its next column |
-| `S` | on the table, the other way round |
-| `c` | choose the table's columns |
-| `v` | save a screen |
-| `Enter` | the symbol's page, or the filing |
-| `p` | open the Markets layout on this symbol's chart |
-| `←` `→` | the range of that chart |
-
-The list has starred symbols under Favourites and the rest under Watchlist. Each row has the ticker, the name, the last price, the change and the change in percent, and, as the window widens, the day's range as a bar with the price on it, the day's line, and the volume. The panel's title says whether the markets are open, each exchange once when they differ.
-
-Overview has the indices, the 10-year yield, the dollar, the euro, oil and gold, the eleven sectors of the S&P 500 ordered by the day's move with a bar each, the five shares up most and down most as Yahoo lists them, and the economic figures due. Those come from FRED, which needs a free key: put it in config.toml as `fred_key`. Enter opens any symbol's page, on your list or not, and `f` puts it on your list.
-
-Table is your list in columns. `c` opens `:columns last percent week month ytd pe off_high trend` to change; the others are `change`, `year`, `volume`, `cap`, `ev`, `growth`, `margin`, `yield` and `report`, the days to the next report. A click on a heading sorts by it. A screen is a name and conditions on those columns, and gets a tab: `:screen cheap pe < 20 and month > 0`, `:screen large cap > 200B`. `:screen remove cheap` drops it. A symbol whose figure isn't known passes no condition on it.
-
-Filings is what the companies on your list filed with the SEC in the last 30 days, each in a plain line. The SEC gives the documents themselves only to readers that say who they are, so Enter opens one in the browser until you put your name and email in config.toml as `sec_contact`. With it filings open in the reader, and a symbol's page adds up what insiders bought and sold on the market in the last 90 days. ohmen sends it to www.sec.gov and nowhere else.
-
-A symbol's page has the price and the day's move, the range tabs, a large chart and, beside it or under it, the open, the previous close, the day's and the year's range, the volume and the headlines and stories that name the symbol or its company. With no news it shows the next dividend, estimated from the dates of the last ones. A share that reports in another currency, like SAP, also has its listing at home and the exchange rate.
-
-The chart is green or red by the move over the range, with the volume as bars under it. On 1D it runs from the open to the close, so the empty part is the trading still to come; the hours before and after are drawn dimmer. Dotted lines are labelled: the last close on 1D, the year's high and low on longer ranges. `D` and `S` on the axis are dividends and splits, and the cursor says what they were. The volume is compared with what usually trades by the same time of day, from the last month's half hours, and with the average day of the last 30.
-
-On the page:
-
-| key | does |
-|---|---|
-| `←` `→` `h` `[` `]` | the previous or next range: 1D 5D 1M 6M YTD 1Y 5Y MAX |
-| `↑` `↓` `j` | the previous or next symbol in the list |
-| `,` `.` `Shift+←` `Shift+→` | move the cursor: it shows that point's date, price and move |
-| the mouse wheel over the chart | move the cursor |
-| `1` to `7` | the page's tabs: Chart, Financials, Earnings, Peers, Risk, Notes, Filings. A click on one works too |
-| `q` | on Financials, the reports by quarter or by year |
-| `s` `p` | on Peers, sort by the next column, or pick the companies |
-| `a` | set an alert, at the price under the cursor when it is up; `:unwatch SAP` ends a symbol's alerts |
-| `E` | write the range's prices, or on Financials the reports, as a CSV file in `exports` in ohmen's data folder |
-| `n` | write a note, for the day under the chart's cursor or for today |
-| `,` `.` `Enter` `x` | on Notes, select a note, change it, delete it (`u` brings it back) |
-| `,` `.` `Enter` `t` | on Filings, select a filing, open it, make a to-do of it |
-| `Ctrl+D` `Ctrl+U` `Space` `b` | a page down or up on a tab longer than the window |
-| `c` | compare: the chart becomes percentages from the start of the range, a line for each symbol. The picker suggests the market's index, the sector's fund, the peers Yahoo lists and your watchlist, and searches as you type; Enter adds one or takes it off, three at most |
-| `i` | the next study: trend (50 and 200-day averages, or the day's volume-weighted price on 1D), momentum (RSI 14), volatility (Bollinger bands and the average true range), MACD, then none |
-| `w` | why it moved: the part its market gives (beta times the index), what its sector did beyond that, and the rest, which is its own, with the dividends, splits and headlines of that time. It answers for the day under the cursor, a measure, or the whole range |
-| `m` | measure from the cursor to where it goes next: the change, the days and, from 30 days, what it comes to a year; `m` again ends it |
-| `k` | the price as a line, candles or bars |
-| `l` | a logarithmic scale, or the plain one |
-| `e` | hide or show the dividends and splits |
-| `f` | star the symbol |
-| `d` | remove it |
-| `o` | open it on Yahoo Finance |
-| `Esc` | back to the list |
-
-The row over the chart reads out the studies, or what each compared symbol did, at the cursor. A `×` on the axis is where the 50-day average crosses the 200-day.
-
-For a company the page also has its market cap, the P/E and earnings a share of the last twelve months, the dividend yield, the beta to its market's index, and about when the next report is due. Reports are marked `E` on the axis. Financials has the income, cash flow and balance lines with the change on a year, the margins, and where the P/E, price to sales, price to book and EV/EBITDA stand in their own range of the last few years. Earnings has each quarter's earnings a share beside the year before, the day it was reported and what the share did the next day.
-
-Peers sets the company beside up to eight others on market cap, P/E, EV/EBITDA, revenue growth, operating margin and the return over a month, the year so far and a year, with each one's place in every column and the median. Yahoo names the first ones, and the ones you pick are kept for each symbol.
-
-Risk has how far the share has been below its highest close and how long the worst fall took to recover, the volatility of the last 30 and 90 days in its range of the last year, the beta and correlation to its market and sector, the correlations between it and your list, how many days moved how much, and the return of every month.
-
-A note has its day and the price then, shows what the price did since, and is marked `N` on the chart.
-
-The statements are Yahoo's and the earnings a share are what the company filed with the SEC; for one that files abroad they are worked out from net income and shares. Report dates to come are estimated from last year's. Analysts' estimates, ratings, price targets and the forward P/E are left out: Yahoo gives them only to a signed-in browser.
-
-ohmen remembers the tab, the range, the way the chart is drawn, the study and the comparisons for each symbol. What it fetches for the page is kept in the store, so opening the same symbol again asks Yahoo for nothing until it is old: 15 minutes for a chart, 3 hours for the ten years of daily prices.
-
-A symbol you add shows at once, marked loading, and its quote is fetched straight away. One Yahoo doesn't know is named on the status bar, never dropped quietly. The watchlist and the stars are written into config.toml under `[markets]` as `watchlist` and `favourites`, and editing those lists by hand applies while ohmen runs.
-
-## Search
-
-`/` opens a search over everything ohmen keeps: Hacker News stories, feed items, headlines, to-dos and symbols, with the topics you follow and the views themselves: `brief`, `weather`, `saved` and `library` all go to their page. The answers come as you type, grouped by kind with views, topics and saved things first, the matching part of each title in the accent, and where it's from and how old at the right. A typo still finds: `complier` finds "compiler". A query can start with `hn:`, `feed:`, `todo:` or `$` (a symbol) to look in one place.
-
-| key | does |
-|---|---|
-| `↑` `↓` `ctrl+p` `ctrl+n` | move through the answers |
-| `Enter` | open it: a story in the reader, a to-do or a symbol in its panel |
-| `Tab` | filter the panel by the words instead |
-| `Esc` | close |
-
-With nothing typed it lists the last eight searches, and `Enter` on one searches it again. A click on an answer opens it.
-
-The store keeps an SQLite FTS5 index of trigrams beside its tables, filled by triggers as stories, to-dos and quotes are written, so nothing is indexed twice. The index finds the candidates that share any three letters with the query, and core/search.ol ranks them: a word that starts with the query, one that holds it, or one a typo away (two for a word of seven letters or more). Answering takes 3 to 7 ms in a task, so typing never waits on it.
-
-## System
-
-The System panel on the overview has five lines: the CPU and memory as bars, the network's download and upload, the disks and the battery, and the busiest process. `6` focuses it, and `Enter` or `z` opens the System view (`z` again comes back).
-
-The System view has four tiles across the top, CPU, Memory, Network and Disk, each with its number now and a graph of the last minute that fills from the right. The network's graph has downloads above the middle and uploads below, on one scale, and the disks' has reads above and writes below. The frame's top edge has the uptime, the load and the battery. Under the tiles are the CPU split into user, system and idle (on Linux a bar for each core instead) with the busiest processes, and the memory split into apps, wired, compressed, cached and swap. The rest is the process table: pid, name, user, CPU (with a bar on a wide window), memory, state and when it started, and on Linux its threads. As the window gets shorter the graphs shrink first, then the CPU and memory detail goes, then the graphs, so the table always has rows. A number turns amber or red only past a limit: the CPU past 75% and 90%, memory past 85% and 95%, a process past 50% and 90% of a core.
-
-| key | does |
-|---|---|
-| `j` `k` `g g` `G` `ctrl+d` `ctrl+u` | move through the processes |
-| `c` `m` `p` `n` | sort by CPU, memory, pid or name (a click on a heading does the same) |
-| `/` `ctrl+f` | filter by name, user or pid |
-| `t` | the processes as a tree under their parents |
-| `Enter` | a process's command line, folder, listening ports and children |
-| `x` `Delete` | stop the process: it asks first and sends TERM; `x` again on one that is still running offers KILL |
-| `Esc` | close the dialog, clear the filter, then back |
-
-The machine is read every second while the view or its panel is on screen, with the process list every third second in the view and every fifth for the panel, and the disks every other second. While neither shows, a lighter reading every ten seconds, without the processes, keeps the graphs' minute, so they are full when the view opens. On macOS that means `iostat`, `vm_stat`, `sysctl`, `netstat -ibn`, `ioreg` and `ps`; on Linux the files under `/proc`. The sort you pick is kept.
-
-A few things macOS doesn't tell a program run without root: the CPU per core (the view shows user, system and idle instead), the temperature, and a process's threads.
-
-In the reader:
-
-| key | does |
-|---|---|
-| `j` `k` | next or previous comment, or a line |
-| `space` `b` | page down, up |
-| `n` `p` | next or previous top-level thread |
-| `Enter` | fold or unfold the comment |
-| `c` | switch between the comments and the article |
-| `1` to `9` | open a numbered link |
-| `o` `y` `s` `t` | as in a panel |
-| `v` | pick a paragraph to highlight |
-| `[` `]` | back, forward |
-
-A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it. The reader's frame shows how far down you are.
-
-## Commands
-
-After `:`:
-
-| command | does |
-|---|---|
-| `hn <query>` | search Hacker News (Algolia); `hn` alone goes back to the tab |
-| `add symbol NVDA` | add a symbol to the watchlist (`add symbol` alone opens the search box) |
-| `add todo <to-do>` | add a to-do (`add <to-do>` works too) |
-| `add feed <url> [folder]` | follow a feed |
-| `watch rust` | mark stories and entries with that word or phrase, and follow it in Topics |
-| `topic Chips: gpu; NVDA AMD` / `topic remove Chips` | follow or drop an industry |
-| `saved` | what you saved |
-| `tag later ai` | the tags of the saved item selected |
-| `watch NVDA move 5%` | alert when a quote moves 5%, or `above 300`, `below 180` |
-| `unwatch <word or symbol>` | stop watching |
-| `quote add AAPL` / `quote remove AAPL` | the watchlist |
-| `columns last percent pe` | the watchlist table's columns |
-| `screen cheap pe < 20 and month > 0` / `screen remove cheap` | a saved screen of the table |
-| `feed add <url> [folder]` / `feed remove <url>` | follow or drop a feed |
-| `layout reading` | switch layout |
-| `views` | choose your views |
-| `setup` | set up ohmen again |
-| `weather Berlin` / `weather remove Berlin` | a place on Today's weather |
-| `refresh` | refresh everything |
-| `open 3` | open link 3 in the reader |
-
-A to-do takes its date from the end of what you typed:
-
-- `today`, `tomorrow` or a weekday
-- `next friday`, `next week` or `in 3 days`
-- `2027-01-04`
-- `someday`
-
-`!1` to `!3` sets the priority and `#word` adds a tag. Each to-do goes into one of three groups: Today, Upcoming or Someday.
-
-`F` on a to-do hides the panels and gives it a timer, 25 minutes unless `focus_minutes` says otherwise, with the to-do's notes under it. `Space` stops the time or goes on, `+` and `-` change it by five minutes, `n` writes a note, `Enter` changes the selected one and `x` deletes it. `d` marks the to-do done. `Esc` goes back to the panels while the time runs on; the status line says how much is left and when it is up.
-
-## The command line outside the dashboard
-
-| command | does |
-|---|---|
-| `ohmen brief` | the last day: top stories, a headline a group, new entries, quotes, what's due |
-| `ohmen brief --json` | the same as JSON |
-| `ohmen --json` | the cached dashboard as JSON |
-| `ohmen add "<to-do>"` | add a to-do |
-| `ohmen import <file.opml>` | follow the feeds in an OPML file |
-| `ohmen export` | the feeds you follow, as OPML |
-
-## Themes
-
-`g c` or `:theme` opens the themes. As you move down the list the whole screen takes on the theme selected, with a small dashboard beside the list in its colours. Enter keeps it and writes `theme = "…"` into config.toml; Esc puts back the one you had. `:theme moss` sets one straight away.
-
-Auto follows the terminal: Ink on a dark one, Paper on a light one. Ink and Paper pin one of them on its own page, and Terminal uses the terminal's own 16 colours. The rest are palettes, each with its own page:
-
-| theme | looks like |
-|---|---|
-| Harbour | night water: a blue-green page, sea-green accent |
-| Ember | warm charcoal with an amber accent |
-| Moss | dark green-grey with a lime accent |
-| Graphite | neutral grey with a rose accent |
-| Lantern | near-black brown with a gold accent |
-| Stark | black and white with a yellow accent, the most contrast |
-| Linen | warm off-white with a wine accent |
-| Chalk | cool white with a teal accent |
-| Sand | beige paper with a forest accent |
-| Fog | pale grey with a raspberry accent |
-
-Your own go in `~/.config/ohmen/themes/NAME.toml`, one a file, and appear in the list as NAME. A file sets `side` ("dark" or "light"), optionally `title` and `words`, and every colour as "#rrggbb": `bg`, `fg`, `quiet`, `muted`, `accent`, `ok`, `warn`, `danger`, `border`, `selection`, `hover`, `heading`, `code`. docs/brand.md says what each one colours. A `[sixteen]` table can pin a token to one of the terminal's 16 entries (0 to 15) for terminals with fewer colours. A file that is wrong is named in the status bar when ohmen starts.
-
-## Settings
-
-The first time ohmen runs it opens its setup, five short steps over the dashboard:
-
-1. City: type it and pick it. The first sets the weather and the first clock, and two more can be added as clocks.
-2. Interests: Tech, Markets, World news, Science, CX / CRM and Open source. Each brings its feeds and a topic, and `space` ticks it. None is ticked to start with, so passing over this step follows nothing.
-3. Stocks: type a name or a ticker and pick it. `backspace` on the empty line removes the one selected.
-4. Views: the list `g v` opens.
-5. Look: whether ohmen opens on the dashboard or on Today, and the theme, shown as you move.
-
-`Enter` or `Tab` goes to the next step, `Shift+Tab` back, and a click on a step's name or `F1` to `F5` goes straight to it. Any step can be passed over. `Esc` asks whether to keep what you chose so far. `g o`, `:setup` or `ohmen setup` opens it again on the settings you have, and then it asks before it writes.
-
-It writes `~/.config/ohmen/config.toml`, with a comment on each setting. Set up again, only the settings that changed are rewritten and your own comments stay. Changes to the file apply while ohmen runs. When a setting is wrong, the status bar names it and ohmen keeps the settings it had (the defaults, at start).
-
-```toml
-theme = "auto"          # "ink" or "paper" to pin one; "terminal": its own 16 colours; or a palette, see Themes
-layout = "overview"     # or "reading", "markets", "focus", "today"
-views = ["today", "hn", "headlines", "feeds", "markets", "todos", "system", "topics"]  # in order, the first is 0; leave one out to hide it
-open_command = ""       # empty: open on macOS, xdg-open elsewhere
-
-[hn]
-tabs = ["top", "best", "new", "ask", "show"]
-stories = 30
-refresh_minutes = 2
-
-[feeds]
-refresh_minutes = 30
-
-[headlines]
-enabled = true
-stories_a_group = 5
-refresh_minutes = 20
-
-[markets]
-watchlist = ["^GSPC", "^IXIC", "^DJI", "AAPL", "MSFT", "NVDA", "BTC-USD"]
-favourites = []         # starred symbols, kept in step with f in Markets
-columns = ["last", "percent", "week", "month", "ytd", "pe", "off_high", "trend"]
-refresh_seconds = 30
-stale_seconds = 180
-sec_contact = ""        # your name and email, to read filings in ohmen
-fred_key = ""           # a free FRED key, for the economic figures due
-
-[todos]
-focus_minutes = 25      # what F gives a to-do
-
-[weather]
-place = ""
-latitude = 0.0          # leave at 0 for no weather in the top bar
-longitude = 0.0
-units = "celsius"
-refresh_minutes = 30
-
-[[clocks]]
-label = "Local"
-zone = "local"          # or an IANA name, up to three clocks
-
-[watch]
-keywords = []
-
-[ui]
-animation = true        # the mark drawn the first time ohmen opens
-prefetch = true         # fetch the article or comments of what you rest on
-```
-
-`HEDDLE_REDUCED_MOTION=1` in the environment skips the mark too, as does any program built on Heddle.
-
-With `prefetch` on, a story or entry that stays selected for a moment has its article or comments fetched in the background, and so do the first few unread ones after a refresh, so the reader opens at once. What has been read is kept in the cache for 14 days.
-
-The cache is in `~/.local/share/ohmen/ohmen.db` (SQLite). `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the settings and the cache. `OHMEN_HOME` puts both in one folder.
+- [docs/guide.md](docs/guide.md): every view, key and setting, what each source needs, its limits and what is kept
+- [docs/brand.md](docs/brand.md): the mark, the colours and how to write a theme
+- [CHANGELOG.md](CHANGELOG.md)
 
 ## The code
 
@@ -450,3 +116,7 @@ tools/      verify.sh; turn_bench.ol, what a key costs;
 ```
 
 `tools/verify.sh` runs `tools/self_contained.sh` (every dependency is the copy in `vendor/`, and every module a run loads is inside the repo), `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
+
+## License
+
+MIT, for ohmen and for its copy of Heddle.
