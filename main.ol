@@ -16,10 +16,12 @@ use tui.model { Boot }
 
 let arguments = program_args(skip(os.args(), 1))
 
-// The opening mark plays only in a terminal, and not when it is turned
-// off with animation = false under [ui]. Heddle stops it when the person
-// asked for less motion (HEDDLE_REDUCED_MOTION=1).
-fn wants_animation(boot: Boot) -> Bool = os.is_tty() && boot.config.ui.animation
+// The opening mark plays only in a terminal, when nothing is cached yet
+// (a first start) and it is not turned off with animation = false under
+// [ui]: any later start shows the dashboard at once, from the cache.
+// Heddle stops it when the person asked for less motion
+// (HEDDLE_REDUCED_MOTION=1).
+fn wants_animation(boot: Boot) -> Bool = os.is_tty() && boot.config.ui.animation && len(boot.items) == 0
 
 match read_boot() {
     Err(why) => {

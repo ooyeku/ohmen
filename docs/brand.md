@@ -61,7 +61,7 @@ The palettes are ohmen's own: each started from what its page should feel like (
 
 ## The opening
 
-As ohmen starts it draws the logo a few columns at a time over eight frames of 40 ms, holds it for three more, then shows the dashboard: 11 frames, 440 ms planned and about 520 ms measured. The cache is already read before the first frame and the fetches start under the animation, so it delays nothing. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
+The first time ohmen starts, with nothing cached, it draws the logo a few columns at a time over eight frames of 40 ms, holds it for three more, then shows the dashboard: 11 frames, 440 ms planned and about 520 ms measured. The cache is already read before the first frame and the fetches start under the animation, so it delays nothing. Any key or click ends it at once and does nothing else (a `q` pressed during it doesn't quit). Once it ends, no timer is left behind.
 
 It doesn't play:
 

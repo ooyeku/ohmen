@@ -421,7 +421,7 @@ zone = "local"          # or an IANA name, up to three clocks
 keywords = []
 
 [ui]
-animation = true        # the mark drawn as ohmen opens
+animation = true        # the mark drawn the first time ohmen opens
 prefetch = true         # fetch the article or comments of what you rest on
 ```
 
