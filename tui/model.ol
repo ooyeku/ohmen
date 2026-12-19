@@ -225,6 +225,9 @@ share type Model = {
     find_box: Map | (),
     // the commands while they are open (tui/command_box.ol)
     command_box: Map | (),
+    // the page of the help in a window too small for a tab, of how many
+    help_page: Int,
+    help_pages: Int,
     // the searches kept, the latest first
     searches: [String],
     // the theme chosen (config.toml's `theme`), what Heddle draws in now
@@ -404,6 +407,8 @@ share fn new_model(boot: Boot) -> Model = {
         hover: (),
         find_box: (),
         command_box: (),
+        help_page: 0,
+        help_pages: 1,
         searches: meta.searches ?? [],
         theme_name: theme_name,
         look: look_of(theme_name, boot.themes ?? []),

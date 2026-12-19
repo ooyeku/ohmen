@@ -48,7 +48,7 @@ use tui.market_table { column_at, is_table_shown }
 use core.providers.filings { Filing }
 use fetch.net { with_access }
 use tui.market_page { page_title, with_tab_lines }
-use tui.help { open_help, pick_help_tab, step_help_tab, close_help, pick_help_view }
+use tui.help { open_help, pick_help_tab, step_help_tab, step_help_page, with_help_pages, close_help, pick_help_view }
 use tui.market_export { export_page, on_exported }
 use tui.market_notes { CHANGED_NOTE, new_note_purpose, is_note_purpose, selected_note, keep_note, delete_note, move_in_notes, with_all_notes }
 use tui.market_tabs { pick_page_tab, scroll_page }
@@ -102,7 +102,7 @@ let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
     "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.more", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
@@ -216,7 +216,7 @@ fn update(opened: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let changed = with_topics_rows(with_today_rows(with_market_rows(with_tab_lines(with_drawing(with_charts_loading(searching, effects + needed))))))
     let resting = if model.config.ui.prefetch && selection_moved(model, changed) => [prefetch_after_rest()] else => []
     let refreshed = if (message.tag == "hn.fetched" || message.tag == "feeds.fetched") && model.config.ui.prefetch => [prefetch_after_refresh()] else => []
-    (with_tops(if changed.mode == "system" => with_filter_applied(changed) else => changed), effects + needed + resting + refreshed)
+    (with_tops(with_help_pages(if changed.mode == "system" => with_filter_applied(changed) else => changed)), effects + needed + resting + refreshed)
 }
 
 // While a sequence's second key is awaited, that key does what it does
@@ -395,6 +395,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "help.tab" => pick_help_tab(model, message.arg),
     "help.view" => pick_help_view(model, message.arg),
     "help.step" => step_help_tab(model, message.arg),
+    "help.more" => step_help_page(model, message.arg),
     "help.close" => close_help(model),
     "system.open" => open_system_view(boot, model),
     "system.tick" => on_system_tick(boot, model, system_showing(model)),

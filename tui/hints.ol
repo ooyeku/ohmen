@@ -3,7 +3,8 @@
 //! whose chord Heddle would dispatch to that very binding here, in the
 //! contexts it tries for the focused node. So a hint never names a key
 //! that does something else, or nothing, where you are. The most useful
-//! come first; as the line narrows the least useful go, and "? keys"
+//! are kept, in one order everywhere: move, Enter, the place's own keys,
+//! the way out; as the line narrows the least useful go, and "? keys"
 //! stays at the end while ? opens the help. Pure.
 //!
 //! Heddle keeps how it picks a binding for a chord to itself, so the
@@ -26,7 +27,7 @@ use tui.frame { Span }
 share type Hint = { chords: [String], verb: String, rank: Int, msg: Any }
 
 /// The most hints the line offers before "? keys".
-share let MOST_HINTS = 6
+share let MOST_HINTS = 5
 
 // A binding as the hints read it: its place in the table, its context,
 // its chords in their one spelling, and whether it is Heddle's own.
@@ -80,7 +81,7 @@ let PREDICATE_BINDINGS = filter(ALL_BINDINGS, (entry) => str.starts_with(entry.c
 /// places, or the focused panel; then Heddle's overlay.
 share fn focus_contexts(model: Model) -> [String] = {
     let focused = if is_prefix_shown(model) => ["prefix"]
-        else if model.help != () => ["dialog", "help"]
+        else if model.help != () => ["dialog", "help"] + (if model.help_pages > 1 => ["help:pages"] else => [])
         else if model.setup != () => setup_contexts(model)
         else if model.tour != () => ["dialog", "tour", "button"]
         else if model.view_choices != () => ["dialog", "views:dialog", "views"]
@@ -140,20 +141,21 @@ share fn binding_fired(model: Model, chord: String) -> Map | () = {
 /// dialog or overlay holds the keys, the dashboard, typing, the overlay.
 /// Equal keys, equal hints.
 share fn hints_key(model: Model) -> [Any] =
-    [hint_contexts(model), model.overlay != () || has_modal_dialog(model) || is_prefix_shown(model), model.mode == "dashboard", model.command != () || model.filter != (), model.overlay]
+    [hint_contexts(model), model.overlay != () || has_modal_dialog(model) || is_prefix_shown(model), model.mode == "dashboard", is_typing(model), model.overlay]
 
 /// The hints for what is on screen, most useful first, "? keys" last.
 share fn hints_for(model: Model) -> [Hint] = {
     let contexts = hint_contexts(model)
     let modal = model.overlay != () || has_modal_dialog(model) || is_prefix_shown(model)
-    // On the tour's card Tab walks its buttons: not worth a hint there.
-    // Tab walks the panels only on the dashboard. In an input a key that
+    // Tab walks the panels on the dashboard and the buttons of a menu. The
+    // tour's card has keys of its own for its buttons. In an input a key that
     // types a letter types it: only the program's own input keys and
     // named keys show.
     let offered = if !modal && model.mode == "dashboard" => ALL_BINDINGS
-        else => filter(ALL_BINDINGS, (entry) => !entry.builtin || entry.binding.id != "heddle.focus:1")
-    let typing = model.command != () || model.filter != ()
-    let usable = if !typing => offered else => map(filter(offered, (entry) => !entry.builtin), (entry) => if entry.context == "input" => entry else => { ...entry, chords: filter(entry.chords, (chord) => text_width(chord) > 1) })
+        else if has_buttons(model) => map(ALL_BINDINGS, (entry) => if entry.binding.id == "heddle.focus:1" => { ...entry, binding: { ...entry.binding, hint: { verb: "move", rank: 2 } } } else => entry)
+        else => filter(ALL_BINDINGS, (entry) => !entry.builtin || !contains(["heddle.focus:1", "heddle.activate"], entry.binding.id))
+    let typing = is_typing(model)
+    let usable = if !typing => offered else => map(filter(offered, (entry) => !entry.builtin), (entry) => if entry.context == "input" && !is_in_a_box(model) => entry else => { ...entry, chords: filter(entry.chords, (chord) => text_width(chord) > 1) })
     let found = fold(usable, [], (hints, entry) => {
         let hint = entry.binding.hint ?? (if entry.builtin => BUILT_IN_HINTS[entry.binding.id] else => ())
         let chord = if hint == () => () else => first(filter(entry.chords, (chord) => fires_here(entry, chord, contexts, modal)))
@@ -163,8 +165,28 @@ share fn hints_for(model: Model) -> [Hint] = {
     // In the help itself ? only closes it, and where you type it is a letter.
     let help = if model.help != () || model.overlay != () || model.find_box != () || model.command_box != () || model.market.picker != () => [] else => filter(found, (hint) => hint.verb == HELP_VERB)
     let ranked = col.sort_by(filter(found, (hint) => hint.verb != HELP_VERB), (hint) => hint.rank)
-    take(merged_by_verb(ranked), MOST_HINTS) + help
+    col.sort_by(take(merged_by_verb(ranked), MOST_HINTS), place_of) + help
 }
+
+// Every line reads the same way: how to move, what Enter does, the keys
+// of the place itself with the most useful first, then the way out.
+fn place_of(hint: Hint) -> Int =
+    if contains(["move", "symbol"], hint.verb) => 0
+    else if contains(hint.chords, "enter") => 1
+    else if contains(WAYS_OUT, hint.verb) && contains(hint.chords, "esc") => LAST_PLACE
+    else => 1 + hint.rank
+
+let WAYS_OUT = ["back", "close", "cancel"]
+let LAST_PLACE = 100
+
+// What is open is a row of buttons.
+fn has_buttons(model: Model) -> Bool = model.help == () && last(focus_contexts(model)) == "button" && model.tour == ()
+
+// A box with a line to type in is open.
+fn is_in_a_box(model: Model) -> Bool =
+    model.help == () && (model.find_box != () || model.command_box != () || model.market.picker != ())
+
+fn is_typing(model: Model) -> Bool = model.command != () || model.filter != () || is_in_a_box(model)
 
 /// The hints as spans in `width` cells: the highest ranks dropped until
 /// they fit, "? keys" kept.
@@ -223,9 +245,11 @@ fn spans_of(hints: [Hint]) -> [Span] = flatten(map(enumerate(hints), ((index, hi
 
 fn spans_width_of(hints: [Hint]) -> Int = fold(spans_of(hints), 0, (total, span) => total + text_width(span[0]))
 
+let ARROWS = ["←", "→", "↑", "↓"]
+
 // Two arrows read as a pair ("←→"); other chords with a space between.
 fn chords_words(chords: [String]) -> String = {
     let signs = map(chords, (chord) => CHORD_SIGNS[chord] ?? chord)
-    let all_arrows = all(signs, (sign) => contains(["←", "→", "↑", "↓"], sign))
-    str.join(signs, if all_arrows => "" else => " ")
+    let all_arrows = all(signs, (sign) => contains(ARROWS, sign))
+    str.join(if all_arrows => filter(ARROWS, (arrow) => contains(signs, arrow)) else => signs, if all_arrows => "" else => " ")
 }

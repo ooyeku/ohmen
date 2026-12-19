@@ -74,7 +74,7 @@ share fn help_tab_of(model: Model) -> String =
 share fn open_help(model: Model) -> (Model, [Map]) =
     if model.splash != () => (model, []) else => show_help_tab(model, help_tab_of(model))
 
-fn show_help_tab(model: Model, name: String) -> (Model, [Map]) = ({ ...model, help: name }, [focus(body_key(name))])
+fn show_help_tab(model: Model, name: String) -> (Model, [Map]) = ({ ...model, help: name, help_page: 0 }, [focus(body_key(name))])
 
 // Each tab's lines are a region of their own, so each starts at its top.
 fn body_key(name: String) -> String = "help:body:" + name
@@ -90,6 +90,18 @@ share fn pick_help_view(model: Model, place: Int) -> (Model, [Map]) =
 /// ← and →, or Tab: the tab before or after, around the ends.
 share fn step_help_tab(model: Model, step: Int) -> (Model, [Map]) =
     if model.help == () => (model, []) else => pick_help_tab(model, next_in(map(help_tabs(model.config.views), (tab) => tab.name), model.help, step))
+
+/// Space and b in a small window: the tab's next page of keys, around to
+/// the first, or the one before.
+share fn step_help_page(model: Model, step: Int) -> (Model, [Map]) =
+    if model.help == () => (model, []) else => ({ ...model, help_page: (model.help_page + step + model.help_pages) % model.help_pages }, [])
+
+/// How many pages the tab on screen takes in this window.
+share fn with_help_pages(model: Model) -> Model = {
+    if model.help == () => return model
+    let count = len(pages_shown(model, model.size[0], model.size[1]))
+    if count == model.help_pages => model else => { ...model, help_pages: count, help_page: min(model.help_page, count - 1) }
+}
 
 /// Esc or ?: the help closed, and the focus back where it was.
 share fn close_help(model: Model) -> (Model, [Map]) = ({ ...model, help: () }, [focus(focus_under(model))])
@@ -193,13 +205,66 @@ let HEADING = { fg: "heading", bold: true }
 /// The help over the screen, or nothing while it is closed.
 share fn draw_help(model: Model, width: Int, height: Int) -> [Map] = {
     if model.help == () => return []
-    let room = min(WIDEST, width - 4) - SIDE_CELLS
-    let every_tab = help_tabs(model.config.views)
-    let tabs = tab_rows(every_tab, room)
-    let rows = clamp(height - ROWS_AROUND - len(tabs), 3, MOST_ROWS)
-    let lines = map(enumerate(help_lines(help_groups(model.help, if model.mode == "work" => "work" else => model.market.view.tab), room)), ((index, spans)) => rich(spans, { key: "help:line:" + to_string(index), truncate: "end" }))
-    let body = box({ key: "help:lines", height: rows, context: "help" }, [viewport(body_key(model.help), column(lines, { key: "help:column" }), (), { label: "Keys" })])
+    let room = room_of(width)
+    let tabs = tab_rows(tabs_in(model.config.views, height), room)
+    let rows = rows_of(height, tabs)
+    let pages = pages_shown(model, width, height)
+    let page = min(model.help_page, len(pages) - 1)
+    let shown = if len(pages) == 1 => pages[0] else => pages[page] + map(len(pages[page])..(rows - 1), (index) => [("", ())]) + [[(`${page + 1} of ${len(pages)}`, "muted")]]
+    let lines = map(enumerate(shown), ((index, spans)) => rich(spans, { key: "help:line:" + to_string(index), truncate: "end" }))
+    let in_view = box({ key: "help:lines", height: rows, context: if len(pages) > 1 => "help:pages" else => "help" }, [viewport(body_key(model.help), column(lines, { key: "help:column" }), (), { label: "Keys" })])
+    let body = if len(pages) > 1 => box({ key: "help:paged", height: rows, context: "help" }, [in_view]) else => in_view
     [dialog("Keys", column(map(enumerate(tabs), ((index, row)) => draw_tab_row(row, index, model.help)) + [text("help:gap", ""), body], { key: "help:page" }), [], { key: "help", width: min(WIDEST, width - 4), modal: true })]
+}
+
+fn room_of(width: Int) -> Int = min(WIDEST, width - 4) - SIDE_CELLS
+fn rows_of(height: Int, tabs: [[HelpTab]]) -> Int = clamp(height - ROWS_AROUND - len(tabs), 3, MOST_ROWS)
+
+/// The tab on screen as pages of lines: one, which scrolls when it has
+/// to, or in a window with few rows as many as it takes, the keys the
+/// bottom line offers first.
+share fn pages_shown(model: Model, width: Int, height: Int) -> [[[Span]]] = {
+    let room = room_of(width)
+    let rows = rows_of(height, tab_rows(tabs_in(model.config.views, height), room))
+    let groups = help_groups(model.help, if model.mode == "work" => "work" else => model.market.view.tab)
+    let lines = help_lines(groups, room)
+    if rows >= ROWS_TO_SCROLL || len(lines) <= rows => [lines] else => in_pages(map(useful_first(groups), in_short), room, rows - 1)
+}
+
+// The tabs by their short names in a window with few rows.
+fn tabs_in(views: [String], height: Int) -> [HelpTab] = {
+    let tabs = help_tabs(views)
+    if height >= ROWS_TO_SCROLL + ROWS_AROUND => tabs else => map(tabs, (tab) => { ...tab, label: SHORT_LABELS[tab.name] ?? tab.label })
+}
+
+let SHORT_LABELS = #{ "hn": view_named("hn").short, "general": "All" }
+
+// With this many rows a tab is one page.
+let ROWS_TO_SCROLL = 20
+
+// What the keys on the bottom line do, in the help's words.
+let USEFUL_WORDS = map(filter(OHMEN_KEYS, (binding) => binding.hint != ()), (binding) => binding.desc)
+
+// A group with what each key does up to its first comma or colon: the
+// details have the larger window.
+fn in_short(shown: HelpGroup) -> HelpGroup =
+    { ...shown, rows: map(shown.rows, ((keys, words)) => (keys, fold([": ", ", ", "; ", " ("], words, (kept, mark) => first(str.split(kept, mark)) ?? kept))) }
+
+fn useful_first(groups: [HelpGroup]) -> [HelpGroup] = {
+    let is_useful = ((keys, words)) => contains(USEFUL_WORDS, words)
+    let rest = map(groups, (shown) => { ...shown, rows: filter(shown.rows, (row) => !is_useful(row)) })
+    filter([{ title: "", rows: flatten(map(groups, (shown) => filter(shown.rows, is_useful))) }] + rest, (shown) => len(shown.rows) > 0)
+}
+
+// Groups cut into pages of `rows` lines, never within a key's lines nor
+// between a title and its first key.
+fn in_pages(groups: [HelpGroup], width: Int, rows: Int) -> [[[Span]]] = {
+    let blocks = flatten(map(groups, (shown) => map(enumerate(shown.rows), ((index, (keys, words))) =>
+        (if index > 0 || shown.title == "" => [] else => [[(shown.title, HEADING)]]) + row_lines(keys, words, width))))
+    fold(blocks, [[]], (pages, block) => {
+        let current = last(pages)
+        if len(current) > 0 && len(current) + len(block) > rows => pages + [block] else => take(pages, len(pages) - 1) + [current + block]
+    })
 }
 
 // The tabs in rows that fit `room`.

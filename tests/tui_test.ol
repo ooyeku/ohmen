@@ -592,6 +592,9 @@ test "every hint on the bottom line names a key that works where it shows" {
         ("symbol page", market_page(screen)),
         ("add a symbol", screen |> press("4") |> press("a")),
         ("command", screen |> press(":")),
+        ("search", screen |> press("/")),
+        ("commands", screen |> press("ctrl+p")),
+        ("actions", screen |> press(".")),
         ("help", screen |> press("?")),
         ("tour", screen |> press("g t")),
         ("recent places", screen |> press("g r")),
@@ -603,17 +606,18 @@ test "every hint on the bottom line names a key that works where it shows" {
     for (place, at) in places {
         let hints = hints_for(at.model())
         assert(len(hints) >= 2, place + " has hints")
-        if at.model().command == () && at.model().help == () => assert_eq(last(hints).verb, "keys")
+        if at.model().command == () && at.model().help == () && at.model().find_box == () && at.model().command_box == () => assert_eq(last(hints).verb, "keys")
         for hint in hints {
             let chord = hint.chords[0]
             let (after, heard) = heard_after(at, chord)
             let program_tags = map(filter(OHMEN_KEYS, (binding) => binding.hint != () && binding.hint.verb == hint.verb), (binding) => tag_of_message(binding.msg))
             let worked = any(heard, (tag) => contains(program_tags, tag))
+                || (hint.verb == "close" && after.model().find_box == () && after.model().command_box == () && after.model().menu == ())
                 || (hint.verb == "keys" && after.model().help != ())
                 // Heddle scrolls the help itself
                 || (hint.verb == "scroll" && at.model().help != ())
                 || (hint.verb == "close" && (after.model().overlay == () || after.model().tour == ()))
-                || (hint.verb == "panel" && focused(after) != focused(at))
+                || (contains(["panel", "move"], hint.verb) && chord == "tab" && focused(after) != focused(at))
                 || (hint.verb == "choose" || hint.verb == "run")
             assert(worked, `${place}: ${chord} ${hint.verb} heard ${show(heard)}`)
         }
@@ -661,12 +665,22 @@ test "every key is on some tab of the help, and a long tab scrolls to its end" {
     use tui.help { help_tabs, help_groups }
     use tui.keys { OHMEN_KEYS }
     let listed = flatten(map(help_tabs(default_config().views), (tab) => flatten(map(help_groups(tab.name), (group) => map(group.rows, (entry) => entry[1])))))
-    let missing = filter(OHMEN_KEYS, (binding) => !binding.hidden && !contains(["page.tab", "reader.link", "toggle", "todo.edit"], binding.msg.tag) && !contains(listed, binding.desc))
+    let missing = filter(OHMEN_KEYS, (binding) => !binding.hidden && !contains(["page.tab", "reader.link", "toggle", "todo.edit", "help.more"], binding.msg.tag) && !contains(listed, binding.desc))
     assert_eq(map(missing, (binding) => binding.desc), [])
-    let chart = market_page(started((80, 24))) |> press("?")
+    let chart = market_page(started((120, 35))) |> press("?")
     let last_words = "Copy the quote page's link"
     assert(!str.contains(chart.text(), last_words))
     assert(str.contains((fold(0..4, chart, (screen, unused) => screen |> press("ctrl+d"))).text(), last_words))
+    // a small window has pages: each fits, and together they have every key
+    for tab in help_tabs(default_config().views) {
+        let first_page = fold([tab.digit], started((80, 24)) |> press("?"), (screen, digit) => if tab.name == "general" => screen |> press("e") else => screen |> press(digit))
+        let count = first_page.model().help_pages
+        assert(count <= (if tab.name == "dialogs" => 6 else => 3), `${tab.name} has ${count} pages`)
+        let pages = fold(1..count, [first_page], (all, unused) => all + [last(all) |> press("space")])
+        let words = str.join(map(pages, (page) => page.text()), "\n")
+        for group in help_groups(tab.name) { for (keys, does) in group.rows { assert(str.contains(words, first(str.split(first(str.split(first(str.split(first(str.split(does, ": ")), ", ")), "; ")), " (")) |> str.substring(0, 30)), does) } }
+        assert_eq((last(pages) |> press("space")).model().help_page, 0)
+    }
 }
 
 test "the keys line keeps ? keys and drops the least used first as it narrows" {
@@ -931,7 +945,7 @@ test "hover lights a row and draws only when the row changes; a hint click does 
     let along = lit |> hover((x + 3, y))
     assert_eq(runtime_of(along).frames, frames)
     assert_eq((along |> hover((x, 0))).model().hover, ())
-    let read_hint = first(filter(0..12, (index) => str.contains(show(node(screen, "hint:" + to_string(index))), " read\"")))
+    let read_hint = first(filter(0..12, (index) => str.contains(show(node(screen, "hint:" + to_string(index))), " open\"")))
     assert_eq((screen |> click("hint:" + to_string(read_hint)) |> settle()).model().mode, "reader")
 }
 
@@ -1547,7 +1561,7 @@ fn searched(screen) = screen |> advance(260) |> settle()
 test "a first run is set up in five steps, then opens where you chose with everything written" {
     use core.store { load_meta }
     with_setup_home((), (screen, place) => {
-        for words in ["Set up ohmen", "City   Interests   Stocks   Views   Look", "Where are you?", "[ Next ]", "next", "esc stop"] { assert(str.contains(screen.text(), words), words + screen.text()) }
+        for words in ["Set up ohmen", "City   Interests   Stocks   Views   Look", "Where are you?", "[ Next ]", "next", "esc close"] { assert(str.contains(screen.text(), words), words + screen.text()) }
         assert_eq((focused(screen), fs.exists(place.path), screen.model().tour), ("setup:box", false, ()))
         let found = screen |> type("Boston") |> searched()
         assert(str.contains(found.text(), "Massachusetts, United States"), found.text())
@@ -1642,7 +1656,7 @@ test "the setup says what a search did not find, has room for three clocks and i
     assert_eq((opened |> press("tab") |> press("q")).model().setup, ())
     for step in 0..5 {
         let line = screen_line(fold(0..step, opened, (each, unused) => each |> press("tab")), 23)
-        for words in ["next", "esc stop"] { assert(str.contains(line, words) && !str.contains(line, "close"), line) }
+        for words in ["next", "esc close"] { assert(str.contains(line, words), line) }
     }
     let found = started() |> press("/") |> type("set up ohmen") |> settle() |> press("enter")
     assert_eq((found.model().setup.step, focused(found)), (0, "setup:box"))
@@ -1759,4 +1773,36 @@ test "ctrl+p has every command and view, and says which go to a hidden view" {
     assert_eq((closed.model().command_box, focused(closed)), ((), "panel:hn"))
     let none = started() |> press("ctrl+p") |> type("zzzz") |> press("enter")
     assert(str.contains(none.text(), "No command has those words."), none.text())
+}
+
+test "every view's keys line reads the same way: move, Enter, its own keys, the way out, ? keys" {
+    use tui.hints { kept_hints }
+    let small = started((80, 24))
+    let press_all = (screen, keys) => fold(keys, screen, (each, chord) => each |> press(chord) |> settle())
+    let symbol_tabs = map(1..8, (digit) => ("symbol tab " + to_string(digit), market_page(small) |> press(to_string(digit)) |> settle()))
+    let places = map([
+        ("today", ["0"]), ("agenda", ["0", "]"]), ("weather", ["0", "]", "]"]), ("hn", ["1"]), ("headlines", ["2"]), ("feeds", ["3"]), ("markets", ["4"]), ("overview", ["4", "]"]),
+        ("table", ["4", "]", "]"]), ("to-dos", ["5"]), ("system", ["6"]), ("system page", ["g", "s"]), ("topics", ["7"]), ("a topic", ["7", "enter"]), ("saved", ["7", "]"]),
+        ("reader", ["1", "enter"]), ("comments", ["1", "enter", "c"]), ("highlighting", ["1", "enter", "v"]), ("recent", ["g", "r"]), ("zoom", ["1", "z"]), ("help", ["?"]),
+        ("search", ["/"]), ("commands", ["ctrl+p"]), ("command line", [":"]), ("filter", ["ctrl+f"]), ("themes", ["g", "c"]), ("views", ["g", "v"]), ("actions", ["."]),
+        ("setup", ["g", "o"]), ("setup interests", ["g", "o", "tab"]), ("setup stocks", ["g", "o", "tab", "tab"]), ("setup views", ["g", "o", "tab", "tab", "tab"]), ("setup look", ["g", "o", "tab", "tab", "tab", "tab"]),
+    ], ((name, keys)) => (name, press_all(small, keys))) + symbol_tabs
+    for (name, screen) in places {
+        let hints = hints_for(screen.model())
+        let line = name + ": " + str.join(map(hints, (hint) => str.join(hint.chords, " ") + " " + hint.verb), " | ")
+        let place = (hint) => if contains(["move", "symbol"], hint.verb) => 0 else if contains(hint.chords, "enter") => 1 else if hint.verb == "keys" => 4
+            else if contains(["back", "close", "cancel"], hint.verb) && contains(hint.chords, "esc") => 3 else => 2
+        let places_in_line = map(hints, place)
+        assert_eq(places_in_line, col.sort(places_in_line), line)
+        let own = filter(hints, (hint) => hint.verb != "keys")
+        assert(len(own) <= 5 && len(hints) >= 3, line)
+        // at 80 columns there are still three, "? keys" among them
+        assert(len(kept_hints(hints, 60)) >= 3 && place(last(kept_hints(hints, 60))) == place(last(hints)), line)
+        // one word for a key that does one thing
+        for hint in hints {
+            if contains(hint.chords, "esc") => { assert(place(hint) == 3, line) }
+            if hint.chords == ["]"] => { assert_eq(hint.verb, "tab", line) }
+            if hint.chords == ["a"] => { assert_eq(hint.verb, "add", line) }
+        }
+    }
 }
