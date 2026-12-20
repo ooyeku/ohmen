@@ -57,7 +57,7 @@ share let RESEARCH_AND_RELEASES = [
     { url: "https://rss.arxiv.org/rss/cs.AI", title: "arXiv AI", folder: "Research" },
     { url: "https://rss.arxiv.org/rss/cs.CL", title: "arXiv Language", folder: "Research" },
     { url: "https://rss.arxiv.org/rss/cs.HC", title: "arXiv HCI", folder: "Research" },
-    { url: "https://github.com/ooyeku/olang/releases.atom", title: "olang", folder: "Releases" },
+    { url: "https://github.com/open-lang/olang/releases.atom", title: "olang", folder: "Releases" },
     { url: "https://github.com/golang/go/releases.atom", title: "go", folder: "Releases" },
     { url: "https://github.com/rust-lang/rust/releases.atom", title: "rust", folder: "Releases" },
     { url: "https://github.com/ziglang/zig/releases.atom", title: "zig", folder: "Releases" },

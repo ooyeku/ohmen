@@ -92,7 +92,7 @@ fn without_tex(author: String) -> String =
 let TEX_ACCENTS = #{ "'": "\u{301}", "`": "\u{300}", "\"": "\u{308}", "\\^": "\u{302}", "~": "\u{303}", "c ?": "\u{327}", "v ?": "\u{30c}" }
 
 /// What is followed for `words`: a feed's address and the folder after
-/// it, a GitHub project (`ooyeku/olang`) for its releases, or `arxiv`
+/// it, a GitHub project (`open-lang/olang`) for its releases, or `arxiv`
 /// and a category (`cs.HC`) or words to look for in new papers.
 share fn feed_asked_for(words: [String]) -> { url: String, folder: String } = {
     let name = first(words) ?? ""

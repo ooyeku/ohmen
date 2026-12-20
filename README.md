@@ -11,7 +11,7 @@ A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headl
 
 ![Today: the brief, with to-dos, market moves, headlines and Hacker News](docs/screens/today-120x36.png)
 
-It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/ooyeku/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`.
+It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/open-lang/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`.
 
 ## Install
 
