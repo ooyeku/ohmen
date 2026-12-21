@@ -5,7 +5,7 @@
 
 use heddle { pad_left, pad_right, truncate, task }
 use core.item { Item, age_words }
-use core.library { LibraryEntry, entry_of, reading_minutes, count_words, saved_markdown }
+use core.library { LibraryEntry, entry_of, saved_moment, reading_minutes, count_words, saved_markdown }
 use core.store { save_meta }
 use core.times { day_number_to_date }
 use core.topics { title_text, has_words }
@@ -27,13 +27,7 @@ let MOST_SOURCES = 10
 
 /// The saved items, the last saved first.
 share fn saved_items(model: Model) -> [Item] =
-    col.sort_by(filter(map_values(model.items), (item) => item.state == "saved"), (item) => 0 - saved_moment(model, item))
-
-// When it was saved; one saved before that was kept, when it came out.
-fn saved_moment(model: Model, item: Item) -> Int = {
-    let saved_at = entry_of(model.library, item.id).saved_at
-    if saved_at == 0 => item.time else => saved_at
-}
+    col.sort_by(filter(map_values(model.items), (item) => item.state == "saved"), (item) => 0 - saved_moment(entry_of(model.library, item.id), item))
 
 fn is_wanted(model: Model, words: String) -> Bool = str.contains(str.to_lower(words), str.to_lower(model.filters.topics ?? ""))
 
@@ -133,7 +127,7 @@ fn item_row(model: Model, item: Item | (), width: Int) -> [Span] = {
     let noted = len(notes_on_item(model.notebook.notes, item.id))
     let note_marks = if noted == 0 => [] else => [(if noted == 1 => "✎ note  " else => `✎ ${noted} notes  `, "accent")]
     let time = (pad_left(if minutes == () => "" else => `${minutes} min`, 8), "muted")
-    spans_with_right([(if entry.finished_at > 0 => "✓ " else => "  ", "ok"), (item.title, "fg")], tags + note_marks + marks + [(truncate(source_of(item), 20), "muted"), time, (pad_left(age_words(saved_moment(model, item), model.now), 5), "muted")], width)
+    spans_with_right([(if entry.finished_at > 0 => "✓ " else => "  ", "ok"), (item.title, "fg")], tags + note_marks + marks + [(truncate(source_of(item), 20), "muted"), time, (pad_left(age_words(saved_moment(entry, item), model.now), 5), "muted")], width)
 }
 
 // ── what is kept about an item ──────────────────────────────────────

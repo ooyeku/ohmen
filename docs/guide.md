@@ -382,12 +382,17 @@ To take ohmen away from an agent, remove the `ohmen` entry from that agent's MCP
 |---|---|
 | `brief` | the last day, as `ohmen brief` has it |
 | `search` | stories, headlines, feed entries, to-dos, notes and symbols, by words |
-| `read_item` | a story with the article or comments ohmen kept of it |
+| `list_news` | one section: Hacker News, World, Tech, Business, Science, all your feeds or one folder of them |
+| `read_item` | a story with the article or comments ohmen kept of it, and where the article's links go |
+| `list_saved` | what you saved, with its tags and highlights |
 | `read_quote` | the price of one symbol, with the day's change and range |
 | `list_todos` | the to-dos open, due today, late or done |
+| `list_meetings` | your calendars' meetings, up to 45 days ahead, once you share them |
 | `list_notes`, `read_note` | the notebook |
 | `add_todo` | a to-do as you would type it: `renew passport fri !high #admin` |
 | `finish_todo` | marks one done; one that repeats comes back on its next day |
+| `reopen_todo` | opens one that was done |
+| `change_todo` | gives an open one other words, another day or another priority |
 | `write_note` | starts a note |
 | `add_to_note` | adds text at the end of a note |
 
@@ -417,6 +422,8 @@ access = "write"     # or "read", or "off"
 share = ["news", "todos", "notes", "markets"]
 port = 7341          # for ohmen mcp serve
 ```
+
+Your meetings are left out until you add `"meetings"` to `share`. An agent then sees their titles, times, places and the links to join them. `news` covers what you saved too, and your notes on a highlight are left out unless you share `notes`.
 
 This holds for every agent and is read at each request, so a change applies to agents that are already running. An agent already connected may go on listing a tool you took away, and is refused when it uses it. While config.toml has a mistake in it, agents get nothing.
 

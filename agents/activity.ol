@@ -51,12 +51,13 @@ share fn read_activity(folder: String, now: Int, most: Int) -> Activity = {
 
 let DONE_WORDS = #{
     "brief": "read the brief", "search": "searched", "read_item": "read a story", "read_quote": "read a price", "list_todos": "read the to-dos",
-    "list_notes": "read the list of notes", "read_note": "read a note", "add_todo": "added a to-do", "finish_todo": "finished a to-do",
+    "list_news": "read the news", "list_saved": "read what you saved", "list_meetings": "read the meetings", "list_notes": "read the list of notes", "read_note": "read a note", "add_todo": "added a to-do", "finish_todo": "finished a to-do",
+    "reopen_todo": "reopened a to-do", "change_todo": "changed a to-do",
     "write_note": "wrote a note", "add_to_note": "added to a note",
 }
 
 /// The tools that change something.
-share let CHANGING_TOOLS = ["add_todo", "finish_todo", "write_note", "add_to_note"]
+share let CHANGING_TOOLS = ["add_todo", "change_todo", "finish_todo", "reopen_todo", "write_note", "add_to_note"]
 
 /// A call in words: `Claude Code added a to-do: call Ada`.
 share fn call_words(call: Call) -> String = {

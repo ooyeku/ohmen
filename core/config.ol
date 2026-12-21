@@ -46,8 +46,12 @@ share let LAYOUTS = ["overview", "reading", "markets", "focus", "today"]
 share let AGENT_ACCESS = ["off", "read", "write"]
 
 /// What an agent may see: the stories, headlines and feeds; the to-dos;
-/// the notebook; the watchlist and its quotes.
-share let AGENT_PARTS = ["news", "todos", "notes", "markets"]
+/// the notebook; the watchlist and its quotes; the calendars' meetings.
+share let AGENT_PARTS = ["news", "todos", "notes", "markets", "meetings"]
+
+/// What agents see until the settings say otherwise: a meeting tells of
+/// other people too, so those are shared only when asked for.
+share let DEFAULT_AGENT_PARTS = ["news", "todos", "notes", "markets"]
 
 /// Every view, in the order they start in: the first is 0.
 share let DEFAULT_VIEWS = ["today", "notebook", "todos", "markets", "hn", "headlines", "feeds", "topics", "system"]
@@ -187,10 +191,11 @@ notify = true
 
 [mcp]
 # What an AI agent may do once you connect it with ohmen mcp connect.
-# write: read, add and finish to-dos, write notes and add to them.
+# write: read, add, change and finish to-dos, write notes and add to them.
 # read: only read. off: nothing. A change here applies at once.
 access = \"write\"
-# What agents may see: news, todos, notes, markets.
+# What agents may see: news, todos, notes, markets, and meetings, which
+# are left out until you add \"meetings\".
 share = [\"news\", \"todos\", \"notes\", \"markets\"]
 # The port ohmen mcp serve listens on, for agents that need an address.
 port = 7341
@@ -378,7 +383,7 @@ let CONFIG = settings({
     }),
     mcp: section({
         access: t_default(t_enum(AGENT_ACCESS), "write"),
-        share: t_default(t_list(t_enum(AGENT_PARTS)), AGENT_PARTS),
+        share: t_default(t_list(t_enum(AGENT_PARTS)), DEFAULT_AGENT_PARTS),
         port: whole_or(7341, 1024, 65535),
     }),
 })

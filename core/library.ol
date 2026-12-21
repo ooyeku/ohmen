@@ -24,6 +24,10 @@ let WORDS_A_MINUTE = 230
 /// What is kept about `id`.
 share fn entry_of(library: Map<String, LibraryEntry>, id: String) -> LibraryEntry = { ...NEW_ENTRY, ...(library[id] ?? {}) }
 
+/// When an item was saved; one saved before that was kept, when it came
+/// out.
+share fn saved_moment(entry: LibraryEntry, item: Item) -> Int = if entry.saved_at == 0 => item.time else => entry.saved_at
+
 /// The words of an article.
 share fn count_words(document: Document) -> Int = fold(document_lines(document, READING_MEASURE), 0, (total, line) => total + len(str.words(line.text)))
 

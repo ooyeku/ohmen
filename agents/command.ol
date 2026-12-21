@@ -21,7 +21,7 @@ share let AGENT_USAGE = "ohmen mcp: let an AI agent use ohmen
   ohmen mcp                      what an agent runs; it talks over stdin and stdout
 
   --read-only                    it can read and change nothing
-  --share news,todos             it sees only these: news, todos, notes, markets
+  --share news,todos             it sees only these: news, todos, notes, markets, meetings
   --show                         with connect: say what it would do, and do nothing
 
 [mcp] in ohmen's settings holds for every agent, whatever these say.

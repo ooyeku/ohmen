@@ -3,7 +3,7 @@
 //! few minutes before they begin. The day's to-dos are told once a day.
 
 use heddle { task }
-use core.calendar { Meeting }
+use core.calendar { Meeting, meetings_on_day }
 use core.store { save_meta }
 use core.schedule { slot_after_success, slot_after_failure }
 use core.times { local_day_number, local_fields, clock_words }
@@ -48,12 +48,7 @@ share fn on_calendars_fetched(boot: Boot, model: Model, message: Message) -> (Mo
 }
 
 /// The meetings of a day (a local day number), all-day ones first.
-share fn meetings_on(model: Model, day: Int) -> [Meeting] = {
-    let offset = model.offsets.local ?? 0
-    filter(model.meetings, (meeting) => if meeting.all_day => day >= meeting.day && day < meeting.day + max(1, (meeting.end - meeting.start) / SECONDS_A_DAY)
-        else => local_day_number(meeting.start, offset) == day || (local_day_number(meeting.start, offset) < day && local_day_number(meeting.end - 1, offset) >= day))
-        |> col.sort_by((meeting) => if meeting.all_day => 0 else => meeting.start)
-}
+share fn meetings_on(model: Model, day: Int) -> [Meeting] = meetings_on_day(model.meetings, day, model.offsets.local ?? 0)
 
 /// The next meeting that has not ended, today.
 share fn next_meeting(model: Model) -> Meeting | () =

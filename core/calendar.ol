@@ -248,6 +248,13 @@ share fn meetings_between(events: [CalendarEvent], calendar: String, from: Int, 
     col.sort_by(map_values(kept), (meeting) => meeting.start)
 }
 
+/// The meetings on `day` (a day number) of a clock `offset` seconds from
+/// UTC, all-day ones first.
+share fn meetings_on_day(meetings: [Meeting], day: Int, offset: Int) -> [Meeting] =
+    filter(meetings, (meeting) => if meeting.all_day => day >= meeting.day && day < meeting.day + max(1, (meeting.end - meeting.start) / SECONDS_A_DAY)
+        else => local_day_number(meeting.start, offset) == day || (local_day_number(meeting.start, offset) < day && local_day_number(meeting.end - 1, offset) >= day))
+        |> col.sort_by((meeting) => if meeting.all_day => 0 else => meeting.start)
+
 fn meeting_on(event: CalendarEvent, date: Int, calendar: String, offset_at: (String, Int) -> Int) -> Meeting = {
     let wall = date * SECONDS_A_DAY + event.time
     let start = if event.all_day => wall else => wall - offset_at(event.zone, wall)

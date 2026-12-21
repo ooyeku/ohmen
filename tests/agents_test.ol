@@ -2,7 +2,7 @@
 //! is refused, and how an agent is set up. Everything is in a folder of
 //! its own: no agent's real settings and no real store is touched.
 
-use agents.activity { activity_folder, call_words, connected_words, read_activity }
+use agents.activity { CHANGING_TOOLS, activity_folder, call_words, connected_words, read_activity }
 use agents.presence { agent_in, keep_call }
 use agents.command { read_arguments, run_agent_command, status_text }
 use agents.connect { connect_agent, json_with_entry, known_agents, shell_word, toml_with_entry }
@@ -11,7 +11,9 @@ use agents.server { agent_server, guarded_handler, owner_token, token_path }
 use agents.tools { plain }
 use core.config { AGENT_PARTS }
 use core.item { new_item }
-use core.store { load_todos, open_store, save_items, save_quote, save_reading }
+use core.store { load_todos, open_store, save_items, save_meta, save_quote, save_reading }
+use core.times { day_number_to_date, local_day_number }
+use cli.boot { local_offset_seconds }
 use mcp { call_tool, connect_memory, connect_stdio, close_client, list_tools, read_resource, MCP_VERSIONS_LEGACY }
 
 let HOME = fs.join([os.temp_dir(), `ohmen-agents-${os.pid()}`])
@@ -150,11 +152,114 @@ test "one price is read by its symbol, and the brief's times are dates" {
     })
 }
 
+test "the news is read a section at a time" {
+    with_home("sections", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let now = time.now_ms() / 1000
+        let item = (id, kind, title, folder, age) => new_item({ id: id, kind: kind, title: title, url: "https://example.com/" + id, source: "From " + id, folder: folder, time: now - age, seen_at: now, score: age })
+        unwrap(save_items(store, [
+            item("h1", "headline", "Chip makers agree a standard for memory", "Tech", 60), item("h2", "headline", "Chip makers agree a memory standard", "Tech", 90), item("h3", "headline", "Rain in Lagos", "World", 60),
+            item("f1", "feed", "One", "Blogs", 30), item("f2", "feed", "Two", "Blogs", 20), item("f3", "feed", "Three", "Tech", 10), item("f4", "feed", "A paper", "Research", 5),
+            item("s1", "hn", "Low", "", 5), item("s2", "hn", "High", "", 50),
+        ]))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let news = (args) => asked(client, "list_news", args).structuredContent
+        let titles = (section) => map(news(#{ "section": section }).items, (each) => each.title)
+        assert_eq(map(news(#{}).sections, (each) => (each.section, each.new_in_last_day)), [("Hacker News", 2), ("World", 1), ("Tech", 2), ("Business", 0), ("Science", 0), ("Feeds", 3), ("Blogs", 2), ("Research", 1), ("Tech feeds", 1)])
+        let tech = news(#{ "section": "tech" })
+        assert_eq((tech.count, len(tech.items[0].sources)), (1, 2))
+        assert_eq((titles("hacker news"), titles("Feeds"), titles("Tech feeds")), (["High", "Low"], ["Three", "Two", "One"], ["Three"]))
+        let page = news(#{ "section": "Feeds", "limit": 2 })
+        assert_eq((page.next_from, map(news(#{ "section": "Feeds", "limit": 2, "from": page.next_from }).items, (each) => each.title)), (2, ["One"]))
+        assert(str.contains(said(asked(client, "list_news", #{ "section": "Sport" })), "Hacker News, World"))
+    })
+}
+
+test "what was saved is listed, a note on a passage only where notes are shared" {
+    with_home("saved", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let item = (id, state) => new_item({ id: id, kind: "feed", title: id, url: "https://example.com/" + id, source: "A", time: 1700000000, seen_at: 1700000000, state: state })
+        unwrap(save_items(store, [item("old", "saved"), item("new", "saved"), item("other", "read")]))
+        unwrap(save_meta(store, "library", #{
+            "old": { tags: ["ink"], highlights: [{ time: 1, text: "a passage", words: "mine" }], word_count: 1, finished_at: 5, saved_at: 1700000001 },
+            "new": { tags: [], highlights: [], word_count: (), finished_at: 0, saved_at: 1700000002 },
+        }))
+        let saved = (limits, which) => asked(connect_memory(agent_server(store, limits)), "list_saved", #{ "which": which }).structuredContent.items
+        assert_eq(map(saved(NO_LIMITS, "all"), (each) => each.title), ["new", "old"])
+        assert_eq(map(saved(NO_LIMITS, "to_read"), (each) => each.title), ["new"])
+        let finished = saved(NO_LIMITS, "finished")[0]
+        assert_eq((finished.tags, finished.saved, finished.highlights[0].note), (["ink"], "2023-11-14T22:13:21Z", "mine"))
+        assert_eq(saved({ ...NO_LIMITS, share: ["news"] }, "finished")[0].highlights[0].note, ())
+    })
+}
+
+test "an article's numbered links come with their addresses" {
+    with_home("links", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        unwrap(save_items(store, [new_item({ id: "hn:1", kind: "hn", title: "Pencils", url: "https://example.com/p", source: "hn", time: 1700000000, seen_at: 1700000000 })]))
+        // the first number is cut in two by the end of the first part
+        let words = str.repeat("a", 9998) + " [1] then more " + str.repeat("b", 100) + " [2]"
+        unwrap(save_reading(store, "hn:1", "article", { document: { blocks: [{ kind: "paragraph", text: words }], links: ["https://one.example", "https://two.example"] } }, 1700000000))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let numbers = (from) => map(asked(client, "read_item", #{ "id": "hn:1", "from": from }).structuredContent.links, (link) => (link.number, link.url))
+        assert_eq(numbers(0), [(1, "https://one.example")])
+        assert_eq(numbers(10000), [(1, "https://one.example"), (2, "https://two.example")])
+    })
+}
+
+test "a to-do is changed in part, and opened again" {
+    with_home("change", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let told = shared.new([])
+        let client = connect_memory(agent_server(store, NO_LIMITS, (tool, ok, about) => shared.swap(told, (all) => all + [(tool, ok, about)])))
+        let id = asked(client, "add_todo", #{ "text": "call Ada 2031-02-03 !high #work" }).structuredContent.added.id
+        let change = (args) => asked(client, "change_todo", map_set(args, "id", id))
+        let renamed = change(#{ "title": "call  Grace" }).structuredContent
+        assert_eq((renamed.changed.title, renamed.changed.due, renamed.changed.priority, renamed.changed.tags, renamed.was), ("call Grace", "2031-02-03", "high", ["work"], "call Ada 2031-02-03 !high #work"))
+        assert_eq(last(shared.get(told)), ("change_todo", true, "call Grace"))
+        assert_eq(change(#{ "day": "2031-02-04", "priority": "low" }).structuredContent.changed.due, "2031-02-04")
+        assert_eq(change(#{ "day": "every mon" }).structuredContent.changed.repeats, "every mon")
+        assert_eq(change(#{ "day": "2031-02-05" }).structuredContent.changed.repeats, "every mon")
+        let someday = change(#{ "day": "someday" }).structuredContent.changed
+        assert_eq((someday.due, someday.repeats), ("", ""))
+        for wrong in [#{}, #{ "day": "whenever" }, #{ "day": "fri !high" }, #{ "day": "#work" }] { assert(change(wrong).isError, show(wrong)) }
+        assert(asked(client, "reopen_todo", #{ "id": id }).isError)
+        asked(client, "finish_todo", #{ "id": id })
+        assert(change(#{ "title": "x" }).isError)
+        assert_eq(asked(client, "reopen_todo", #{ "id": id }).structuredContent.reopened.is_done, false)
+        assert_eq(last(shared.get(told)), ("reopen_todo", true, "call Grace"))
+        // one that repeats has left its next one: only that goes on
+        let daily = asked(client, "add_todo", #{ "text": "water plants every day" }).structuredContent.added
+        let next_day = asked(client, "finish_todo", #{ "id": daily.id }).structuredContent.comes_back_on
+        let again = asked(client, "reopen_todo", #{ "id": daily.id }).structuredContent
+        assert_eq((again.reopened.repeats, again.goes_on_repeating.due), ("", next_day))
+    })
+}
+
+test "meetings are for agents only once the settings share them" {
+    with_home("meetings", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let now = time.now_ms() / 1000
+        let today = local_day_number(now, local_offset_seconds())
+        let meeting = (id, day, all_day) => { id: id, title: id, start: if all_day => day * 86400 else => now + (day - today) * 86400 + 60, end: if all_day => (day + 2) * 86400 else => now + (day - today) * 86400 + 120, all_day: all_day, day: day, location: "Room", link: "", calendar: "Work" }
+        unwrap(save_meta(store, "meetings", [meeting("gone", today - 3, false), meeting("trip", today - 1, true), meeting("later", today + 3, false), meeting("far", today + 20, true)]))
+        let closed = connect_memory(agent_server(store, NO_LIMITS))
+        assert(!contains(names_of(closed), "list_meetings"))
+        assert_eq(asked(closed, "brief", #{}).structuredContent.meetings_today, ())
+        settings_text(home, "share = [\"meetings\"]")
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        assert_eq(names_of(client), ["brief", "list_meetings"])
+        assert_eq(map(asked(client, "brief", #{}).structuredContent.meetings_today, (each) => (each.title, each.time, each.days)), [("trip", "all day", 2)])
+        assert_eq(map(asked(client, "list_meetings", #{}).structuredContent.meetings, (each) => each.title), ["trip", "later"])
+        assert_eq(asked(client, "list_meetings", #{ "days": 30 }).structuredContent.meetings[2].day, day_number_to_date(today + 20))
+    })
+}
+
 test "what is not shared is not offered, not found and not in the brief" {
     with_home("share", "share = [\"news\"]", (home) => {
         let store = unwrap(open_store(":memory:"))
         let client = connect_memory(agent_server(store, NO_LIMITS))
-        assert_eq(names_of(client), ["brief", "search", "read_item"])
+        assert_eq(names_of(client), ["brief", "search", "read_item", "list_news", "list_saved"])
         assert_eq(asked(client, "brief", #{}).structuredContent.todos_today, ())
         assert_eq(asked(client, "search", #{ "query": "any", "kind": "todo" }).structuredContent.results, [])
         assert(is_err(read_resource(client, "ohmen://todos")))
@@ -165,7 +270,7 @@ test "read only offers no change, and a change of the settings holds at once" {
     with_home("rules", "access = \"write\"", (home) => {
         let store = unwrap(open_store(":memory:"))
         let limited = connect_memory(agent_server(store, { ...NO_LIMITS, access: "read" }))
-        assert(!any(names_of(limited), (name) => contains(["add_todo", "finish_todo", "write_note", "add_to_note"], name)))
+        assert(!any(names_of(limited), (name) => contains(CHANGING_TOOLS, name)))
         let client = connect_memory(agent_server(store, NO_LIMITS))
         asked(client, "add_todo", #{ "text": "one" })
         settings_text(home, "access = \"read\"")
@@ -195,7 +300,7 @@ test "every tool says plainly what it takes and does" {
         for tool in unwrap(list_tools(connect_memory(agent_server(unwrap(open_store(":memory:")), NO_LIMITS)))) {
             assert_eq(tool.inputSchema.type, "object")
             assert(unwrap(re.is_match("^[a-z_]{1,40}$", tool.name)), tool.name)
-            assert(tool.annotations.readOnlyHint != () && tool.annotations.destructiveHint == false, tool.name)
+            assert(tool.annotations.readOnlyHint != () && tool.annotations.destructiveHint == (tool.name == "change_todo"), tool.name)
             for name in map_keys(tool.inputSchema.properties) {
                 let field = map_get(tool.inputSchema.properties, name)
                 assert(contains(["string", "integer"], field.type) && field.description != (), `${tool.name}.${name}`)
@@ -223,7 +328,7 @@ test "ohmen mcp answers over its input and output, in every revision an agent ma
             assert_eq(answer.protocolVersion, version)
         }
         let client = unwrap(connect_stdio([unwrap(os.exe_path()), unwrap(fs.real_path("main.ol")), "mcp", "--share", "todos"]))
-        assert_eq(names_of(client), ["brief", "search", "list_todos", "add_todo", "finish_todo"])
+        assert_eq(names_of(client), ["brief", "search", "list_todos", "add_todo", "finish_todo", "reopen_todo", "change_todo"])
         assert_eq(asked(client, "add_todo", #{ "text": "from outside" }).structuredContent.added.title, "from outside")
         // it shows while it lasts, and what it did stays
         let now = time.now_ms() / 1000
