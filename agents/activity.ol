@@ -50,7 +50,7 @@ share fn read_activity(folder: String, now: Int, most: Int) -> Activity = {
 }
 
 let DONE_WORDS = #{
-    "brief": "read the brief", "search": "searched", "read_item": "read a story", "list_todos": "read the to-dos",
+    "brief": "read the brief", "search": "searched", "read_item": "read a story", "read_quote": "read a price", "list_todos": "read the to-dos",
     "list_notes": "read the list of notes", "read_note": "read a note", "add_todo": "added a to-do", "finish_todo": "finished a to-do",
     "write_note": "wrote a note", "add_to_note": "added to a note",
 }

@@ -383,6 +383,7 @@ To take ohmen away from an agent, remove the `ohmen` entry from that agent's MCP
 | `brief` | the last day, as `ohmen brief` has it |
 | `search` | stories, headlines, feed entries, to-dos, notes and symbols, by words |
 | `read_item` | a story with the article or comments ohmen kept of it |
+| `read_quote` | the price of one symbol, with the day's change and range |
 | `list_todos` | the to-dos open, due today, late or done |
 | `list_notes`, `read_note` | the notebook |
 | `add_todo` | a to-do as you would type it: `renew passport fri !high #admin` |

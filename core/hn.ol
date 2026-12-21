@@ -261,6 +261,15 @@ fn comments_under(by_id: Map<String, Any>, ids: [Int], depth: Int) -> [Comment] 
     comments
 }
 
+/// A comment's HTML, or a story's own text, as plain text with a blank
+/// line between paragraphs. Hacker News cuts a long address short in a
+/// link's words, so each link reads as the address it goes to.
+share fn hn_text(html: String) -> String = {
+    let with_addresses = unwrap(re.replace(LINK_TO_ADDRESS, html, "$1"))
+    str.join(map(html_to_document(with_addresses).blocks, (block) => block.text), "\n\n")
+}
+let LINK_TO_ADDRESS = "<a\\s[^>]*href=\"([^\"]*)\"[^>]*>[^<]*</a>"
+
 // A comment's HTML as paragraphs of text: Hacker News separates them
 // with <p> and writes links as <a>, which read as their address.
 fn comment_paragraphs(html: String) -> [String] = html_to_document(html).blocks

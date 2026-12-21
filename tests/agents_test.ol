@@ -11,7 +11,7 @@ use agents.server { agent_server, guarded_handler, owner_token, token_path }
 use agents.tools { plain }
 use core.config { AGENT_PARTS }
 use core.item { new_item }
-use core.store { load_todos, open_store, save_items, save_reading }
+use core.store { load_todos, open_store, save_items, save_quote, save_reading }
 use mcp { call_tool, connect_memory, connect_stdio, close_client, list_tools, read_resource, MCP_VERSIONS_LEGACY }
 
 let HOME = fs.join([os.temp_dir(), `ohmen-agents-${os.pid()}`])
@@ -89,15 +89,64 @@ test "a story is read from what is kept, a part at a time, marked as a stranger'
     with_home("story", (), (home) => {
         let store = unwrap(open_store(":memory:"))
         unwrap(save_items(store, [new_item({ id: "hn:1", kind: "hn", title: "Pencils", url: "https://example.com/p", source: "hn", time: 1700000000, seen_at: 1700000000 })]))
-        unwrap(save_reading(store, "hn:1", "article", { document: { blocks: [{ kind: "paragraph", text: str.repeat("a", 20005), depth: 0 }], links: [] } }, 1700000000))
+        unwrap(save_reading(store, "hn:1", "article", { document: { blocks: [{ kind: "paragraph", text: str.repeat("a", 10005), depth: 0 }], links: [] } }, 1700000000))
         let client = connect_memory(agent_server(store, NO_LIMITS))
         let found = asked(client, "search", #{ "query": "pencils" }).structuredContent
         assert_eq(map(found.results, (each) => (each.kind, each.id)), [("story", "hn:1")])
         let page = asked(client, "read_item", #{ "id": "hn:1" }).structuredContent
-        assert_eq((str.length(page.text), page.next_from, page.text_is), (20000, 20000, "the article"))
+        assert_eq((str.length(page.text), page.next_from, page.text_is), (10000, 10000, "the article"))
         assert(str.contains(page.about, "strangers"))
         let rest = asked(client, "read_item", #{ "id": "hn:1", "from": page.next_from }).structuredContent
         assert_eq((rest.text, rest.next_from), ("aaaaa", ()))
+    })
+}
+
+test "comments are read as plain text, with each link's whole address" {
+    with_home("comments", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        unwrap(save_items(store, [new_item({ id: "hn:2", kind: "hn", title: "Ask", url: "https://news.ycombinator.com/item?id=2", source: "hn", time: 1700000000, seen_at: 1700000000, summary: "I&#x27;m asking.<p>Twice." })]))
+        let answer = "It&#x27;s <i>fine</i> [1].<p>[1] <a href=\"https:&#x2F;&#x2F;example.com&#x2F;a?b=1&amp;c=2\" rel=\"nofollow\">https:&#x2F;&#x2F;example.com&#x2F;a?...</a>"
+        unwrap(save_reading(store, "hn:2", "discussion", { comments: [{ id: 3, author: "ada", time: 0, text: answer, depth: 1, replies: 0 }] }, 1700000000))
+        let read = asked(connect_memory(agent_server(store, NO_LIMITS)), "read_item", #{ "id": "hn:2" }).structuredContent
+        assert_eq((read.text_is, read.text), ("the comments", "I'm asking.\n\nTwice.\n\n  ada: It's fine [1].\n\n[1] https://example.com/a?b=1&c=2"))
+    })
+}
+
+test "search tells an article once, with its address, and each thing's own date" {
+    with_home("found", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let carried = (id, source, address) => new_item({ id: id, kind: "headline", title: "Pencil exports rise", url: address, source: source, folder: "World", author: "Ada", time: 1700000000, seen_at: 1700000000 })
+        unwrap(save_items(store, [
+            carried("feed:a", "BBC World", "https://example.com/p?at_medium=RSS"),
+            carried("feed:b", "BBC Business", "https://www.example.com/p"),
+            carried("feed:c", "The Post", "https://post.example/p"),
+        ]))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let headlines = asked(client, "search", #{ "query": "pencil" }).structuredContent.results
+        assert_eq((len(headlines), len(filter(headlines, (each) => str.contains(each.url, "example.com/p")))), (2, 1))
+        assert(!any(headlines, (each) => str.contains(each.source, "Ada") || str.contains(each.source, "World World")))
+        assert_eq(headlines[0].published, "2023-11-14T22:13:20Z")
+        asked(client, "add_todo", #{ "text": "sharpen it 2031-02-03" })
+        let todo = asked(client, "search", #{ "query": "sharpen" }).structuredContent.results[0]
+        assert_eq((todo.due, todo.is_done, todo.is_late, todo.when), ("2031-02-03", false, false, ()))
+    })
+}
+
+test "one price is read by its symbol, and the brief's times are dates" {
+    with_home("quote", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let now = time.now_ms() / 1000
+        unwrap(save_quote(store, {
+            symbol: "AAPL", name: "Apple Inc.", currency: "USD", exchange: "NasdaqGS", price: 342.01, previous_close: 337.76, open: 338.0, volume: 10, change: 4.25, change_percent: 1.258,
+            day_high: 343.0, day_low: 337.0, year_high: 350.0, year_low: 200.0, market_state: "post", quote_time: 1700000000, fetched_at: now,
+        }))
+        unwrap(save_items(store, [new_item({ id: "feed:n", kind: "feed", title: "New", url: "https://example.com/n", source: "A feed", time: 1700000000, seen_at: now })]))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let quote = asked(client, "read_quote", #{ "symbol": " aapl " }).structuredContent
+        assert_eq((quote.symbol, quote.name, quote.price, quote.as_of), ("AAPL", "Apple Inc.", 342.01, "2023-11-14T22:13:20Z"))
+        assert(asked(client, "read_quote", #{ "symbol": "NONE" }).isError)
+        let brief = asked(client, "brief", #{}).structuredContent
+        assert_eq((brief.quotes[0].as_of, brief.entries[0].time), ("2023-11-14T22:13:20Z", "2023-11-14T22:13:20Z"))
     })
 }
 

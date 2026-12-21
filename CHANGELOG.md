@@ -4,7 +4,7 @@
 
 ### AI agents
 
-- `ohmen mcp connect <agent>` lets an AI agent use ohmen: Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code and Windsurf are set up for you, and `ohmen mcp config` has the entry for any other. The agent can read the brief, search, read a story, a to-do or a note, add and finish to-dos, start a note and add to one. It can't delete, replace a note's text or change your settings.
+- `ohmen mcp connect <agent>` lets an AI agent use ohmen: Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code and Windsurf are set up for you, and `ohmen mcp config` has the entry for any other. The agent can read the brief, search, read a story, a price, a to-do or a note, add and finish to-dos, start a note and add to one. It can't delete, replace a note's text or change your settings.
 - `[mcp]` in config.toml says what agents may see (`share`) and whether they may write (`access`). A change there applies at once.
 - The status bar has `○ Claude Code connected` while an agent is connected and `● Claude Code searched` as it works, and says what an agent added or changed. `ohmen mcp status` lists who is connected and the last calls.
 - `ohmen mcp serve` listens on this machine for an agent that needs a URL, and asks it for a token.

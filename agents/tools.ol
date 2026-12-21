@@ -9,12 +9,14 @@ use cli.boot { boot_from, local_offset_seconds }
 use cli.commands { brief_of, brief_shape }
 use codec { describe, t_default, t_enum, t_int, t_record, t_string }
 use core.config { Config }
+use core.headlines { canonical_url }
+use core.hn { hn_text }
 use core.html { html_to_document }
 use core.item { Item }
 use core.note_files { notes_folder, save_note, sync_notes }
 use core.notes { Note, in_order, moment_text, new_note, note_with_id, title_of }
-use core.search { fts_expression, ranked }
-use core.store { Todo, load_item, load_reading, load_todos, save_todo, search_candidates }
+use core.search { Candidate, fts_expression, ranked }
+use core.store { Todo, load_item, load_items_by_id, load_quotes, load_reading, load_todos, save_todo, search_candidates }
 use core.times { local_day_number }
 use core.todo { is_done, is_overdue, parse_todo, todos_after_done, todos_in_bucket }
 use mcp { define_tool, tool_annotations }
@@ -34,11 +36,14 @@ share type AgentTool = { tool: Any, parts: [String], writes: Bool }
 let MOST_FOUND = 50
 let MOST_LISTED = 200
 // The characters of one text answered at a time.
-let MOST_TEXT = 20000
+let MOST_TEXT = 10000
 let MOST_TODO_LETTERS = 500
 let MOST_TITLE_LETTERS = 200
 let MOST_NOTE_LETTERS = 100000
 let CANDIDATES = 400
+// One article comes from several feeds: this many times the results
+// asked for are ranked, so there are enough when it is told once.
+let RANKED_FOR_EACH = 4
 // Changes let through in a minute: enough for any real request, and an
 // end to an agent that goes round in circles.
 let MOST_CHANGES = 30
@@ -72,7 +77,7 @@ share fn agent_tools(desk: Desk) -> [AgentTool] = [
     reading(["news", "todos", "notes", "markets"], {
         name: "search",
         title: "Search ohmen",
-        description: "Find stories, headlines, feed entries, to-dos, notes and watched symbols by words. Each result has an id: read a story, headline or entry with read_item and a note with read_note.",
+        description: "Find stories, headlines, feed entries, to-dos, notes and watched symbols by words. Each result has an id: read a story, headline or entry with read_item, a note with read_note and a symbol's price with read_quote.",
         fields: {
             query: t_string({ min: 1, max: 200 }) |> describe("Words to look for"),
             kind: t_default(t_enum(["any", "story", "headline", "entry", "todo", "note", "symbol"]), "any") |> describe("Only this kind of thing"),
@@ -89,6 +94,13 @@ share fn agent_tools(desk: Desk) -> [AgentTool] = [
             from: t_default(t_int({ min: 0 }), 0) |> describe("Where in the text to start: the last answer's next_from"),
         },
         run: (args, rules) => read_item(desk, args),
+    }),
+    reading(["markets"], {
+        name: "read_quote",
+        title: "Read a price",
+        description: "The price of one stock, index or coin on the owner's watchlist, with the day's change and range, as ohmen last fetched it. as_of says when the price is from.",
+        fields: { symbol: t_string({ min: 1, max: 40 }) |> describe("The symbol, as AAPL, ^GSPC or BTC-USD: search finds it by the company's name") },
+        run: (args, rules) => read_quote(desk, args.symbol),
     }),
     reading(["todos"], {
         name: "list_todos",
@@ -117,7 +129,7 @@ share fn agent_tools(desk: Desk) -> [AgentTool] = [
     changing(["todos"], {
         name: "add_todo",
         title: "Add a to-do",
-        description: "Add one to-do, typed as the owner would: the words, then a day (today, fri, in 3 days, 2027-01-15) or a repeat (every mon, every month on 1), with !high or !low and #tags anywhere. For example: renew passport fri !high #admin",
+        description: "Add one to-do, typed as the owner would: the words, then a day (today, tomorrow, fri, next week, in 3 days, 2027-01-15) or a repeat (every mon, every month on 1), with !high or !low and #tags anywhere. For example: renew passport fri !high #admin",
         fields: { text: t_string({ min: 1, max: MOST_TODO_LETTERS }) |> describe("The to-do as typed") },
         run: (args, rules) => add_todo(desk, args.text),
     }),
@@ -181,23 +193,65 @@ share fn brief(desk: Desk, rules: Rules) -> Map = {
     let shown = flatten(map(filter(map_keys(fields), (part) => contains(rules.share, part)), (part) => fields[part]))
     let newest = fold(boot.items, 0, (latest, item) => max(latest, item.seen_at))
     let start = map_merge(#{ "at": moment_text(boot.now) }, if contains(rules.share, "news") => #{ "about": FROM_THE_WEB, "news_fetched_at": when(newest) } else => #{})
-    without_unseen(fold(shown, start, (all, field) => map_set(all, field, map_get(shaped, field))))
+    // `ohmen brief --json` gives scripts seconds; here every moment reads the same
+    let timed = #{
+        ...shaped,
+        "entries": map(shaped.entries, (entry) => { ...entry, time: when(entry.time) }),
+        "quotes": map(shaped.quotes, (quote) => { ...quote, as_of: when(quote.as_of) }),
+    }
+    without_unseen(fold(shown, start, (all, field) => map_set(all, field, map_get(timed, field))))
 }
 
 fn search(desk: Desk, rules: Rules, args: Any) -> Map = {
     let kinds = filter(map_keys(KINDS), (kind) => contains(rules.share, KINDS[kind][1]) && (args.kind == "any" || KINDS[kind][0] == args.kind))
     if len(kinds) == 0 => return #{ "results": [], "about": `The owner does not share this with agents: ${args.kind}` }
     let candidates = search_candidates(desk.store, args.query, fts_expression(args.query), CANDIDATES, kinds)
-    let found = ranked(filter(candidates, (each) => each.state != "dismissed"), { scope: (), words: args.query }, args.limit)
-    let results = map(found, (each) => {
-        let candidate = each.candidate
-        let result = #{ "kind": KINDS[candidate.kind][0], "id": candidate.ref, "title": candidate.title }
-        let dated = if candidate.time > 0 => map_set(result, "when", moment_text(candidate.time)) else => result
-        if candidate.kind == "todo" => map_set(dated, "is_done", candidate.state == "done")
-        else if candidate.kind == "note" => dated
-        else => map_set(dated, "source", str.trim(candidate.words))
-    })
+    let best = ranked(filter(candidates, (each) => each.state != "dismissed"), { scope: (), words: args.query }, args.limit * RANKED_FOR_EACH)
+    let candidates_found = map(best, (each) => each.candidate)
+    let items = load_items_by_id(desk.store, refs_of(candidates_found, ["hn", "headline", "feed"]))
+    let todos = if len(refs_of(candidates_found, ["todo"])) == 0 => #{} else => fold(load_todos(desk.store), #{}, (all, todo) => map_set(all, todo.id, todo))
+    let results = map(take(told_once(candidates_found, items), args.limit), (candidate) => map_merge(
+        #{ "kind": KINDS[candidate.kind][0], "id": candidate.ref, "title": candidate.title },
+        found_shape(candidate, items[candidate.ref], todos[candidate.ref])
+    ))
     without_unseen(#{ "about": FROM_THE_WEB, "results": results })
+}
+
+fn refs_of(candidates: [Candidate], kinds: [String]) -> [String] =
+    map(filter(candidates, (candidate) => contains(kinds, candidate.kind)), (candidate) => candidate.ref)
+
+// The candidates with an article that several feeds carry left in once,
+// at its best place. A Hacker News story stays: it has the comments.
+fn told_once(candidates: [Candidate], items: Map<String, Item>) -> [Candidate] = {
+    let mut seen = #{}
+    let mut kept = []
+    for candidate in candidates {
+        let item = items[candidate.ref]
+        let address = if item == () || item.kind == "hn" => "" else => canonical_url(item.url)
+        if address == "" || seen[address] == () => { kept = kept + [candidate] }
+        if address != "" => { seen = map_set(seen, address, true) }
+    }
+    kept
+}
+
+// What a result says beside its title: each kind's own date by its own
+// name, as the tool that reads it has it.
+fn found_shape(candidate: Candidate, item: Item | (), todo: Todo | ()) -> Map =
+    if item != () => #{ "url": item.url, "source": item.source, "published": when(item.time) }
+    else if todo != () => #{ "due": todo.due, "is_late": is_overdue(todo, today_number()), "is_done": is_done(todo) }
+    else if candidate.kind == "note" => #{ "edited": when(candidate.time) }
+    else => #{}
+
+fn read_quote(desk: Desk, typed: String) -> Result<Map, String> = {
+    let symbol = str.to_upper(str.trim(typed))
+    let quote = load_quotes(desk.store)[symbol]
+    if quote == () => return Err(`ohmen has no price for ${symbol}: search with kind symbol finds the ones it has`)
+    Ok(without_unseen(#{
+        "symbol": quote.symbol, "name": quote.name, "currency": quote.currency, "exchange": quote.exchange, "price": quote.price,
+        "change": quote.change, "change_percent": quote.change_percent, "previous_close": quote.previous_close, "open": quote.open,
+        "day_low": quote.day_low, "day_high": quote.day_high, "year_low": quote.year_low, "year_high": quote.year_high, "volume": quote.volume,
+        "market_state": quote.market_state, "as_of": when(quote.quote_time),
+    }))
 }
 
 fn read_item(desk: Desk, args: Any) -> Result<Map, String> = {
@@ -214,10 +268,10 @@ fn read_item(desk: Desk, args: Any) -> Result<Map, String> = {
 fn kept_text(store: Any, item: Item) -> (String, String) = {
     let article = load_reading(store, item.id, "article")
     if article != () => return (blocks_text(article.value.document.blocks), "the article")
-    let summary = blocks_text(html_to_document(item.summary).blocks)
+    let summary = if item.kind == "hn" => hn_text(item.summary) else => blocks_text(html_to_document(item.summary).blocks)
     let discussion = if item.kind == "hn" => load_reading(store, item.id, "discussion") else => ()
     if discussion != () => {
-        let comments = map(discussion.value.comments ?? [], (comment) => `${str.repeat("  ", comment.depth)}${comment.author}: ${comment.text}`)
+        let comments = map(discussion.value.comments ?? [], (comment) => `${str.repeat("  ", comment.depth)}${comment.author}: ${hn_text(comment.text)}`)
         return (str.join(filter([summary] + comments, (each) => each != ""), "\n\n"), "the comments")
     }
     if summary == "" => ("", "nothing: ohmen has not kept the page") else => (summary, "the summary")

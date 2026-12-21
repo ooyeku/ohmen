@@ -259,6 +259,16 @@ share fn load_item(connection: Any, id: String) -> Item | () = match one(sqlite_
     _ => (),
 }
 
+/// The items with these ids, by id, each `summary` left empty.
+share fn load_items_by_id(connection: Any, ids: [String]) -> Map<String, Item> = {
+    let columns = ITEMS.c
+    let query = from(ITEMS)
+        |> select([columns.id, columns.kind, columns.title, columns.url, columns.source, columns.folder, columns.time, columns.score,
+            columns.comments, columns.state, columns.seen_at, columns.author, as_alias(param(""), "summary")])
+        |> where(in_list(columns.id, ids))
+    fold(unwrap_or(all_rows(sqlite_repo(connection), query), []), #{}, (items, row) => map_set(items, row.id, item_from_row(row)))
+}
+
 /// One item's summary, or "" when the store has none.
 share fn load_summary(connection: Any, id: String) -> String =
     match one(sqlite_repo(connection), from(ITEMS) |> select([ITEMS.c.summary]) |> where(eq(ITEMS.c.id, id))) {
