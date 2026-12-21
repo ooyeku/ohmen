@@ -3,7 +3,7 @@ name = "ohmen"
 version = "0.2.0"
 authors = []
 license = "MIT"
-olang = "1.1"
+olang = "1.1.3"
 
 [dependencies]
 # Heddle copied in at cc0a97a: see vendor/README.md.
