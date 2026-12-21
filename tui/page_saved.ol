@@ -1,6 +1,6 @@
 //! page_saved: the Saved tab of Topics. Everything you saved, to read and
 //! finished, with how long each article takes, its tags and highlights;
-//! your notes on symbols; and what you read. v picks which part shows,
+//! your notes on stories, symbols and topics; and what you read. v picks which part shows,
 //! and the filter looks in titles, sources and tags.
 
 use heddle { pad_left, pad_right, truncate, task }
@@ -14,9 +14,12 @@ use tui.frame { Span, spans_with_right }
 use tui.market_export { write_export }
 use tui.model { Boot, Model, Message, Row, selected_row, today_of }
 use tui.readings { fetch_reading }
+use tui.notebook { link_words }
+use tui.notebook_state { notes_on_item }
+use core.notes { title_of, link_parts, moment_of_note }
 
 /// The parts of the tab, in the order v goes through them.
-share let SAVED_SHOWS = [("all", "Everything"), ("to_read", "To read"), ("finished", "Finished"), ("highlights", "Highlights"), ("symbol_notes", "Symbol notes"), ("reading", "What you read")]
+share let SAVED_SHOWS = [("all", "Everything"), ("to_read", "To read"), ("finished", "Finished"), ("highlights", "Highlights"), ("notes", "Notes"), ("reading", "What you read")]
 
 let SHOW_NAMES = map(SAVED_SHOWS, (show_entry) => show_entry[0])
 let MOST_MEASURED_AT_ONCE = 2
@@ -49,9 +52,9 @@ share fn saved_rows(model: Model) -> [Row] = {
         "to_read" => queue_rows(model, to_read),
         "finished" => item_section("Finished", finished),
         "highlights" => highlight_rows(model, items),
-        "symbol_notes" => symbol_note_rows(model),
+        "notes" => linked_note_rows(model),
         "reading" => reading_rows(model),
-        _ => queue_rows(model, to_read) + item_section("Finished", finished) + symbol_note_rows(model),
+        _ => queue_rows(model, to_read) + item_section("Finished", finished) + linked_note_rows(model),
     }
     [{ kind: "show", text: title_of_show(show_at), data: title_of_show(next_in(SHOW_NAMES, show_at)) }] + (if len(parts) == 0 => [{ kind: "note", text: nothing_words(model) }] else => parts)
 }
@@ -62,7 +65,7 @@ fn nothing_words(model: Model) -> String =
     if (model.filters.topics ?? "") != "" => "Nothing saved matches."
     else => match model.saved_show {
         "highlights" => "No highlights yet. v in the reader picks a paragraph.",
-        "symbol_notes" => "No notes on symbols yet. n on a symbol's page writes one.",
+        "notes" => "No notes about anything yet. n on a story, a symbol or a topic writes one.",
         "finished" => "Nothing finished yet.",
         "reading" => "Nothing opened yet.",
         _ => "Nothing saved yet. s saves a story, an article or a filing.",
@@ -81,11 +84,13 @@ fn highlight_rows(model: Model, items: [Item]) -> [Row] = flatten(map(items, (it
     if len(highlights) == 0 => [] else => [{ kind: "saved", id: item.id }] + map(enumerate(highlights), ((index, highlight)) => { kind: "highlight", id: `highlight:${index}:${item.id}`, text: highlight.text, data: { item_id: item.id, words: highlight.words } })
 }))
 
-fn symbol_note_rows(model: Model) -> [Row] = {
-    let notes = flatten(map(map_keys(model.market.notes), (symbol) => map(enumerate(model.market.notes[symbol]), ((index, note)) =>
-        { kind: "symbol_note", id: `symbol_note:${symbol}:${index}`, text: note.words, data: { symbol: symbol, time: note.time, id: note.id } })))
-    let wanted = filter(notes, (entry) => is_wanted(model, entry.data.symbol + " " + entry.text))
-    if len(wanted) == 0 => [] else => [{ kind: "group", text: "Symbol notes" }] + col.sort_by(wanted, (entry) => 0 - entry.data.time)
+// Every note that is about something: a story, a symbol, a topic. Each
+// row is the note, with what it is about before its title.
+fn linked_note_rows(model: Model) -> [Row] = {
+    let linked = filter(model.notebook.notes, (note) => note.link != "")
+    let rows = map(linked, (note) => { kind: "linked_note", id: note.id, text: title_of(note), data: { about: link_words(model, note), kind: link_parts(note.link)[0], time: moment_of_note(note) } })
+    let wanted = filter(rows, (entry) => is_wanted(model, entry.data.about + " " + entry.text))
+    if len(wanted) == 0 => [] else => [{ kind: "group", text: "Notes" }] + col.sort_by(wanted, (entry) => 0 - entry.data.time)
 }
 
 // What you opened and saved by source and by topic, and the feeds none
@@ -114,7 +119,7 @@ share fn saved_row(model: Model, entry: Row, width: Int) -> [Span] = match entry
     "show" => [(entry.text, { fg: "fg", bold: true }), ("   v " + str.to_lower(entry.data), "muted")],
     "saved" => item_row(model, model.items[entry.id], width),
     "highlight" => [("    " + truncate(entry.text, if entry.data.words == "" => width - 4 else => max(20, width / 2)), "fg"), (if entry.data.words == "" => "" else => "   " + entry.data.words, "accent")],
-    "symbol_note" => spans_with_right([("  " + pad_right(entry.data.symbol, 9), { fg: "fg", bold: true }), (entry.text, "fg")], [(age_words(entry.data.time, model.now), "muted")], width),
+    "linked_note" => spans_with_right([("  " + truncate(entry.data.about, max(9, width / 3)) + "  ", if entry.data.kind == "item" => "muted" else => { fg: "fg", bold: true }), (entry.text, "fg")], [(age_words(entry.data.time, model.now), "muted")], width),
     "tally" => [("  " + pad_right(truncate(entry.text, 28), 30), "fg"), (pad_left(to_string(entry.data.opened), 5) + " opened", "muted")] + (if entry.data.saved == () || entry.data.saved == 0 => [] else => [(pad_left(to_string(entry.data.saved), 6) + " saved", "muted")]),
     _ => [("", ())],
 }
@@ -125,8 +130,10 @@ fn item_row(model: Model, item: Item | (), width: Int) -> [Span] = {
     let minutes = reading_minutes(entry)
     let tags = if len(entry.tags) == 0 => [] else => [(str.join(map(entry.tags, (tag) => "#" + tag), " ") + "  ", "accent")]
     let marks = if len(entry.highlights) == 0 => [] else => [(`${len(entry.highlights)} marked  `, "muted")]
+    let noted = len(notes_on_item(model.notebook.notes, item.id))
+    let note_marks = if noted == 0 => [] else => [(if noted == 1 => "✎ note  " else => `✎ ${noted} notes  `, "accent")]
     let time = (pad_left(if minutes == () => "" else => `${minutes} min`, 8), "muted")
-    spans_with_right([(if entry.finished_at > 0 => "✓ " else => "  ", "ok"), (item.title, "fg")], tags + marks + [(truncate(source_of(item), 20), "muted"), time, (pad_left(age_words(saved_moment(model, item), model.now), 5), "muted")], width)
+    spans_with_right([(if entry.finished_at > 0 => "✓ " else => "  ", "ok"), (item.title, "fg")], tags + note_marks + marks + [(truncate(source_of(item), 20), "muted"), time, (pad_left(age_words(saved_moment(model, item), model.now), 5), "muted")], width)
 }
 
 // ── what is kept about an item ──────────────────────────────────────
@@ -193,6 +200,6 @@ share fn on_measured(boot: Boot, model: Model, message: Message) -> (Model, [Map
 
 /// E on Saved: what the filter leaves, as Markdown in `exports`.
 share fn export_saved(model: Model) -> (Model, [Map]) = {
-    let text = saved_markdown(wanted_items(model), model.library, model.market.notes, model.offsets.local ?? 0)
+    let text = saved_markdown(wanted_items(model), model.library, filter(model.notebook.notes, (note) => note.link != ""), (note) => link_words(model, note), model.offsets.local ?? 0)
     (model, [task("page.exported", () => write_export(`saved-${day_number_to_date(today_of(model))}.md`, text))])
 }

@@ -1,6 +1,6 @@
 //! To-dos: typed words read into a title, a day, a priority and tags;
 //! buckets, order, overdue, done and back, and a to-do from an item.
-use core.todo { parse_todo, todo_bucket, is_overdue, todos_in_bucket, todo_toggled, todo_to_typed, todo_from_item }
+use core.todo { parse_todo, todo_bucket, is_overdue, todos_in_bucket, todo_toggled, todo_to_typed, todo_from_item, todos_after_done, next_repeat_day }
 use core.times { date_to_day_number }
 use core.item { new_item }
 
@@ -68,4 +68,27 @@ test "a to-do reads back as words that parse to it again" {
 test "a to-do from an item links back to it" {
     let todo = todo_from_item(new_item({ id: "hn:1", title: "Read this", url: "https://a.example" }), TODAY, NOW_MS)
     assert_eq((todo.title, todo.link, todo.url), ("Read this", "hn:1", "https://a.example"))
+}
+
+test "a to-do that repeats: every day, weekday, fri, 2 weeks, month on 1; done, the next one comes" {
+    let repeat_of = (words) => { let todo = typed(words); (todo.title, todo.repeat, todo.due) }
+    // the 15th is a Tuesday
+    assert_eq(repeat_of("water the plants every fri"), ("water the plants", "every fri", "2026-12-18"))
+    assert_eq(repeat_of("standup notes every weekday"), ("standup notes", "every weekday", "2026-12-15"))
+    assert_eq(repeat_of("pay rent every month on 1st"), ("pay rent", "every month on 1", "2027-01-01"))
+    assert_eq(repeat_of("review the budget every 2 weeks"), ("review the budget", "every 2 weeks", "2026-12-15"))
+    assert_eq(repeat_of("gym every mon, thu"), ("gym", "every mon thu", "2026-12-17"))
+    assert_eq(repeat_of("call mum sun weekly"), ("call mum", "every week", "2026-12-20"))
+    assert_eq(repeat_of("check every log"), ("check every log", "", ""), "every in the title stays")
+    let rent = typed("pay rent every month on 1st")
+    let after = todos_after_done(rent, 100, TODAY, 2000)
+    assert_eq((len(after), after[0].done_at, after[1].due, after[1].repeat, after[1].done_at), (2, 100, "2027-02-01", "every month on 1", 0))
+    // late by weeks, the next one is the next due day from today
+    let late = { ...typed("water the plants every fri"), due: "2026-11-20" }
+    assert_eq(todos_after_done(late, 100, TODAY, 2000)[1].due, "2026-12-18")
+    assert_eq(len(todos_after_done(after[0], 200, TODAY, 3000)), 1, "open again, no new one")
+    assert_eq(todo_to_typed(rent), "pay rent 2027-01-01 every month on 1")
+    assert_eq(typed(todo_to_typed(rent)).repeat, "every month on 1")
+    // the 31st, on a month that has none, is its last day
+    assert_eq(next_repeat_day("every month", date_to_day_number("2027-01-31")), date_to_day_number("2027-02-28"))
 }

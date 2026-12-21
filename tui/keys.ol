@@ -1,7 +1,7 @@
 //! keys: one verb set everywhere. In any list: j/k move, Enter reads, o
 //! opens in the browser, s saves, x dismisses, t makes a to-do, y copies
 //! the link, m marks read or unread, a adds what the panel holds (a
-//! symbol, a to-do, a feed). Everywhere: / searches everything (Tab
+//! symbol, a to-do, a feed), n writes a note about it. Everywhere: / searches everything (Tab
 //! there narrows the panel instead), ctrl+f filters the panel, : runs a command,
 //! r refreshes, u undoes, z zooms, L changes the layout, the digits reach
 //! the views in the order of the settings, ctrl+n writes a quick note over
@@ -60,6 +60,7 @@ let BOUND_KEYS = [
     hinted(key(["s"], "Save, or unsave", "save", { when: IN_A_LIST }), "save", 6),
     hinted(key(["x"], "Dismiss; a to-do: done", "dismiss", { when: IN_A_LIST }), "dismiss", 7),
     key(["t"], "Make a to-do of it", "make_todo", { when: IN_A_LIST }),
+    hinted(key(["n"], "Write a note about it: the story, the symbol, the topic", "note.about", { when: IN_A_LIST }), "note", 6),
     key(["y"], "Copy the link", "copy", { when: IN_A_LIST }),
     key(["m"], "Mark read or unread", "mark", { when: IN_A_LIST }),
     hinted(key(["."], "Actions for the selected row (or right-click it)", "menu.open", { when: IN_A_LIST }), "actions", 4),
@@ -75,12 +76,15 @@ let BOUND_KEYS = [
     key(["G", "end"], "Bottom", "reader.edge:bottom", { when: "reader" }),
     hinted(key(["n"], "Next thread", "reader.thread:1", { when: "reader" }), "thread", 6),
     key(["p"], "Previous thread", "reader.thread:-1", { when: "reader" }),
+    hinted(key(["J"], "Next new comment: one since you last read the thread", "reader.new:1", { when: "reader" }), "new", 7),
+    key(["K"], "Previous new comment", "reader.new:-1", { when: "reader" }),
     key(["enter"], "Fold or unfold the comment", "reader.fold", { when: "reader" }),
     hinted(key(["c"], "Comments or the article", "reader.switch", { when: "reader" }), "comments/article", 4),
     hinted(key(["o"], "Open in the browser", "open", { when: "reader" }), "browser", 5),
     key(["y"], "Copy the link", "copy", { when: "reader" }),
     key(["s"], "Save, or unsave", "save", { when: "reader" }),
     key(["t"], "Make a to-do of it", "make_todo", { when: "reader" }),
+    hinted(key(["ctrl+n"], "Write a note about this page", "note.quick", { when: "reader" }), "note", 6),
     key(["1"], "Open link 1", "reader.link:1", { when: "reader" }),
     key(["2"], "Open link 2", "reader.link:2", { when: "reader" }),
     key(["3"], "Open link 3", "reader.link:3", { when: "reader" }),
@@ -249,8 +253,8 @@ let BOUND_KEYS = [
     hinted(key(["a"], "Follow a word, a phrase or an industry", "topics.add", { when: "topics" }), "add", 5),
     key(["e"], "Change the industry, or open the note; on Saved, the tags", "topics.change", { when: "topics" }),
     key(["d"], "Drop the topic or the note", "topics.drop", { when: "topics" }),
-    hinted(key(["n"], "Write a note on the topic", "topics.note", { when: "topics" }), "note", 6),
-    key(["v"], "On Saved: to read, finished, highlights, symbol notes, what you read", "saved.show", { when: "topics" }),
+    hinted(key(["n"], "Write a note about it: the topic, the company, the story", "note.about", { when: "topics" }), "note", 6),
+    key(["v"], "On Saved: to read, finished, highlights, notes, what you read", "saved.show", { when: "topics" }),
     key(["m"], "Mark read or unread; on Saved, finished or to read", "mark", { when: "topics" }),
     key(["E"], "Write the topic, or what Saved shows, as Markdown", "page.export", { when: "topics" }),
 

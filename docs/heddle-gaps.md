@@ -1,12 +1,14 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 47f005c (on the shelf) and olang 1.1.3. The olang fixes are on olang's `ohmen-gaps` branch, not yet released; ohmen's `next-olang` branch uses them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.0 (cc0a97a, copied into vendor/heddle) and olang 1.1.3. The olang fixes below (OL-731 to OL-741) are done in olang but not yet in a release, so ohmen keeps its workarounds for them until one ships.
 
 ## Heddle: open
 
+**A list read by `row(i)` reads its first 100 rows every frame** (HED-52). Measuring a list samples their widths, and a group measures every child even when it has a fixed size. The System table answers blank for rows more than a screen from the selection, so those reads cost nothing; that guard can go once Heddle keeps the sample while `rows_key` holds.
+
 **How a chord picks its binding is internal.** `heddle.lib.keys` (compile_keys, active_contexts, dispatch_chord) isn't exported, so tui/hints.ol follows the same rule itself to show the keys that work where you are: the focused node's contexts innermost first, the predicates that hold, then `global`. A test presses every hint in Heddle's driver, so the two can't drift apart unnoticed; an exported "what would this chord do here" would let the copy go.
 
-**A key is now mostly the walk down to the memos and painting.** Profiled on 47f005c, 120 presses of j and k in Hacker News at 180 by 45: a key costs about 1.6 ms, and the rows are no longer in it. Of that, laying the frame out is about a third, most of it `place_box_node` walking the columns and gutters down to the memos that are kept; painting the grid about a fifth; expanding memo nodes a tenth; ohmen's view and update about a fifth together. The System process table is rich rows, not a `list_view`, so it still draws its visible rows on every move (System j/k didn't change); making it a `list_view` or a `table_view` with a `rows_key` would bring it the same.
+**A key is now mostly the walk down to the memos and painting.** Profiled on 47f005c, 120 presses of j and k in Hacker News at 180 by 45: a key costs about 1.6 ms, and the rows are no longer in it. Of that, laying the frame out is about a third, most of it `place_box_node` walking the columns and gutters down to the memos that are kept; painting the grid about a fifth; expanding memo nodes a tenth; ohmen's view and update about a fifth together. The System process table is a `list_view` with a `rows_key` since 0.3.0, so a move there draws only the rows it left and came to.
 
 ## macOS
 
@@ -86,9 +88,9 @@ Against c291947 (13ced63) in the same session, alternating. ohmen's key bench, m
 
 **A program can't ask for a full repaint.** There is no effect for it. ohmen no longer needs one.
 
-## olang: fixed on the ohmen-gaps branch
+## olang: fixed, not yet released
 
-ohmen's `next-olang` branch uses each of these, and runs only on that olang.
+ohmen can use each of these once an olang release has them.
 
 - **`http.get` didn't decode gzip** (OL-733). ohmen asks for compressed bodies there.
 - **`db.execute` refused a PRAGMA that answers rows** (OL-734). The WAL PRAGMA goes through `execute`.

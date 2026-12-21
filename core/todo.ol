@@ -1,7 +1,9 @@
 //! todo: to-dos written the way a person types them. `ship the parser fri
 //! !high #work` is "ship the parser", due this Friday, high priority,
 //! tagged work. To-dos fall into Today (due today or before), Upcoming
-//! (due later) and Someday (no date). Pure: the day is passed in.
+//! (due later) and Someday (no date). `every fri`, `every 2 weeks`,
+//! `every month on 1` at the end makes one that repeats: done, it comes
+//! back on its next day. Pure: the day is passed in.
 
 use core.store { Todo }
 use core.item { Item }
@@ -37,10 +39,117 @@ share fn parse_todo(typed: String, today: Int, now_ms: Int) -> Result<Todo, Stri
         else if str.starts_with(word, "#") && str.length(word) > 1 => { tags = tags + [str.substring(lowered, 1, str.length(lowered))] }
         else => { words = words + [word] }
     }
-    let (title_words, due) = words_and_trailing_date(words, today)
+    let (dated_words, repeat) = words_and_trailing_repeat(words)
+    let (title_words, typed_due) = words_and_trailing_date(dated_words, today)
     let title = str.join(title_words, " ")
     if title == "" => return Err("a to-do needs some words besides its date and tags")
-    Ok({ id: ID_PREFIX + to_string(now_ms), title: title, due: due, priority: priority, tags: tags, created_at: now_ms / 1000, done_at: 0, link: "", url: "", notes: [] })
+    let due = if typed_due == "" && repeat != "" => day_number_to_date(first_repeat_day(repeat, today)) else => typed_due
+    Ok({ id: ID_PREFIX + to_string(now_ms), title: title, due: due, priority: priority, tags: tags, created_at: now_ms / 1000, done_at: 0, link: "", url: "", notes: [], repeat: repeat })
+}
+
+// ── repeating ───────────────────────────────────────────────────────
+
+let UNITS = #{ "day": "day", "days": "day", "week": "week", "weeks": "week", "month": "month", "months": "month", "year": "year", "years": "year" }
+let SHORT_REPEATS = #{ "daily": "every day", "weekly": "every week", "monthly": "every month", "yearly": "every year", "weekdays": "every weekday" }
+
+// The words with a repeat phrase at their end taken off, and that phrase
+// as it is kept (`every 2 weeks`), or "" when they end in none.
+fn words_and_trailing_repeat(words: [String]) -> ([String], String) = {
+    let lowered = map(words, str.to_lower)
+    let at = last(filter(0..len(lowered), (index) => lowered[index] == "every"))
+    if at != () => {
+        let rule = repeat_of(skip(lowered, at + 1))
+        if rule != () => return (take(words, at), rule)
+    }
+    let ending = last(lowered) ?? ""
+    if SHORT_REPEATS[ending] != () => (take(words, len(words) - 1), SHORT_REPEATS[ending]) else => (words, "")
+}
+
+// What follows `every`: `day`, `3 days`, `weekday`, `fri`, `mon wed`,
+// `2 weeks`, `month`, `month on 15`, `year`; `()` for anything else.
+fn repeat_of(phrase: [String]) -> String | () = {
+    if len(phrase) == 0 => return ()
+    let (count, rest) = match str.parse_int(phrase[0]) {
+        Ok(number) if number > 0 => (number, skip(phrase, 1)),
+        _ => (1, phrase),
+    }
+    if len(rest) == 0 => return ()
+    let unit = UNITS[rest[0]]
+    if unit != () => {
+        let every = if count == 1 => "every " + unit else => `every ${count} ${unit}s`
+        if unit == "month" && len(rest) == 3 && rest[1] == "on" => return match str.parse_int(str.replace(str.replace(str.replace(str.replace(rest[2], "st", ""), "nd", ""), "rd", ""), "th", "")) {
+            Ok(day) if day >= 1 && day <= 31 => every + " on " + to_string(day),
+            _ => (),
+        }
+        return if len(rest) == 1 => every else => ()
+    }
+    if count != 1 => return ()
+    if len(rest) == 1 && (rest[0] == "weekday" || rest[0] == "weekdays") => return "every weekday"
+    let days = map(rest, (word) => weekday_number(str.replace(word, ",", "")))
+    if any(days, (day) => day == ()) => () else => "every " + str.join(map(col.sort(col.unique(days)), (day) => str.to_lower(weekday_names()[day])), " ")
+}
+
+// The first day of a repeat typed with no date: today for one counted
+// in days, weeks, months or years, else its first day from today.
+fn first_repeat_day(repeat: String, today: Int) -> Int = {
+    let words = str.words(repeat)
+    let counted = any(words, (word) => UNITS[word] != ()) && !contains(words, "on")
+    if counted => today else => next_repeat_day(repeat, today - 1) ?? today
+}
+
+/// The first day after `after` (a day number) that a repeat falls on, or
+/// `()` for one it cannot read. A repeat counted in days, weeks, months or
+/// years steps from `after`.
+share fn next_repeat_day(repeat: String, after: Int) -> Int | () = {
+    let words = skip(str.words(repeat), 1)
+    if len(words) == 0 => return ()
+    let (count, rest) = match str.parse_int(words[0]) {
+        Ok(number) => (number, skip(words, 1)),
+        _ => (1, words),
+    }
+    let unit = UNITS[rest[0] ?? ""]
+    if unit == "day" => return after + count
+    if unit == "week" => return after + count * DAYS_A_WEEK
+    if unit == "month" || unit == "year" => {
+        let months = if unit == "year" => 12 * count else => count
+        let wanted_day = if len(rest) == 3 => unwrap_or(str.parse_int(rest[2]), ()) else => ()
+        return month_step_day(after, months, wanted_day)
+    }
+    if rest[0] == "weekday" => return first(filter((after + 1)..(after + 4), (day) => { let weekday = (day + 4) % DAYS_A_WEEK; weekday >= 1 && weekday <= 5 }))
+    let weekdays = map(rest, weekday_number)
+    if any(weekdays, (day) => day == ()) => () else => first(filter((after + 1)..(after + 1 + DAYS_A_WEEK), (day) => contains(weekdays, (day + 4) % DAYS_A_WEEK)))
+}
+
+// The day `months` after `after`'s month, on `wanted_day` (or `after`'s
+// own day), the month's last day when it is shorter. With a wanted day
+// still ahead this month, that day.
+fn month_step_day(after: Int, months: Int, wanted_day: Int | ()) -> Int = {
+    let date = unwrap(dates.from_epoch_day(after))
+    let (year, month, day) = (unwrap(dates.year(date)), unwrap(dates.month(date)), unwrap(dates.day(date)))
+    if wanted_day != () && wanted_day > day && wanted_day <= days_in(year, month) => return after + wanted_day - day
+    let index = year * 12 + month - 1 + months
+    let (to_year, to_month) = (index / 12, index % 12 + 1)
+    let landing = min(wanted_day ?? day, days_in(to_year, to_month))
+    unwrap(dates.epoch_day(unwrap(dates.date(to_year, to_month, landing))))
+}
+
+fn days_in(year: Int, month: Int) -> Int = {
+    let next = if month == 12 => (year + 1, 1) else => (year, month + 1)
+    unwrap(dates.epoch_day(unwrap(dates.date(next[0], next[1], 1)))) - unwrap(dates.epoch_day(unwrap(dates.date(year, month, 1))))
+}
+
+/// A to-do marked done at `now` on day `today`: itself done, and for one
+/// that repeats, the next one, due on the first day of the repeat after
+/// its day that is not already past (made at `now_ms`). Done again, it
+/// is open again, alone.
+share fn todos_after_done(todo: Todo, now: Int, today: Int, now_ms: Int) -> [Todo] = {
+    let toggled = todo_toggled(todo, now)
+    if !is_done(toggled) || (todo.repeat ?? "") == "" => return [toggled]
+    let due_day = date_to_day_number(todo.due) ?? today
+    let next = next_repeat_day(todo.repeat, due_day)
+    if next == () => return [toggled]
+    let landing = if next >= today => next else => next_repeat_day(todo.repeat, today - 1) ?? today
+    [toggled, { ...todo, id: ID_PREFIX + to_string(now_ms), due: day_number_to_date(landing), created_at: now, done_at: 0, notes: [] }]
 }
 
 // The words with a date phrase at their end taken off, and that date
@@ -101,13 +210,14 @@ share fn todo_toggled(todo: Todo, now: Int) -> Todo = { ...todo, done_at: if is_
 share fn todo_to_typed(todo: Todo) -> String = {
     let priority = if todo.priority == "normal" => [] else => ["!" + todo.priority]
     let due = if todo.due == "" => [] else => [todo.due]
-    str.join([todo.title] + due + priority + map(todo.tags, (tag) => "#" + tag), " ")
+    let repeat = if (todo.repeat ?? "") == "" => [] else => [todo.repeat]
+    str.join([todo.title] + due + repeat + priority + map(todo.tags, (tag) => "#" + tag), " ")
 }
 
 /// A to-do made from an item: its title, linked back to the item.
 share fn todo_from_item(item: Item, today: Int, now_ms: Int) -> Todo = {
     id: ID_PREFIX + to_string(now_ms), title: item.title, due: "", priority: "normal", tags: [],
-    created_at: now_ms / 1000, done_at: 0, link: item.id, url: item.url, notes: [],
+    created_at: now_ms / 1000, done_at: 0, link: item.id, url: item.url, notes: [], repeat: "",
 }
 
 // The day a single word names, from `today`: today, tomorrow, a weekday

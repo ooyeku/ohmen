@@ -1,15 +1,29 @@
 #!/bin/sh
-# Fails when ohmen would read code from outside this folder: a lock entry
-# that isn't a path under vendor/, or a module a run loads from anywhere
-# else (a shelf, a library checked out beside it).
+# Fails when ohmen would read code from anywhere but this folder and the
+# one library it takes from GitHub, orm at the commit in olang.lock: any
+# other lock entry that isn't a path under vendor/, or a module a run loads
+# from anywhere else (another shelf library, one checked out beside it).
 set -e
 cd "$(dirname "$0")/.."
 ROOT="$(pwd -P)"
 OLANG="${OLANG:-olang}"
+SHELF="${OLANG_HOME:-$HOME/.olang}/shelf"
 
-outside_lock=$(grep -E '^(kind|path) = ' olang.lock | grep -vE '^kind = "path"$|^path = "vendor/[a-z0-9_-]+"$' || true)
+# each dependency's source: vendor/<name>, or orm from its repository
+outside_lock=$(awk '
+    /^\[package\..*\.source\]$/ { name = $0; sub(/^\[package\./, "", name); sub(/\.source\]$/, "", name); order[++n] = name; next }
+    /^\[/ { name = ""; next }
+    name != "" && /^(path|github|rev) = / { split($0, part, " = "); gsub(/"/, "", part[2]); source[name, part[1]] = part[2] }
+    END {
+        for (i = 1; i <= n; i++) {
+            name = order[i]
+            if (source[name, "path"] ~ /^vendor\/[a-z0-9_-]+$/) continue
+            if (name == "orm" && source[name, "github"] == "open-lang/orm" && length(source[name, "rev"]) == 40) continue
+            print name
+        }
+    }' olang.lock)
 if [ -n "$outside_lock" ]; then
-    echo "self_contained: olang.lock names a dependency outside vendor/:" >&2
+    echo "self_contained: olang.lock takes these from outside vendor/:" >&2
     echo "$outside_lock" >&2
     exit 1
 fi
@@ -22,10 +36,10 @@ if [ -z "$loaded" ]; then
     echo "self_contained: the trace named no modules; olang's --trace output may have changed" >&2
     exit 1
 fi
-outside=$(echo "$loaded" | grep -v "^$ROOT/" || true)
+outside=$(echo "$loaded" | grep -v "^$ROOT/" | grep -v "^$SHELF/orm/" || true)
 if [ -n "$outside" ]; then
     echo "self_contained: modules loaded from outside $ROOT:" >&2
     echo "$outside" | sort -u >&2
     exit 1
 fi
-echo "self_contained: $(echo "$loaded" | sort -u | wc -l | tr -d ' ') modules, all under this folder"
+echo "self_contained: $(echo "$loaded" | sort -u | wc -l | tr -d ' ') modules, all under this folder or orm's"

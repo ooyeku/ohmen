@@ -8,3 +8,15 @@ dependencies = []
 [package.heddle.source]
 kind = "path"
 path = "vendor/heddle"
+
+[package.orm]
+version = "0.1.0"
+checksum = "f7fe0159c74d60c16538de5b20eee665fe42d5083684db14d9d146192315dd33"
+dependencies = []
+
+[package.orm.source]
+kind = "shelf"
+shelf = "orm"
+rev = "dc70819b79a6f24835f061ad8cd858511a720f5d"
+github = "open-lang/orm"
+reference = "branch main"

@@ -10,6 +10,8 @@ use heddle.lib.theme { style_bg }
 use heddle.lib.engine { run_runtime_turn, drain_runtime_output }
 use core.config { default_config, config_from_text }
 use core.item { new_item }
+use core.headlines { canonical_url }
+use tui.model { selected_row }
 use core.store { new_stored_feed }
 use heddle { focus }
 
@@ -103,6 +105,7 @@ let STUBS = #{
     "setup.found": run_task,
     "find.found": run_task,
     "opened": Ok(""),
+    "notified": Ok(""),
     // the notes folder is only read and written where a test has one
     "notes.read": "pending",
     "note.saved": "pending",
@@ -1346,7 +1349,7 @@ test "g w lists the topics; a word, a phrase or an industry is followed, changed
     assert(str.contains(followed.text(), "Second story") && str.contains(followed.text(), "Mentions a day"), followed.text())
     assert_eq(len(topics_rows_of(followed, "item")), 1, "the one that mentions it")
     let noted = followed |> press("n") |> type("ask who wrote it") |> press("esc")
-    assert_eq(map(noted.model().topic_notes["second story"], (note) => note.words), ["ask who wrote it"])
+    assert_eq(map(noted.model().notebook.notes, (note) => (note.link, note.title)), [("topic:second story", "ask who wrote it")], "n writes a note about the topic")
     let list = noted |> press("esc")
     assert_eq((list.model().mode, list.model().topic_name, len(topics_rows_of(list, "topic"))), ("topics", (), 2))
     let dropped = followed |> press("g") |> press("g") |> press("d")
@@ -1853,12 +1856,13 @@ fn with_notes_home(name: String, check: (Any, String) -> Any) = {
     use core.store { open_store }
     let folder = fs.join([os.temp_dir(), `ohmen-notes-${name}-${os.pid()}`])
     let boot = { ...TEST_BOOT, store: unwrap(open_store(":memory:")), config: { ...default_config(), notes_dir: folder }, meta: #{ "tour_seen": true } }
-    check(drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "note.saved": run_task, "notes.read": run_task, "quit.saved": run_task, "stored": Ok(""), "note.copied": Ok("") } }) |> settle(), folder)
+    check(drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "note.saved": run_task, "notes.read": run_task, "quit.saved": run_task, "topics.texts": run_task, "stored": Ok(""), "note.copied": Ok("") } }) |> settle(), folder)
     if fs.exists(folder) => { unwrap(fs.remove_dir_all(folder)) }
 }
 
 // The pause after typing over, and the file written.
 fn written(screen) = screen |> advance(700) |> settle()
+fn model_of(screen) = screen.model()
 fn note_names(screen) = map(screen.model().rows.notebook, (entry) => entry.text)
 fn note_files_in(folder) = sort(filter(unwrap(fs.list_dir(folder)), (name) => str.ends_with(name, ".md")))
 
@@ -1950,4 +1954,108 @@ test "the dashboard has what is yours on the left and no panel taller than what 
     assert_eq(map(plan, (placed) => sum(map(placed.panels, (spot) => spot.height))), [52, 52, 52])
     assert_eq(plan[1].panels[0].height, 32, "thirty stories and the frame")
     assert_eq(last(plan[0].panels).height, 4)
+}
+
+test "n writes a note about any story; the story is kept, its row and the reader show the note, and Saved lists it" {
+    with_notes_home("story", (screen, folder) => {
+        let story_id = selected_row(screen.model(), "hn").id
+        let noted = screen |> press("n")
+        assert_eq(focused(noted), "quick:title")
+        assert(str.contains(noted.text(), "On "), noted.text())
+        let written_note = noted |> type("Worth a reply") |> press("enter") |> type("the third point") |> press("esc") |> written()
+        let note = written_note.model().notebook.notes[0]
+        assert_eq((note.link, note.title), ("item:" + story_id, "Worth a reply"))
+        assert_eq(written_note.model().items[story_id].state, "saved", "a story with a note is kept")
+        assert(str.contains(written_note.text(), "✎"), written_note.text())
+        let read = written_note |> press("enter") |> settle()
+        assert(str.contains(read.text(), "Your note: Worth a reply"), read.text())
+        // ctrl+n in the reader is about the page read
+        let in_reader = read |> press("ctrl+n")
+        assert(str.contains(in_reader.text(), "On "), in_reader.text())
+        let saved = in_reader |> press("esc") |> press("esc") |> settle() |> press("7") |> press("]") |> settle()
+        let shown = fold(0..6, saved, (each, step) => if each.model().saved_show == "notes" => each else => each |> press("v") |> settle())
+        assert_eq(map(topics_rows_of(shown, "linked_note"), (entry) => entry.text), ["Worth a reply"])
+    })
+}
+
+test ":read opens any page in the reader, and :note with an address writes a note about it" {
+    let page = started() |> press(":") |> type("read https://example.com/essay") |> press("enter") |> settle()
+    assert_eq((page.model().mode, page.model().reader.item.kind, page.model().reader.item.url), ("reader", "page", "https://example.com/essay"))
+    let noted = started() |> press(":") |> type("note https://example.com/essay") |> press("enter") |> settle()
+    assert_eq((noted.model().mode, focused(noted)), ("reader", "quick:title"))
+    let kept = noted |> type("Read later") |> press("esc")
+    assert_eq(kept.model().notebook.notes[0].link, "item:page:" + canonical_url("https://example.com/essay"))
+}
+
+// A calendar's meetings: one in three minutes with a call to join, one
+// tomorrow, one that repeats each weekday.
+let CALENDAR_ICS = str.join(["BEGIN:VCALENDAR",
+    "BEGIN:VEVENT", "UID:review", "SUMMARY:Design review", "DTSTART:20261215T173000Z", "DTEND:20261215T180000Z", "LOCATION:https://meet.google.com/abc-defg-hij", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:lunch", "SUMMARY:Lunch with Ada", "DTSTART:20261216T120000Z", "DURATION:PT1H", "LOCATION:Corner cafe", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:standup", "SUMMARY:Standup", "DTSTART:20261201T090000Z", "DTEND:20261201T091500Z", "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "END:VEVENT",
+    "END:VCALENDAR"], "\r\n")
+
+fn with_calendar() = {
+    let get = (url, headers) => if url == "https://calendar.example/work.ics" => ok_response(CALENDAR_ICS) else => fixture_get(url, headers)
+    let boot = { ...TEST_BOOT, get: get, config: { ...default_config(), calendars: [{ name: "Work", url: "webcal://calendar.example/work.ics" }] } }
+    drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "calendars.fetched": run_task, "stored": Ok("") } }) |> settle()
+}
+
+test "calendars: today's meetings on the Brief, each day's in the Agenda, Enter joins, and one about to start is told" {
+    let screen = with_calendar()
+    let titles = map(screen.model().meetings, (meeting) => meeting.title)
+    assert_eq((len(filter(titles, (title) => title != "Standup")), titles[2]), (2, "Design review"), "the standups of yesterday and today come first")
+    assert(str.contains(screen.model().notice, "Design review in 3 min"), screen.model().notice)
+    let brief = screen |> press("g") |> press("d") |> settle()
+    assert(str.contains(brief.text(), "Calendar"), brief.text())
+    assert(str.contains(brief.text(), "17:30 to 18:00"), brief.text())
+    assert_eq(map(today_rows_of(brief, "meeting"), (entry) => entry.text), ["Design review"], "the standup is over")
+    let joined = brief |> at_today("meeting") |> press("enter")
+    assert(any(performed(joined), (effect) => effect.tag == "opened" && contains(effect.argv, "https://meet.google.com/abc-defg-hij")))
+    let week = brief |> press("]") |> settle()
+    assert_eq(len(today_rows_of(week, "meeting")), 2 + 5, "the review and lunch, and five standups")
+    assert(str.contains(week.text(), "Lunch with Ada"), week.text())
+}
+
+test "a repeating to-do done comes back on its next day, and u takes both back" {
+    let added = started() |> press("2") |> press("a") |> type("water the plants every fri") |> press("enter") |> settle()
+    assert(str.contains(added.text(), "↻"), added.text())
+    let done = added |> press("space") |> settle()
+    let todos = done.model().todos
+    assert_eq(map(todos, (todo) => (todo.title, todo.due, todo.done_at > 0)), [("water the plants", "2026-12-18", true), ("water the plants", "2026-12-25", false)])
+    assert(str.contains(done.model().notice, "next 25 Dec 2026"), done.model().notice)
+    assert_eq(len((done |> press("u")).model().todos), 1)
+}
+
+test "comments since you last read a thread: +N on the story, marked new in it, J and K go between them" {
+    let fresh = started() |> press("4") |> press("j") |> press("enter") |> settle()
+    let story_id = fresh.model().reader.item_id
+    assert_eq(fresh.model().reader.kind, "discussion")
+    assert_eq(fresh.model().comments_seen[story_id].top, 9001, "the newest comment read is kept")
+    assert(!str.contains(fresh.text(), "· new"), "nothing is new the first time")
+    // read before, when the story had no comments yet
+    let first_id = selected_row(started() |> press("4") |> model_of, "hn").id
+    let boot = { ...TEST_BOOT, meta: #{ "comments_seen": #{ (story_id): { top: 9000, count: 0, at: NOW - 3600 }, (first_id): { top: 9000, count: 60, at: NOW - 3600 } } } }
+    let again = drive(ohmen_program(boot), #{ "size": (120, 40), "effects": STUBS }) |> settle() |> press("4")
+    assert(str.contains(again.text(), "+11"), again.text())
+    let opened = again |> press("j") |> press("enter") |> settle()
+    assert(str.contains(opened.text(), "· new"), opened.text())
+    let jumped = opened |> press("J")
+    assert_eq(jumped.model().reader.current, 0)
+    assert_eq((started() |> press("4") |> press("j") |> press("enter") |> settle() |> press("J")).model().notice, "The first time you read it: no comment is marked new")
+}
+
+test "a topic mentioned far more today than on its usual day is rising on the Brief, and Enter opens it" {
+    use core.topics { is_rising, usual_words }
+    assert(is_rising([0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 6]))
+    assert(!is_rising([2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 6]), "6 is not three times 2.5")
+    assert(!is_rising([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4]), "four is too few")
+    assert_eq(map([[0, 0, 5], [1, 0, 5], [2, 4, 5]], usual_words), ["none before", "under one a day before", "about 3 a day before"])
+    let stories = map(0..6, (index) => new_item({ id: `feed:${FEED_URL}#p${index}`, kind: "feed", title: `The parser rewrite, part ${index}`, url: `https://lamplight.example/${index}`, source: "Lamplight", time: NOW - 600 * index, seen_at: NOW - 600 * index, state: "unread" }))
+    let boot = { ...TEST_BOOT, items: stories, meta: #{ "keywords": ["parser"] } }
+    let brief = drive(ohmen_program(boot), #{ "size": (120, 40), "effects": STUBS }) |> settle() |> press("g") |> press("d") |> settle()
+    assert(str.contains(brief.text(), "Rising today"), brief.text())
+    assert(str.contains(brief.text(), "6 today, none before"), brief.text())
+    let opened = brief |> at_today("topic") |> press("enter") |> settle()
+    assert_eq((opened.model().mode, opened.model().topic_name), ("topics", "parser"))
 }

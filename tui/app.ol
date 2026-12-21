@@ -23,7 +23,8 @@ use heddle { task, clipboard, quit, focus, after, every, watch_file, read_file, 
 use core.feed { feed_asked_for }
 use core.store { Todo, save_item_states, save_todo, delete_todo, save_meta, save_feed, remove_feed, new_stored_feed }
 use core.item { Item }
-use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item }
+use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item, todos_after_done }
+use core.times { date_words }
 use core.providers.quotes { parse_alert, alert_words }
 use fetch.hacker_news { fetch_hn_search }
 use fetch.feeds { refresh_feeds }
@@ -34,9 +35,9 @@ use heddle { text_width }
 use tui.plan { layout_panels, with_tops, body_rows, offered_layouts }
 use tui.keys { OHMEN_KEYS }
 use tui.theme { theme_named, pinned_background }
-use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word }
+use tui.common { SECONDS_A_MINUTE, YAHOO_QUOTE_PAGE, open_url_effect, with_states, group_ids_by_state, with_undo, with_notice, with_notice_text, store_effect, next_in, strip_word, fetched_value }
 use tui.fetching { read_clock, on_clock, due_effects, hn_effect, refresh_everything, on_hn_fetched, on_feeds_fetched, on_quotes_fetched, on_weather_fetched, on_zones_fetched, on_search_fetched, on_config_read, quotes_effect }
-use tui.reader { open_reader, retry_reading, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch }
+use tui.reader { open_reader, retry_reading, switch_reader, with_reader_lines, move_in_reader, step_thread, toggle_fold, scroll_reader, open_link, on_reading_stored, on_reading_fetched, after_prefetch, read_page_at, step_new_comment }
 use tui.readings { prefetch_after_rest, prefetch_after_refresh, selection_moved, prefetch_selected, prefetch_idle, on_prefetched }
 use tui.watchlist { change_watchlist, set_watchlist, remove_selected_symbol, toggle_favourite, move_favourite, pin_chart, ask_for_symbol, edit_symbol_box, search_symbol_box, move_in_choices, add_from_symbol_box, close_symbol_box, on_symbols_found }
 use tui.work_timer { work_todo, open_work, toggle_work, change_minutes, finish_work, with_time_passed, move_in_todo_notes, delete_todo_note, keep_todo_note, note_to_change, is_todo_note, NEW_TODO_NOTE }
@@ -51,6 +52,8 @@ use tui.market_page { page_title, with_tab_lines }
 use tui.help { focus_under, open_help, pick_help_tab, step_help_tab, step_help_page, with_help_pages, close_help, pick_help_view }
 use tui.market_export { export_page, on_exported }
 use tui.market_notes { start_symbol_note, selected_note, move_in_notes }
+use tui.meetings { on_calendars_fetched }
+use tui.story_notes { open_note_about, open_quick_note_here, with_noted_story_kept }
 use tui.notebook { open_notebook, open_note, start_note, open_day_note, open_quick_note, close_quick_note, close_note, with_no_quick, with_editor_left, with_editors_fitted, edit_title, edit_body, go_to_part, other_part, on_note_focused, click_note, drag_note, scroll_note, pin_note, delete_note_with_id, restore_note, copy_note, text_in_selection, url_in_hand, note_in_hand, selected_note_of, toggle_link, save_typed, on_note_saved, on_notes_read, look_at_folder, quit_with_notes, problem_at_quit }
 use core.note_files { notes_folder }
 use core.notes { link_parts }
@@ -104,14 +107,14 @@ share fn ohmen_program(boot: Boot) -> Map = {
 // Every tag `update` answers: the keys' and the effects'.
 let HANDLED_TAGS = [
     "move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "toggle", "tab",
-    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
+    "reader.move", "reader.page", "reader.edge", "reader.thread", "reader.new", "reader.fold", "reader.switch", "reader.link", "back", "forward", "history.recent", "splash.frame", "splash.skip",
     "market.favourite", "market.move", "market.add", "market.remove", "market.pin", "market.sort", "feed.add",
-    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "notebook.open", "notebook.new", "note.quick", "note.day", "note.title", "note.type", "note.edit", "note.part", "note.close", "note.click", "note.drag", "note.wheel", "note.pin", "note.rename", "note.copy", "note.copied", "note.copy_or_quit", "note.follow", "note.link", "note.save", "note.saved", "notes.read", "notes.changed", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.more", "help.close", "heddle.overlay",
+    "range.step", "range.set", "symbol.step", "chart.cursor", "chart.measure", "chart.style", "chart.log", "chart.events", "chart.study", "chart.explain", "page.tab", "page.scroll", "page.page", "page.yearly", "peers.sort", "page.export", "page.exported", "prefix.start", "prefix.pause", "prefix.show", "prefix.key", "prefix.close", "setup.open", "setup.step", "setup.next", "setup.back", "setup.leave", "setup.resume", "setup.keep", "setup.drop", "setup.edit", "setup.query", "setup.found", "setup.move", "setup.enter", "setup.pick", "setup.drop_picked", "setup.toggle", "setup.opening", "setup.theme", "view.at", "help.view", "views.open", "views.move", "views.toggle", "views.shift", "views.drag", "views.pick", "views.keep", "views.close", "go", "topics.of_this", "topics.open", "topics.step", "topics.add", "topics.change", "topics.drop", "topics.note", "note.about", "notebook.open", "notebook.new", "note.quick", "note.day", "note.title", "note.type", "note.edit", "note.part", "note.close", "note.click", "note.drag", "note.wheel", "note.pin", "note.rename", "note.copy", "note.copied", "note.copy_or_quit", "note.follow", "note.link", "note.save", "note.saved", "notes.read", "notes.changed", "saved.show", "saved.measured", "mark.start", "mark.move", "mark.keep", "mark.note", "mark.stop", "today.open", "today.add", "today.drop", "agenda.span", "agenda.shift", "feed.star", "table.reverse", "table.columns", "screen.new", "filing.move", "filing.open", "filing.todo", "alert.new", "note.new", "note.change", "note.delete", "note.move", "picker.open", "picker.edit", "picker.query", "picker.found", "picker.move", "picker.choose", "picker.close", "panel.click", "tour.next", "tour.previous", "tour.close", "tour.open", "help.open", "help.tab", "help.step", "help.more", "help.close", "heddle.overlay",
     "system.open", "system.tick", "system.sampled", "system.slow", "system.iostat", "system.iostat.done", "system.move", "system.page", "system.sort", "system.tree",
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
-    "topics.texts", "alerts.missed", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched",
+    "topics.texts", "alerts.missed", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched", "calendars.fetched", "notified",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
@@ -400,7 +403,8 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "topics.note" => start_topic_note(boot, model),
     "notebook.open" => open_notebook(model),
     "notebook.new" => start_note(model),
-    "note.quick" => open_quick_note(boot, model),
+    "note.quick" => open_quick_note_here(boot, model),
+    "note.about" => open_note_about(boot, model),
     "note.day" => open_day_note(boot, model),
     "note.title" => edit_title(boot, model, message.arg),
     "note.type" => edit_body(boot, model, "insert", message.arg),
@@ -421,7 +425,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "note.follow" => follow_note(boot, model),
     "note.link" => toggle_link(boot, model),
     "note.save" => save_typed(boot, model),
-    "note.saved" => after_files(boot, on_note_saved(boot, model, message)),
+    "note.saved" => after_files(boot, with_story_kept(boot, on_note_saved(boot, model, message), message)),
     "notes.read" => after_files(boot, on_notes_read(boot, model, message)),
     "notes.changed" => look_at_folder(boot, model),
     "saved.show" => next_show(model),
@@ -519,6 +523,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "reader.page" => with_end_noted(boot, scroll_reader(model, message.arg * reader_body_rows(model)), reader_body_rows(model)),
     "reader.edge" => with_end_noted(boot, scroll_reader(model, if message.arg == "top" => -1000000 else => 1000000), reader_body_rows(model)),
     "reader.thread" => (step_thread(model, message.arg), []),
+    "reader.new" => step_new_comment(model, message.arg),
     "reader.fold" => (toggle_fold(model), []),
     "reader.switch" => switch_reader(boot, model),
     "reader.link" => open_link(boot, model, message.arg),
@@ -572,8 +577,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     "quotes.fetched" => on_quotes_fetched(boot, model, message),
     "weather.fetched" => on_weather_fetched(boot, model, message),
     "zones.fetched" => on_zones_fetched(model, message),
+    "calendars.fetched" => on_calendars_fetched(boot, model, message),
+    "notified" => (model, []),
     "reading.stored" => on_reading_stored(boot, model, message),
-    "reading.fetched" => on_reading_fetched(model, message),
+    "reading.fetched" => on_reading_fetched(boot, model, message),
     "reading.prefetched" => {
         let waited = (model.prefetching ?? #{})[message.key ?? "prefetch.rest"]
         let (kept, effects) = on_prefetched(model, message)
@@ -597,7 +604,7 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
     },
     "heddle.resize" => (with_editors_fitted(with_reader_lines({ ...model, size: message.arg })), []),
     "heddle.focused" => on_focus_moved(boot, on_note_focused(model, message.key), message.key),
-    "heddle.terminal_focus" => if message.arg == false => save_typed(boot, model) else => look_at_folder(boot, model),
+    "heddle.terminal_focus" => if message.arg == false => save_typed(boot, { ...model, in_front: false }) else => look_at_folder(boot, { ...model, in_front: true }),
     _ => (model, []),
 }
 
@@ -635,8 +642,10 @@ fn open_row(boot: Boot, model: Model, row: Row | ()) -> (Model, [Map]) = {
         "notebook_note" => open_note(boot, model, row.id),
         "highlight" => open_row(boot, model, { kind: "item", id: row.data.item_id }),
         "symbol_note" => open_note(boot, model, row.data.id),
+        "linked_note" => open_note(boot, model, row.id),
         "alert" => open_symbol(model, row.id),
         "event" => if row.data.symbol == "" => (model, []) else => open_symbol(model, row.data.symbol),
+        "meeting" => if row.data.link == "" => with_notice(model, if row.data.location == "" => "No link to join on this one" else => "At " + row.data.location) else => (model, [open_url_effect(model, row.data.link)]),
         "place" => if model.today_tab == "weather" => (model, []) else => open_today(model, "weather"),
         _ => {
             let item = model.items[row.id]
@@ -776,16 +785,18 @@ fn selected_todo(model: Model) -> Todo | () = {
 fn toggle_todo_done(boot: Boot, model: Model) -> (Model, [Map]) = {
     let todo = selected_todo(model)
     if todo == () => return (model, [])
-    let toggled = todo_toggled(todo, model.now)
+    let changed_todos = todos_after_done(todo, model.now, today_number(model), model.now * 1000 + len(model.todos))
+    let toggled = changed_todos[0]
     let remembered = with_undo(model, { kind: "todos", before: model.todos })
-    let changed = with_rows({ ...remembered, todos: map(model.todos, (each) => if each.id == todo.id => toggled else => each) })
-    let (noticed, effects) = with_notice(changed, if toggled.done_at > 0 => `Done: ${todo.title} · u to undo` else => `Open again: ${todo.title}`)
-    (noticed, effects + store_effect(boot, (store) => save_todo(store, toggled)))
+    let changed = with_rows({ ...remembered, todos: map(model.todos, (each) => if each.id == todo.id => toggled else => each) + drop(changed_todos, 1) })
+    let next_words = if len(changed_todos) > 1 => `, next ${date_words(changed_todos[1].due)}` else => ""
+    let (noticed, effects) = with_notice(changed, if toggled.done_at > 0 => `Done: ${todo.title}${next_words} · u to undo` else => `Open again: ${todo.title}`)
+    (noticed, effects + flatten(map(changed_todos, (each) => store_effect(boot, (store) => save_todo(store, each)))))
 }
 
 fn make_todo_from_current(boot: Boot, model: Model) -> (Model, [Map]) = {
     let row = if model.mode == "reader" => () else => selected_row(model, model.focus)
-    if row != () && contains(["event", "alert"], row.kind) => {
+    if row != () && contains(["event", "alert", "meeting"], row.kind) => {
         let (dated, due) = dated_item(row, model.now)
         return add_todo_of(boot, model, dated, due)
     }
@@ -1136,7 +1147,8 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "watch" => add_watch(boot, model, rest),
         "topic" => change_topics(boot, model, rest),
         "saved" => open_topics(boot, model, "saved"),
-        "note" => open_quick_note(boot, model, rest),
+        "note" => if str.starts_with(rest, "http") => note_on_page(boot, model, rest) else => open_quick_note(boot, model, rest),
+        "read" => read_page_at(boot, model, rest),
         "notes" => open_notebook(model),
         "tag" => set_tags(boot, model, skip(words, 1)),
         "unwatch" => remove_watch(boot, model, rest),
@@ -1156,7 +1168,7 @@ fn run_command(boot: Boot, model: Model, typed: String) -> (Model, [Map]) = {
         "theme" => if rest == "" => open_gallery(model) else => set_theme(boot, model, rest),
         "q" => quit_after_saving(boot, model),
         "quit" => quit_after_saving(boot, model),
-        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, note, notes, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, setup, quit`),
+        _ => with_notice(model, `${verb}? try hn, add, watch, unwatch, topic, saved, tag, note, notes, read, quote, columns, screen, feed, today, weather, layout, refresh, open, tour, theme, views, setup, quit`),
     }
 }
 
@@ -1297,6 +1309,24 @@ fn on_quit_saved(model: Model, message: Message) -> (Model, [Map]) = {
     let problem = problem_at_quit(model, message)
     if problem == "" => return (model, [quit()])
     with_notice({ ...model, notebook: { ...model.notebook, problem: problem } }, `Could not save a note: ${problem}. q again quits without it`)
+}
+
+// :note <address>: the page in the reader, and a note about it over it.
+fn note_on_page(boot: Boot, model: Model, address: String) -> (Model, [Map]) = {
+    let (reading, effects) = read_page_at(boot, model, address)
+    if reading.mode != "reader" => return (reading, effects)
+    let (noting, note_effects) = open_note_about(boot, reading)
+    (noting, effects + note_effects)
+}
+
+// A note written: the story it is about kept as saved.
+fn with_story_kept(boot: Boot, answered: (Model, [Map]), message: Message) -> (Model, [Map]) = match fetched_value(message, ["id"]) {
+    Err(_) => answered,
+    Ok(written) => {
+        let (model, effects) = answered
+        let (kept, kept_effects) = with_noted_story_kept(boot, model, written.id)
+        (kept, effects + kept_effects)
+    },
 }
 
 // The files are free again: what waited for them goes on.

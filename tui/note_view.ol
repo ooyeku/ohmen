@@ -104,7 +104,7 @@ share fn draw_note_pane(model: Model) -> Map = {
         box({ key: "note:keys", context: "note", dir: "column", width: "fill" }, [placed]))
 }
 
-let EMPTY_LINES = ["No notes yet.", "a starts one here, and ctrl+n starts one from any view.", "D opens a note for the day.", "n on a symbol's page or a topic writes one about it."]
+let EMPTY_LINES = ["No notes yet.", "a starts one here, and ctrl+n starts one from any view.", "D opens a note for the day.", "n on a story, a symbol or a topic writes one about it."]
 
 // The text: a place to type while it is written, else one to click.
 fn text_box(key: String, nodes: [Map], rows: Int, is_written: Bool) -> Map = {

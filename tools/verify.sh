@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 OLANG="${OLANG:-olang}"
-# every dependency is the copy in vendor/, nothing from a shelf or beside the repo
+# Heddle is the copy in vendor/, orm the commit in olang.lock, and nothing else is loaded
 OLANG="$OLANG" tools/self_contained.sh
 "$OLANG" check .
 "$OLANG" test

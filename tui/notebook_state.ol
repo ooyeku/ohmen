@@ -3,7 +3,7 @@
 //! to disk (tui/notebook.ol). The notes about a symbol or a topic are
 //! read from them for the charts, Topics and Saved.
 
-use core.notes { Note, in_order, title_of, moment_of_note, link_parts }
+use core.notes { Note, in_order, title_of, moment_of_note, link_parts, notes_about }
 use tui.note_lines { NoteLine, Typed }
 
 /// What a note can be about: the link kept with it, a story's page, and
@@ -61,3 +61,12 @@ share fn notes_by_name(notes: [Note], kind: String) -> Map<String, [Map]> =
         let mention = { time: moment_of_note(note), price: note.price, words: title_of(note), text: note.body, id: note.id }
         map_set(all, name, col.sort_by((all[name] ?? []) + [mention], (each) => 0 - each.time))
     })
+
+/// How many notes are about each story, by the story's id.
+share fn noted_items(notes: [Note]) -> Map<String, Int> = fold(notes, #{}, (all, note) => {
+    let (kind, name) = link_parts(note.link)
+    if kind == "item" => map_set(all, name, (all[name] ?? 0) + 1) else => all
+})
+
+/// The notes about the story with this id, the newest first.
+share fn notes_on_item(notes: [Note], item_id: String) -> [Note] = notes_about(notes, "item:" + item_id)

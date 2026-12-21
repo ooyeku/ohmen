@@ -49,10 +49,12 @@ fn hn_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let rank = (pad_left(to_string(entry.rank), 3) + " ", "muted")
     let rising = is_rising(item, model.now)
     let points = (pad_left(short_count(item.score) + (if rising => "↑" else => " "), 6), if rising => { fg: "fg", bold: true } else => "muted")
-    let comments = (pad_left(short_count(item.comments), 5), "muted")
+    let seen = model.comments_seen[item.id]
+    let more = if seen == () || item.comments <= (seen.count ?? 0) => "" else => "+" + short_count(item.comments - seen.count)
+    let comments = if more == "" => (pad_left(short_count(item.comments), 5), "muted") else => (pad_left(more, 5), "accent")
     let age = (pad_left(age_words(item.time, model.now), 5), "muted")
     let source = if width >= 76 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
-    let right = source + [points] + (if width >= 44 => [comments] else => []) + [age]
+    let right = noted(model, item) + source + [points] + (if width >= 44 => [comments] else => []) + [age]
     let marker = if entry.is_new => ("•", "accent") else => (" ", ())
     spans_with_right([rank, marker, (" " + item.title, title_style(model, item))], right, width)
 }
@@ -61,15 +63,22 @@ fn feed_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let item = model.items[entry.id]
     let marker = if item.state == "unread" => ("• ", "accent") else if item.state == "saved" => ("+ ", "muted") else => ("  ", ())
     let source = if width >= 56 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
-    spans_with_right([marker, (item.title, title_style(model, item))], source + [(pad_left(age_words(item.time, model.now), 5), "muted")], width)
+    spans_with_right([marker, (item.title, title_style(model, item))], noted(model, item) + source + [(pad_left(age_words(item.time, model.now), 5), "muted")], width)
 }
 
 fn story_row(model: Model, entry: Row, width: Int) -> [Span] = {
     let item = model.items[entry.id]
     let also = if entry.sources > 1 => `+${entry.sources - 1}` else => ""
     let source = if width >= 56 => [(pad_left(truncate(item.source, SOURCE_WIDTH), SOURCE_WIDTH + 2), "muted")] else => []
-    spans_with_right([("  ", ()), (item.title, title_style(model, item))], source + [(pad_left(also, 4), "muted")], width)
+    spans_with_right([("  ", ()), (item.title, title_style(model, item))], noted(model, item) + source + [(pad_left(also, 4), "muted")], width)
 }
+
+/// What marks a story with a note about it.
+share let NOTE_MARK = "✎"
+
+// The mark, at the head of a row's right side, on a story with a note.
+fn noted(model: Model, item: Item) -> [Span] =
+    if any(model.notebook.notes, (note) => note.link == "item:" + item.id) => [(" " + NOTE_MARK, "accent")] else => []
 
 fn title_style(model: Model, item: Item) -> Any =
     if is_watched(model, item) => { fg: "fg", bold: true }
@@ -150,9 +159,10 @@ fn todo_row(model: Model, id: String, width: Int) -> [Span] = {
     let priority = if todo.priority == "high" => [("!high  ", { fg: "fg", bold: true })] else if todo.priority == "low" => [("low  ", "muted")] else => []
     let tags = if len(todo.tags) == 0 || width < 44 => [] else => [(str.join(map(todo.tags, (tag) => "#" + tag), " ") + "  ", "muted")]
     let linked = if todo.link == "" => "" else => " ↗"
+    let repeats = if (todo.repeat ?? "") == "" => [] else => [((if width < 60 => "↻" else => "↻ " + str.replace(todo.repeat, "every ", "")) + "  ", "muted")]
     let done = todo.done_at > 0
     let box = if done => ("✓ ", "muted") else => ("○ ", "muted")
-    spans_with_right([box, (todo.title + linked, if done => "muted" else => "fg")], priority + tags + due, width)
+    spans_with_right([box, (todo.title + linked, if done => "muted" else => "fg")], priority + tags + repeats + due, width)
 }
 
 /// `words` in muted lines of at most `width` cells, broken at spaces.

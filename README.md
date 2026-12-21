@@ -11,7 +11,7 @@ A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headl
 
 ![Today: the brief, with to-dos, market moves, headlines and Hacker News](docs/screens/today-120x36.png)
 
-It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/open-lang/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`.
+It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/open-lang/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`, and keeps its data through [orm](https://github.com/open-lang/orm).
 
 ## Install
 
@@ -33,6 +33,7 @@ xattr -d com.apple.quarantine ~/.local/bin/ohmen
 **The source** needs olang 1.1.3 or newer (`olang --version`). Copy or clone the repository, then in its folder:
 
 ```bash
+otc install      # fetches orm, once
 olang main.ol
 ```
 
@@ -54,9 +55,9 @@ The line under the clock has every view and its number.
 
 | key | view |
 |---|---|
-| `0` | Today: the brief, an agenda and the weather |
+| `0` | Today: the brief, an agenda with your calendars, and the weather |
 | `1` | Notebook: your notes, each a Markdown file |
-| `2` | To-dos, each with a timer and notes |
+| `2` | To-dos, each with a timer and notes, and ones that repeat |
 | `3` | Markets: a watchlist, and a page for each symbol |
 | `4` | Hacker News, with its comments and articles in the reader |
 | `5` | Headlines, a story once however many publishers carry it |
@@ -64,7 +65,7 @@ The line under the clock has every view and its number.
 | `7` | Topics: words and industries you follow, and what you saved |
 | `8` | System: CPU, memory, network, disks and processes |
 
-`ctrl+n` writes a note over whatever is on screen: a title, `Enter`, the text. It is saved as you type, and `Esc` goes back to where you were. `N` opens the Notebook from anywhere.
+`ctrl+n` writes a note over whatever is on screen: a title, `Enter`, the text. It is saved as you type, and `Esc` goes back to where you were. `N` opens the Notebook from anywhere. `n` on a story, a symbol or a topic writes a note about it, and `:note <address>` writes one about any web page.
 
 ![The Notebook: the notes by when they were last edited, and the one selected beside them](docs/screens/notebook-120x36.png)
 
@@ -110,7 +111,8 @@ From a shell, `ohmen brief` prints the last day from the cache, `ohmen add "rene
 core/       pure: items, feeds (RSS, Atom, JSON Feed, OPML), Hacker News,
             quotes, weather, headlines, to-dos, notes, times, settings,
             the schedule, search ranking; store.ol and note_files.ol
-            are the modules that touch the disk
+            are the modules that touch the disk, tables.ol the
+            store's tables
 fetch/      the fetchers, each given a get(url, headers) to call
 tui/        the Heddle program: model, view, keys, theme, app
 cli/        reading the cache before the first frame; brief, add, import, export
@@ -119,10 +121,10 @@ vendor/     Heddle, copied in at one commit (vendor/README.md)
 tools/      verify.sh; turn_bench.ol, what a key costs;
             live_screens.ol, the real screen from a terminal;
             dist.sh, the archive; vendor_heddle.sh, a new Heddle;
-            self_contained.sh, that nothing comes from outside the repo
+            self_contained.sh, that only orm comes from outside the repo
 ```
 
-`tools/verify.sh` runs `tools/self_contained.sh` (every dependency is the copy in `vendor/`, and every module a run loads is inside the repo), `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
+`tools/verify.sh` runs `tools/self_contained.sh` (every module a run loads is inside the repo or is orm, at the commit in `olang.lock`), `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
 
 ## License
 

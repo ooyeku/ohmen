@@ -109,3 +109,14 @@ fn with_hover_background(style: Any) -> Any =
     if style == () => { bg: "hover" }
     else if typeof(style) == "String" => { fg: style, bg: "hover" }
     else => { ...style, bg: "hover" }
+
+// Neighbouring spans in one style joined, keeping plain ASCII apart from
+// the rest: Heddle measures ASCII natively and anything else a glyph at
+// a time.
+share fn joined_spans(spans: [(String, Any)]) -> [(String, Any)] = fold(spans, [], (joined, span) => {
+    let previous = last(joined)
+    if previous != () && previous[1] == span[1] && is_ascii(previous[0]) == is_ascii(span[0]) => col.set(joined, len(joined) - 1, (previous[0] + span[0], span[1]))
+    else => joined + [span]
+})
+
+fn is_ascii(words: String) -> Bool = str.byte_len(words) == str.length(words)

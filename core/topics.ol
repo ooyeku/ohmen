@@ -74,6 +74,30 @@ share fn mentions_by_day(items: [Item], today: Int, days: Int, offset: Int) -> [
     map(0..days, (index) => counts[to_string(today - days + 1 + index)] ?? 0)
 }
 
+/// The fewest mentions in a day for a topic to be rising, and how many
+/// times its usual day it has to be.
+share let RISING_LEAST = 5
+share let RISING_TIMES = 3
+
+/// Is a topic rising: today's mentions (the last of `counts`, a day
+/// each) at least RISING_LEAST and RISING_TIMES its average day before?
+share fn is_rising(counts: [Int]) -> Bool = {
+    let today = last(counts) ?? 0
+    let before = take(counts, max(0, len(counts) - 1))
+    let average = if len(before) == 0 => 0.0 else => to_float(sum(before)) / to_float(len(before))
+    today >= RISING_LEAST && to_float(today) >= to_float(RISING_TIMES) * average
+}
+
+/// The average mentions a day before today, said: `about 2 a day`,
+/// `under one a day`, `none before`.
+share fn usual_words(counts: [Int]) -> String = {
+    let before = take(counts, max(0, len(counts) - 1))
+    let total = sum(before)
+    if total == 0 => "none before"
+    else if total < len(before) => "under one a day before"
+    else => `about ${to_int(math.round(to_float(total) / to_float(len(before))))} a day before`
+}
+
 /// An industry as typed: `CX / CRM: crm, customer experience; SAP CRM`.
 share fn parse_industry(typed: String) -> Result<Topic, String> = {
     let at = str.index_of(typed, ":")

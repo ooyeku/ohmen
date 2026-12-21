@@ -7,10 +7,10 @@
 //! detail and the question before stopping one are dialogs. Warn and
 //! danger colours show only past the limits below.
 
-use heddle { box, column, row, text, rich, dialog, memo, text_width, pad_right, pad_left, truncate }
+use heddle { box, column, row, text, rich, dialog, memo, list_view, text_width, pad_right, pad_left, truncate }
 use core.system { total_of, Process, TreeEntry, Point, Sample, level_of, bytes_words, rate_words, percent_words, uptime_words, graph_columns, area_rows }
 use tui.model { Model }
-use tui.frame { lit_if, Span, framed, framed_row_width, spans_with_right, truncate_spans, spans_width }
+use tui.frame { lit_if, Span, framed, framed_row_width, spans_with_right, truncate_spans, spans_width, joined_spans }
 use tui.system_actions { shown_processes, selected_index }
 
 // The limits past which a figure turns amber, then red.
@@ -153,8 +153,8 @@ share fn draw_system_page(model: Model, size: (Int, Int)) -> [Map] = {
                 () => column(top_parts(model, inner, plan), { key: "system:top" })),
             memo("system:table:memo", [system.shown, system.sort, system.tree, model.filters.system, system.selected, system.top, inner, size, model.now / 60,
                 if model.hover != () && model.hover.place == "system:page" => model.hover.index else => ()],
-                () => column(table(model, inner, table_rows(size)), { key: "system:table" })),
-        ], { key: "system:body" })
+                () => column(table(model, inner, table_rows(size)), { key: "system:table", width: inner, height: table_rows(size) + 1 })),
+        ], { key: "system:body", width: inner, height: "fill" })
     [framed("system:page", title, page_facts(model), (width, height), true, body, { context: "system:page", label: "System", on_click: "system.click", on_wheel: "system.wheel", on_right_click: "menu.open", on_hover: "pointer.hover" })] + dialogs(model)
 }
 
@@ -351,15 +351,30 @@ fn memory_detail(model: Model, width: Int) -> Map = {
 
 // ── the table ───────────────────────────────────────────────────────
 
+// The processes are a list_view: Heddle lays out only the rows on screen,
+// marks the selected one, and keeps it in view the way the model's `top`
+// does (tui/system_actions.ol), so a click finds the row it hit. While
+// `rows_key` stays, a moved selection draws only the rows it left and
+// came to.
 fn table(model: Model, width: Int, rows: Int) -> [Map] = {
     let entries = shown_processes(model)
     let at = selected_index(model, entries)
-    let top = clamp(model.system.top, 0, max(0, len(entries) - rows))
     let columns = table_columns(width, has_threads(model))
-    let shown_rows = map(top..min(len(entries), top + rows), (index) => process_row(model, entries[index], index == at, width, index, columns))
-    let empty = if len(entries) == 0 => [text("system:table:empty", if (model.filters.system ?? "") != "" => "No process matches \"" + model.filters.system + "\"" else => "Reading the processes…", { style: "muted" })] else => []
-    [heading_row(model, width, len(entries))] + shown_rows + empty
+    let row_width = width - MARKER_WIDTH
+    let hovered = if model.hover != () && model.hover.place == "system:page" => model.hover.index else => ()
+    let rows_key = [model.system.shown, model.system.sort, model.system.tree, model.filters.system, width, model.now / 60, hovered, model.theme_name]
+    // Heddle measures a list by reading its first 100 rows on every frame
+    // (HED-52). Only the rows within a screen of the selection can be
+    // drawn, so the rest answer blank and cost nothing.
+    let near = (index) => abs(index - (at ?? 0)) < rows
+    let list = list_view("system:rows", (), at ?? 0, { count: len(entries), row: (index) => if !near(index) => [] else => joined_spans(lit_if(hovered == index && index != at, process_spans(model, entries[index], row_width, columns), row_width)),
+        rows_key: rows_key, scrollbar: false, focusable: false, width: width, height: rows, on_wheel: "system.wheel" })
+    let body = if len(entries) == 0 => text("system:table:empty", if (model.filters.system ?? "") != "" => "No process matches \"" + model.filters.system + "\"" else => "Reading the processes…", { style: "muted" }) else => list
+    [heading_row(model, width, len(entries)), box({ key: "system:list", height: rows, width: width }, [body])]
 }
+
+// The cells a list row's marker takes: Heddle's "› ".
+let MARKER_WIDTH = 2
 
 fn heading_row(model: Model, width: Int, count: Int) -> Map = {
     let sort_letter = first(filter(["c", "m", "p", "n"], (letter) => sort_name(letter) == model.system.sort))
@@ -384,7 +399,8 @@ let RIGHT_ALIGNED = ["PID", "CPU%", "Memory", "Thr"]
 
 fn sort_name(letter: String) -> String = match letter { "c" => "cpu", "m" => "memory", "p" => "pid", _ => "name" }
 
-fn process_row(model: Model, entry: TreeEntry, selected: Bool, width: Int, index: Int, columns: [(String, String | (), Int, Int)]) -> Map = {
+// A process's cells, fitted to `width` (the row less its marker).
+fn process_spans(model: Model, entry: TreeEntry, width: Int, columns: [(String, String | (), Int, Int)]) -> [Span] = {
     let process = entry.process
     let indent = if entry.depth == 0 => "" else => str.repeat("  ", min(entry.depth - 1, 6)) + "└ "
     let cpu_level = level_of(process.cpu, PROCESS_CPU_WARN, PROCESS_CPU_DANGER)
@@ -392,7 +408,7 @@ fn process_row(model: Model, entry: TreeEntry, selected: Bool, width: Int, index
     let state_style = if process.state == "running" || process.state == "zombie" || process.state == "stopped" => "fg" else => "muted"
     let cell = (heading, column_width) => match heading {
         "PID" => [(pad_left(to_string(process.pid), column_width - 1) + " ", "muted")],
-        "Name" => [(pad_right(truncate(indent + process.name, column_width - 1), column_width), if selected => { fg: "heading", bold: true } else => "fg")],
+        "Name" => [(pad_right(truncate(indent + process.name, column_width - 1), column_width), "fg")],
         "User" => [(pad_right(truncate(process.user, column_width - 1), column_width), "muted")],
         "CPU%" => [(pad_left(str.fixed(process.cpu, 1), column_width - 1) + " ", cpu_style)],
         // the filled part only: a track on every row would be a column of lines
@@ -405,21 +421,7 @@ fn process_row(model: Model, entry: TreeEntry, selected: Bool, width: Int, index
         "State" => [(pad_right(process.state, column_width), state_style)],
         _ => [(pad_right(started_words(model, process.started), column_width), "muted")],
     }
-    let spans = [(if selected => "› " else => "  ", { fg: "focus", bold: true })]
-        + flatten(map(columns, ((heading, letter, start, column_width)) => cell(heading, column_width)))
-    let fitted = truncate_spans(spans, width)
-    let hovered = !selected && model.hover != () && model.hover.place == "system:page" && model.hover.index == index
-    let row_spans = if selected => map(fitted + [(str.repeat(" ", max(0, width - spans_width(fitted))), ())], on_selection) else => lit_if(hovered, fitted, width)
-    rich(row_spans, { key: "system:row:" + to_string(index), width: width })
-}
-
-// A span of the selected row: its colour over the selection's.
-fn on_selection(span: Span) -> Span = {
-    let (words, style) = span
-    let colour = if style == () => "fg" else if typeof(style) == "String" => style else => style.fg ?? "fg"
-    // a bar's empty track is too faint on the selection: it takes the muted colour
-    let fg = if colour == "border" => "muted" else => colour
-    (words, { fg: fg, bg: "selection", bold: typeof(style) == "Map" && (style.bold ?? false) })
+    truncate_spans(flatten(map(columns, ((heading, letter, start, column_width)) => cell(heading, column_width))), width)
 }
 
 // Today's start as a clock, an older one as the days since.

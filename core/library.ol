@@ -7,6 +7,7 @@ use core.item { Item }
 use core.html { Document, document_lines, READING_MEASURE }
 use core.times { day_number_to_date, local_day_number }
 use core.topics { Topic, TopicNote }
+use core.notes { Note, title_of, moment_of_note }
 
 /// A passage highlighted, when, and the note on it (`""` for none).
 share type Highlight = { time: Int, text: String, words: String }
@@ -65,10 +66,16 @@ fn item_lines(item: Item, entry: LibraryEntry, offset: Int) -> [String] = {
     [`- ${linked(item)}, ${item.source}, ${date_of(item.time, offset)}${tags}`] + passages
 }
 
-/// Saved items, each with its tags, highlights and notes, as Markdown.
-share fn saved_markdown(items: [Item], library: Map<String, LibraryEntry>, symbol_notes: Map<String, [Any]>, offset: Int) -> String = {
-    let notes = flatten(map(sort(map_keys(symbol_notes)), (symbol) => map(symbol_notes[symbol], (note) => `- ${symbol}, ${date_of(note.time, offset)}: ${note.words}`)))
-    str.join(["# Saved", ""] + flatten(map(items, (item) => item_lines(item, entry_of(library, item.id), offset))) + (if len(notes) == 0 => [] else => ["", "## Symbol notes", ""] + notes), "\n") + "\n"
+/// Saved items, each with its tags, highlights and the notes about it,
+/// then the notes about symbols and topics, as Markdown. `about` says
+/// what a note is about.
+share fn saved_markdown(items: [Item], library: Map<String, LibraryEntry>, notes: [Note], about: (Note) -> String, offset: Int) -> String = {
+    let on_item = (item) => filter(notes, (note) => note.link == "item:" + item.id)
+    let note_lines = (note) => [`  - ${title_of(note)}, ${date_of(moment_of_note(note), offset)}`] + (if note.body == "" => [] else => map(str.split(note.body, "\n"), (line) => "    " + line))
+    let others = filter(notes, (note) => !str.starts_with(note.link, "item:"))
+    let other_lines = flatten(map(others, (note) => [`- ${about(note)}: ${title_of(note)}, ${date_of(moment_of_note(note), offset)}`] + (if note.body == "" => [] else => map(str.split(note.body, "\n"), (line) => "  " + line))))
+    let item_part = flatten(map(items, (item) => item_lines(item, entry_of(library, item.id), offset) + flatten(map(on_item(item), note_lines))))
+    str.join(["# Saved", ""] + item_part + (if len(other_lines) == 0 => [] else => ["", "## Notes", ""] + other_lines), "\n") + "\n"
 }
 
 /// A topic with its notes and the items that mention it, as Markdown.

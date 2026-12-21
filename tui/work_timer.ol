@@ -7,9 +7,10 @@
 use heddle { rich, text, box, column, focus, after }
 use core.item { domain_of }
 use core.store { Todo, save_todo }
-use core.times { date_to_day_number, relative_day_words }
-use core.todo { todo_toggled }
+use core.times { date_to_day_number, relative_day_words, local_day_number }
+use core.todo { todos_after_done }
 use tui.common { with_notice, with_undo, store_effect, SECONDS_A_MINUTE }
+use tui.desktop { desktop_notice }
 use tui.frame { Span, framed, focused_title, wrap_plain }
 use tui.model { Boot, Model, WorkTimer, today_of, with_rows }
 
@@ -48,7 +49,8 @@ share fn with_time_passed(model: Model, now: Any) -> (Model, [Map]) = {
     let counted = { ...work, passed: passed, clock_at: now }
     if seconds_left(counted) > 0 => return ({ ...model, work: counted }, [])
     let todo = work_todo(model)
-    with_notice({ ...model, work: { ...counted, is_running: false, is_over: true } }, `${work.minutes} minutes are up` + (if todo == () => "" else => ": " + todo.title))
+    let (noticed, effects) = with_notice({ ...model, work: { ...counted, is_running: false, is_over: true } }, `${work.minutes} minutes are up` + (if todo == () => "" else => ": " + todo.title))
+    (noticed, effects + desktop_notice(model, `${work.minutes} minutes are up`, if todo == () => "The timer is done" else => todo.title))
 }
 
 /// Space: the time stopped, or going again; once it is up, started over.
@@ -72,7 +74,8 @@ share fn change_minutes(model: Model, step: Int) -> (Model, [Map]) = {
 share fn finish_work(boot: Boot, model: Model) -> (Model, [Map]) = {
     let todo = work_todo(model)
     if todo == () => return ({ ...model, work: () }, [])
-    with_todo_changed(boot, { ...model, work: () }, todo_toggled(todo, model.now), `Done: ${todo.title} · u to undo`)
+    let changed = todos_after_done(todo, model.now, local_day_number(model.now, model.offsets.local ?? 0), model.now * 1000 + len(model.todos))
+    with_todo_changed(boot, { ...model, work: () }, changed[0], `Done: ${todo.title} · u to undo`, drop(changed, 1))
 }
 
 // ── its notes ───────────────────────────────────────────────────────
@@ -115,10 +118,10 @@ share fn delete_todo_note(boot: Boot, model: Model) -> (Model, [Map]) = {
     with_todo_changed(boot, model, { ...todo, notes: take(todo.notes, at) + skip(todo.notes, at + 1) }, "Note deleted. u brings it back")
 }
 
-fn with_todo_changed(boot: Boot, model: Model, changed: Todo, words: String) -> (Model, [Map]) = {
+fn with_todo_changed(boot: Boot, model: Model, changed: Todo, words: String, added: [Todo] = []) -> (Model, [Map]) = {
     let remembered = with_undo(model, { kind: "todos", before: model.todos })
-    let (noticed, effects) = with_notice(with_rows({ ...remembered, todos: map(model.todos, (todo) => if todo.id == changed.id => changed else => todo) }), words)
-    (noticed, effects + store_effect(boot, (store) => save_todo(store, changed)))
+    let (noticed, effects) = with_notice(with_rows({ ...remembered, todos: map(model.todos, (todo) => if todo.id == changed.id => changed else => todo) + added }), words)
+    (noticed, effects + flatten(map([changed] + added, (each) => store_effect(boot, (store) => save_todo(store, each)))))
 }
 
 // ── drawing ─────────────────────────────────────────────────────────

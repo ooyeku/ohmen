@@ -23,6 +23,7 @@ use core.headlines { HEADLINE_HOURS, headlines_by_group, canonical_url, telling_
 use core.todo { TODO_BUCKETS, todos_in_bucket, is_done }
 use core.times { local_day_number }
 use core.schedule { new_slot }
+use core.calendar { Meeting }
 use core.screens { Screen }
 use core.notes { Note, title_of, holds_words }
 use tui.notebook_state { Notebook, new_notebook, notes_by_name }
@@ -103,6 +104,9 @@ share type Reader = {
     comments: [Comment],
     document: Document | (),
     loading: Bool,
+    // the newest comment when the thread was last read, or `()` on the
+    // first read: those after it are new
+    new_after: Int | (),
     error: String | (),
     return_mode: String,
     story: Any,
@@ -193,6 +197,14 @@ share type Model = {
     alerts_since: Int | (),
     alerts_asking: Bool,
     alerts_tries: Int,
+    // the meetings of the calendars (tui/calendar.ol), what was told of
+    // them and of the day's to-dos, and whether ohmen's window is in
+    // front (`()` until the terminal says)
+    meetings: [Meeting],
+    // each story's newest comment and its count when last read (tui/reader.ol)
+    comments_seen: Map<String, Map>,
+    reminded: { meetings: [String], todo_day: Int },
+    in_front: Bool | (),
     // Topics (tui/page_topics.ol): the tab, the topic open, when it was
     // last open before this, the industries, the notes by topic and when
     // each was looked at
@@ -347,7 +359,7 @@ share fn panel_of_key(key: Any) -> String | () = {
 
 // Row kinds a selection can rest on; the others (a group's heading, a
 // divider) are skipped over.
-let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place", "topic", "company", "topic_note", "saved", "highlight", "symbol_note", "notebook_note"]
+let SELECTABLE_KINDS = ["item", "story", "quote", "todo", "filing", "event", "alert", "place", "topic", "company", "topic_note", "saved", "highlight", "symbol_note", "notebook_note", "linked_note", "meeting"]
 let SECONDS_A_MINUTE = 60
 let SECONDS_A_DAY = 86400
 
@@ -395,6 +407,10 @@ share fn new_model(boot: Boot) -> Model = {
         starred_feeds: meta.starred_feeds ?? [],
         alerts_fired: meta.alerts_fired ?? [],
         alerts_since: meta.alerts_checked_at,
+        meetings: meta.meetings ?? [],
+        comments_seen: meta.comments_seen ?? #{},
+        reminded: { meetings: [], todo_day: meta.todo_day_told ?? 0 },
+        in_front: (),
         alerts_asking: false,
         alerts_tries: 0,
         topics_tab: "topics",
@@ -495,6 +511,7 @@ share fn first_slots(config: Config, lists: Map<String, StoredList>, feeds: [Sto
         "quotes": slot_due_after(config.markets.refresh_seconds, quotes_fetched),
         "weather": new_slot(config.weather.refresh_minutes * SECONDS_A_MINUTE),
         "zones": new_slot(3600),
+        "calendars": new_slot(30 * SECONDS_A_MINUTE),
     }
 }
 

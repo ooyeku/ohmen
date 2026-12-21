@@ -26,11 +26,12 @@ use core.todo { is_overdue }
 use core.html { READING_MEASURE }
 use tui.note_view { note_row, note_peek, draw_note_pane, draw_quick_note }
 use tui.model { Model, Reader, ReaderLine, PANELS, PANEL_TITLES, panel_key, unread_count, today_of, feed_folders, selected_row, selected_symbol, is_page }
-use tui.frame { lines_around, lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
+use tui.frame { joined_spans, lines_around, lit_if, framed, focused_title, framed_row_width, spans_with_right, truncate_spans, spans_width, wrap_plain }
 use tui.notebook { note_of_editor }
+use tui.notebook_state { notes_on_item, noted_items }
 use core.notes { title_of }
 use tui.plan { list_rows_in, note_list_width, plan_columns, layout_panels, suggestion_rows, body_rows, FRAME_ROWS, CHROME_ROWS, COLUMN_GAP, TWO_COLUMNS_FROM, LEAST_PANEL_ROWS }
-use tui.rows { row_content, empty_words }
+use tui.rows { row_content, empty_words, NOTE_MARK }
 use tui.chart_panel { draw_chart_panel }
 use tui.market_dialogs { draw_market_dialogs }
 use tui.market_lists { market_tabs, market_tab_row }
@@ -360,7 +361,7 @@ share fn panel_rows_key(model: Model, panel: String, width: Int, height: Int) ->
     panel, width, height, model.rows[panel], lit_hover(model, panel), model.look.name,
     model.now / 60, model.items, model.quotes, model.todos, model.alerts, model.favourites, model.quote_problems,
     model.keywords, model.search, model.running, model.failures, model.refreshed, model.filters, model.unread, model.hn_tab, model.feed_folder,
-    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "notebook" => (model.notebook.notes, model.mode) else => (), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
+    model.watchlist, model.config, model.market_sort, if panel == "markets" => [model.market_rows_key, model.chart_errors] else if is_page(panel) => model.page_rows_key else => (), if panel == "system" => model.system else => (), if panel == "notebook" => (model.notebook.notes, model.mode) else => noted_items(model.notebook.notes), if panel == "chart" => [model.charts, model.chart_symbol, model.selected.markets, model.quote_range] else => (),
 ]
 
 // The row the pointer lights in `panel`: none on the selected row, which
@@ -425,16 +426,6 @@ fn focused_list(key: String, count: Int, line_at: (Int) -> [(String, Any)], at: 
 fn list_body(key: String, lines: [[(String, Any)]], width: Int) -> Map = column(map(enumerate(lines), ((index, line)) =>
     rich(joined_spans(line), { key: key + ":" + to_string(index), width: width, height: 1 })), { width: "fill" })
 
-// Neighbouring spans in one style joined, keeping plain ASCII apart from
-// the rest: Heddle measures ASCII natively and anything else a glyph at
-// a time.
-fn joined_spans(spans: [(String, Any)]) -> [(String, Any)] = fold(spans, [], (joined, span) => {
-    let previous = last(joined)
-    if previous != () && previous[1] == span[1] && is_ascii(previous[0]) == is_ascii(span[0]) => col.set(joined, len(joined) - 1, (previous[0] + span[0], span[1]))
-    else => joined + [span]
-})
-
-fn is_ascii(words: String) -> Bool = str.byte_len(words) == str.length(words)
 
 // A panel without the focus says its rows more quietly: text in the
 // quiet colour, numbers and marks in theirs.
@@ -756,6 +747,16 @@ fn reader_header(model: Model, reader: Reader, measure: Int) -> [Map] = {
     let switch_hint = if item.kind == "hn" => (if reader.kind == "discussion" => "c article" else => "c comments") else => ""
     map(enumerate(title_lines), ((index, line)) => text("reader:title:" + to_string(index), line, { style: { fg: "heading", bold: true }, truncate: "end" }))
         + [rich(spans_with_right([(str.join(facts, " · "), "muted")], [(switch_hint, "muted")], measure), { key: "reader:facts", truncate: "end" })]
+        + reader_notes_line(model, item, measure)
+}
+
+// Under the facts, the notes about the page, by title; none, no line.
+fn reader_notes_line(model: Model, item: Any, measure: Int) -> [Map] = {
+    let notes = notes_on_item(model.notebook.notes, item.id)
+    if len(notes) == 0 => return []
+    let titles = str.join(map(notes, (note) => title_of(note)), " · ")
+    let words = if len(notes) == 1 => "Your note: " else => `Your ${len(notes)} notes: `
+    [rich(truncate_spans([(NOTE_MARK + " " + words, "muted"), (titles, "accent")], measure), { key: "reader:notes", truncate: "end" })]
 }
 
 // The note on the paragraph picked, or that one is being picked.
@@ -775,7 +776,7 @@ fn reader_line(reader: Reader, line: ReaderLine, index: Int, measure: Int, is_hi
     if line.comment < 0 => return text(key, line.text, { style: line.style, truncate: "end" })
     let indent = (str.repeat(" ", line.indent), ())
     let is_current = line.comment == reader.current
-    if line.is_header => rich([indent, (if is_current => "› " else => "  ", "accent"), (line.text, if is_current => { fg: "focus", bold: true } else => "muted")], { key: key, truncate: "end" })
+    if line.is_header => rich([indent, (if is_current => "› " else => "  ", "accent"), (line.text, if is_current => { fg: "focus", bold: true } else if line.style == "new" => "accent" else => "muted")], { key: key, truncate: "end" })
     else => rich([indent, ("  ", ()), (line.text, "fg")], { key: key, truncate: "end" })
 }
 

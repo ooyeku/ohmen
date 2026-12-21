@@ -28,6 +28,10 @@ use tui.market_table { is_company_symbol }
 use tui.model { FiredAlert, Boot, Model, Row, chart_quote, index_of_selection, is_watched, selected_row, today_of }
 use tui.note_view { note_row }
 use tui.rows { row_content }
+use tui.meetings { meetings_on, meeting_time_words }
+use tui.page_topics { rising_topic_rows, bars_of }
+use core.topics { usual_words }
+use core.calendar { Meeting }
 
 /// The page's tabs: each with its name and what it is called.
 share let TODAY_TABS = [("brief", "Brief"), ("agenda", "Agenda"), ("weather", "Weather")]
@@ -91,7 +95,7 @@ share fn places_of(model: Model) -> [WeatherPlace] = weather_places(model.config
 
 /// A dated or alert row as a to-do's item, with its day: what `t` makes.
 share fn dated_item(entry: Row, now: Int) -> (Item, String) =
-    (new_item({ id: "", title: entry.text, time: now }), if entry.kind == "event" => day_number_to_date(entry.data.day) else => "")
+    (new_item({ id: "", title: entry.text, time: now, url: if entry.kind == "meeting" => entry.data.link else => "" }), if entry.kind == "event" || entry.kind == "meeting" => day_number_to_date(entry.data.day ?? 0) else => "")
 
 // ── the rows ────────────────────────────────────────────────────────
 
@@ -100,7 +104,7 @@ share fn dated_item(entry: Row, now: Int) -> (Item, String) =
 share fn with_today_rows(model: Model) -> Model = {
     if model.mode != "today" => return model
     let place = if model.today_tab == "weather" => model.selected.today else => ()
-    let key = ["today", model.today_tab, model.agenda_span, model.agenda_day, place, model.items, model.todos, model.notebook.notes, model.quotes, model.alerts, model.alerts_fired, model.keywords,
+    let key = ["today", model.today_tab, model.agenda_span, model.agenda_day, place, model.items, model.todos, model.notebook.notes, model.meetings, model.quotes, model.alerts, model.alerts_fired, model.keywords, model.industries, model.topic_texts,
         model.market.answers, model.market.errors, model.weather_places, model.starred_feeds, model.config, model.watchlist, model.offsets, model.filters.today, model.now / 60]
     if key == model.page_rows_key => return model
     let rows = match model.today_tab {
@@ -133,12 +137,14 @@ fn brief_rows(model: Model) -> [Row] = {
     let best = filter(fresh, (item) => item.kind == "hn") |> col.sort_by((item) => 0 - item.score)
     let watched = filter(fresh, (item) => item.kind != "headline" && is_watched(model, item)) |> col.sort_by((item) => 0 - item.time)
     weather_line(model)
+        + section("Calendar", calendar_rows(model, today))
         + section("To-dos due", if len(todo_rows) == 0 => [note("Nothing due today.")] else => todo_rows)
         + section("Notes", note_rows(model, today))
         + section("Alerts", alert_rows(model, since))
         + section("Biggest moves on your list", moves(model))
         + section("This week", map(take(col.sort_by(ahead, (each) => each.day), MOST_A_SECTION), (each) => each.entry))
         + section("Filed since yesterday", map(take(filed, MOST_A_SECTION), filing_row))
+        + section("Rising today", take(filter(rising_topic_rows(model), (entry) => is_wanted(model, entry.text)), MOST_A_SECTION))
         + section("Headlines", stories)
         + section("Hacker News, the last day", item_rows(take(best, MOST_A_SECTION)))
         + starred_section(model, posts)
@@ -161,6 +167,15 @@ fn starred_section(model: Model, posts: [Item]) -> [Row] = {
 }
 
 fn todo_row(todo: Todo) -> Row = { kind: "todo", id: todo.id }
+
+// Today's meetings that have not ended, all-day ones first.
+fn calendar_rows(model: Model, today: Int) -> [Row] = {
+    if len(model.config.calendars) == 0 => return []
+    let left = filter(meetings_on(model, today), (meeting) => (meeting.all_day || meeting.end > model.now) && is_wanted(model, meeting.title))
+    if len(left) == 0 => [note("Nothing more on your calendar today.")] else => map(take(left, MOST_TODOS), (meeting) => meeting_entry(meeting, today))
+}
+
+fn meeting_entry(meeting: Meeting, day: Int) -> Row = { kind: "meeting", id: meeting.id + "@" + to_string(day), text: meeting.title, data: { ...meeting, day: day } }
 fn filing_row(filed: SymbolFiling) -> Row = { kind: "filing", id: filed.filing.id, text: filed.symbol, data: filed.filing }
 
 fn weather_line(model: Model) -> [Row] = {
@@ -219,7 +234,8 @@ fn dated_rows(model: Model, from: Int, to: Int) -> [DatedRow] = {
     }))
     let filed = map(filings_since(model, filter(model.watchlist, is_company_symbol), from * SECONDS_A_DAY), (each) => { day: date_to_day_number(each.filing.date) ?? 0, entry: filing_row(each) })
     let events = filter(company_events(model) + release_events(model), (each) => is_wanted(model, each.entry.text))
-    col.sort_by(filter(due + events + filed, (each) => each.day >= from && each.day <= to), (each) => each.day)
+    let meetings = flatten(map(from..to + 1, (day) => map(filter(meetings_on(model, day), (meeting) => is_wanted(model, meeting.title)), (meeting) => { day: day, entry: meeting_entry(meeting, day) })))
+    col.sort_by(meetings + filter(due + events + filed, (each) => each.day >= from && each.day <= to), (each) => each.day)
 }
 
 fn agenda_rows(model: Model) -> [Row] = {
@@ -276,6 +292,8 @@ share fn today_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
         "notebook_note" => note_row(model, entry, width),
         "filing" => spans_with_right([("  ", ()), (pad_right(entry.text, 8), { fg: "fg", bold: true }), (pad_right(entry.data.form, 9), "muted"), (entry.data.words, "fg")], [(pad_left(age_words(entry.data.moment, model.now), 5), "muted")], width),
         "event" => event_row(model, entry, width),
+        "meeting" => meeting_row(model, entry, width),
+        "topic" => spans_with_right([("  " + entry.text, { fg: "fg", bold: true }), ("  " + bars_of(entry.data.counts), "accent")], [(`${last(entry.data.counts) ?? 0} today, ${usual_words(entry.data.counts)}`, "muted")], width),
         "alert" => spans_with_right([("! ", "warn"), (entry.text, "fg")], [(fired_when(model, entry.data), "muted")], width),
         "place" => place_row(model, entry, width),
         "hours" => hours_row(entry, width),
@@ -285,6 +303,18 @@ share fn today_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
         "week" => [("  ", ())] + flatten(map(entry.data, (cell) => day_cell(cell, today_of(model)))),
         _ => row_content(model, "feeds", entry, width),
     }
+}
+
+// A meeting: its time and title, how soon on the Brief, where.
+fn meeting_row(model: Model, entry: Row, width: Int) -> [Span] = {
+    let meeting = entry.data
+    let is_now = !meeting.all_day && meeting.start <= model.now && meeting.end > model.now
+    let soon = if model.today_tab == "agenda" || meeting.all_day => ""
+        else if is_now => "now"
+        else => "in " + age_words(model.now, meeting.start)
+    let place = if meeting.link != "" => "↗ join" else if meeting.location != "" => meeting.location else => meeting.calendar
+    let time_style = if is_now => { fg: "accent", bold: true } else => "muted"
+    spans_with_right([("  " + pad_right(meeting_time_words(model, meeting), 15), time_style), (entry.text, "fg")], [(truncate(place, 24), "muted")] + (if soon == "" => [] else => [(pad_left(soon, 8), if is_now => "accent" else => "fg")]), width)
 }
 
 // A day of the month: its number, and how many things are on it.

@@ -14,7 +14,7 @@ use core.providers.quotes { price_words, signed_percent_words }
 use core.store { save_meta }
 use core.times { day_number_to_date, local_day_number, relative_day_words }
 use core.article_texts { index_articles, items_saying, is_last_batch }
-use core.topics { company_word, Topic, TopicNote, TOPIC_USAGE, title_text, has_words, names_company, first_words_pattern, all_topics, topic_named, mentions_by_day, parse_industry, industry_to_typed }
+use core.topics { company_word, Topic, TopicNote, TOPIC_USAGE, title_text, has_words, names_company, first_words_pattern, all_topics, topic_named, mentions_by_day, parse_industry, industry_to_typed, is_rising }
 use tui.chart_drawing { direction_style }
 use tui.common { fetched_value, with_notice, with_undo, store_effect, next_in }
 use tui.frame { Span, spans_with_right }
@@ -236,7 +236,7 @@ fn company_name(model: Model, symbol: String) -> String = (chart_quote(model, sy
 /// they are read from changed.
 share fn with_topics_rows(model: Model) -> Model = {
     if model.mode != "topics" => return model
-    let key = ["topics", topics_page(model), model.topic_since, model.topic_texts, model.items, model.industries, model.keywords, model.topic_notes, model.topic_looked, model.library, model.saved_show, model.market.notes,
+    let key = ["topics", topics_page(model), model.topic_since, model.topic_texts, model.items, model.industries, model.keywords, model.topic_notes, model.topic_looked, model.library, model.saved_show, model.market.notes, if model.topics_tab == "saved" => model.notebook.notes else => (),
         model.quotes, model.charts, model.market.answers, model.market.errors, model.filters.topics, model.offsets, model.now / 60]
     if key == model.page_rows_key => return model
     let topic = open_topic_of(model)
@@ -256,6 +256,16 @@ fn list_rows(model: Model) -> [Row] = {
     })
     let hint = if len(model.keywords) > 0 => [] else => [{ kind: "note", text: "a follows a word or a phrase, or an industry with its companies." }]
     [{ kind: "topic_heads", text: "" }] + rows + hint
+}
+
+/// The topics rising today, the most mentioned first: rows for the
+/// Brief, each opening its topic.
+share fn rising_topic_rows(model: Model) -> [Row] = {
+    let items = shown_items(model)
+    let today = today_of(model)
+    let counted = map(topics_of(model), (topic) => (topic, mentions_by_day(map(mentions_of(model, topic, items), (mention) => mention.item), today, DAYS_COUNTED, model.offsets.local ?? 0)))
+    let rising = filter(counted, ((topic, counts)) => is_rising(counts))
+    map(col.sort_by(rising, ((topic, counts)) => 0 - (last(counts) ?? 0)), ((topic, counts)) => { kind: "topic", id: "topic:" + topic.name, text: topic.name, data: { counts: counts, rising: true } })
 }
 
 fn section(title: String, rows: [Row]) -> [Row] = if len(rows) == 0 => [] else => [{ kind: "group", text: title }] + rows
@@ -356,7 +366,7 @@ share fn topics_row(model: Model, entry: Row, row_width: Int) -> [Span] = {
 }
 
 // Counts as a run of blocks, the most the tallest.
-fn bars_of(counts: [Int]) -> String = {
+share fn bars_of(counts: [Int]) -> String = {
     let most = max([1] + counts)
     str.join(map(counts, (count) => BLOCKS[(count * 8 + most - 1) / most]), "")
 }

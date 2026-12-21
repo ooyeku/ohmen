@@ -2,12 +2,14 @@
 //! moved through a comment or a page at a time.
 
 use heddle { task, focus }
-use core.hn { hn_id_of, visible_comments, thread_lines, next_top_level, previous_top_level, story_from_json }
-use core.item { Item, new_item }
+use core.hn { hn_id_of, visible_comments, thread_lines, next_top_level, previous_top_level, story_from_json, is_new_comment }
+use core.store { save_meta }
+use core.item { Item, new_item, domain_of }
+use core.headlines { canonical_url }
 use core.html { document_lines, html_to_document }
 use tui.model { Boot, Model, Message, Reader, Reading }
 use tui.view { reader_measure, reader_body_rows }
-use tui.common { open_url_effect, with_states, fetched_value, with_notice }
+use tui.common { open_url_effect, with_states, fetched_value, with_notice, store_effect }
 use tui.readings { kept_reading, with_kept_reading, is_stale_reading, stored_reading, summary_reading, fetch_reading, reading_key, is_prefetching }
 
 let HN_ITEM_LINK = "news.ycombinator.com/item?id="
@@ -21,11 +23,30 @@ share fn open_reader(boot: Boot, model: Model, item: Item, kind: String | () = (
     let reader = {
         kind: shown_kind, item_id: item.id, item: item, lines: [],
         top: (resume ?? {}).top ?? 0, current: (resume ?? {}).current ?? 0, folded: (resume ?? {}).folded ?? [],
-        comments: [], document: (), loading: true, error: (), return_mode: if model.mode == "reader" => "dashboard" else => model.mode,
+        comments: [], document: (), loading: true, error: (), new_after: (model.comments_seen[item.id] ?? {}).top, return_mode: if model.mode == "reader" => "dashboard" else => model.mode,
     }
     let opened = { ...read_model, mode: "reader", reader: reader, command: (), filter: (), marking: () }
     let (loaded, load_effects) = load_reader(boot, opened)
     (loaded, effects + load_effects + [focus("reader")])
+}
+
+/// `:read <address>`: any page on the web in the reader, kept as a page
+/// of its own, so s saves it and n writes a note about it. It is called
+/// by its first heading once that has come.
+share fn read_page_at(boot: Boot, model: Model, address: String) -> (Model, [Map]) = {
+    let url = str.trim(address)
+    if !str.starts_with(url, "https://") && !str.starts_with(url, "http://") => return with_notice(model, "A page's address starts with https://")
+    let id = "page:" + canonical_url(url)
+    let item = model.items[id] ?? new_item({ id: id, kind: "page", title: url, url: url, source: domain_of(url), folder: "search", state: "read", time: model.now, seen_at: model.now })
+    open_reader(boot, { ...model, items: map_set(model.items, id, item) }, item, "article")
+}
+
+// A page opened by its address, called by its first heading.
+fn with_page_titled(model: Model, reading: Reading) -> Model = {
+    let item = model.items[reading.item_id]
+    if item == () || item.kind != "page" || item.title != item.url || reading.kind != "article" || reading.value.document == () => return model
+    let heading = first(filter(reading.value.document.blocks, (block) => block.kind == "heading" && str.trim(block.text) != ""))
+    if heading == () => model else => { ...model, items: map_set(model.items, item.id, { ...item, title: str.trim(heading.text) }) }
 }
 
 // The reader shows what it has at once: a reading kept in memory, else
@@ -37,7 +58,7 @@ fn load_reader(boot: Boot, model: Model) -> (Model, [Map]) = {
     let kept = kept_reading(model, item.id, reader.kind)
     if kept != () => {
         let shown = with_reading(model, kept)
-        return (shown, if is_stale_reading(kept, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => [])
+        return (shown, comments_seen_effects(boot, model, shown) + (if is_stale_reading(kept, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => []))
     }
     let kind = reader.kind
     let store = boot.store
@@ -68,7 +89,7 @@ share fn on_reading_stored(boot: Boot, model: Model, message: Message) -> (Model
     let item = items[answer.item_id] ?? reader.item
     if answer.reading != () => {
         let shown = with_reading(with_kept_reading(with_summary, answer.reading), answer.reading)
-        return (shown, if is_stale_reading(answer.reading, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => [])
+        return (shown, comments_seen_effects(boot, model, shown) + (if is_stale_reading(answer.reading, model.now) => [network_effect(boot, item, reader.kind, model.now)] else => []))
     }
     let from_summary = if reader.kind == "article" => summary_reading(item.id, answer.summary, model.now) else => ()
     if from_summary != () => return (with_reading(with_kept_reading(with_summary, from_summary), from_summary), [])
@@ -79,13 +100,14 @@ share fn on_reading_stored(boot: Boot, model: Model, message: Message) -> (Model
 }
 
 /// A reading that came over the network for the reader.
-share fn on_reading_fetched(model: Model, message: Message) -> (Model, [Map]) = {
+share fn on_reading_fetched(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = {
     let reader = model.reader
     match fetched_value(message, ["item_id", "kind", "value"]) {
         Err(why) => if reader == () => (model, []) else => ({ ...model, reader: { ...reader, loading: false, error: why } }, []),
         Ok(reading) => {
             let kept = with_kept_reading(model, reading)
-            (if is_reading_of(reader, reading) => with_reading(kept, reading) else => kept, [])
+            let shown = if is_reading_of(reader, reading) => with_reading(kept, reading) else => kept
+            (shown, comments_seen_effects(boot, model, shown))
         },
     }
 }
@@ -97,14 +119,17 @@ share fn after_prefetch(boot: Boot, model: Model, waited: String | ()) -> (Model
     let reader = model.reader
     if reader == () || !reader.loading || waited != reading_key(reader.item_id, reader.kind) => return (model, [])
     let kept = kept_reading(model, reader.item_id, reader.kind)
-    if kept != () => (with_reading(model, kept), [])
-    else => (model, [network_effect(boot, model.items[reader.item_id] ?? reader.item, reader.kind, model.now)])
+    if kept != () => {
+        let shown = with_reading(model, kept)
+        (shown, comments_seen_effects(boot, model, shown))
+    } else => (model, [network_effect(boot, model.items[reader.item_id] ?? reader.item, reader.kind, model.now)])
 }
 
 fn is_reading_of(reader: Reader | (), reading: Reading) -> Bool = reader != () && reading.item_id == reader.item_id && reading.kind == reader.kind
 
 // The reader filled from `reading`, where it was in it kept.
-fn with_reading(model: Model, reading: Reading) -> Model = {
+fn with_reading(unnamed: Model, reading: Reading) -> Model = {
+    let model = with_page_titled(unnamed, reading)
     let reader = model.reader
     let item = model.items[reader.item_id] ?? reader.item
     let filled = if reading.kind == "discussion" => {
@@ -119,7 +144,8 @@ fn with_reading(model: Model, reading: Reading) -> Model = {
         let better = len(reading.value.document.blocks) >= known_length
         { ...reader, document: if better => reading.value.document else => reader.document }
     }
-    let laid = with_reader_lines({ ...model, reader: { ...filled, loading: false, error: () } })
+    let seen = if reading.kind == "discussion" => with_comments_seen(model, filled) else => model
+    let laid = with_reader_lines({ ...seen, reader: { ...filled, loading: false, error: () } })
     let most_top = max(0, len(laid.reader.lines) - reader_body_rows(laid))
     { ...laid, reader: { ...laid.reader, top: clamp(laid.reader.top, 0, most_top) } }
 }
@@ -143,7 +169,7 @@ share fn with_reader_lines(model: Model) -> Model = {
         let comments = visible_comments(reader.comments, reader.folded)
         let story_line = (line) => { ...line, comment: -1, is_header: false, depth: 0, indent: 0 }
         let story_part = if len(document_part) == 0 => [] else => map(document_part + [{ text: "", style: "fg" }], story_line)
-        story_part + thread_lines(comments, reader.folded, measure, model.now)
+        story_part + thread_lines(comments, reader.folded, measure, model.now, reader.new_after)
     } else => map(document_part, (line) => { ...line, comment: -1, is_header: false, depth: 0, indent: 0 })
     { ...model, reader: { ...reader, lines: lines } }
 }
@@ -155,6 +181,43 @@ share fn move_in_reader(model: Model, step: Int) -> Model = {
     let comments = visible_comments(reader.comments, reader.folded)
     let current = clamp(reader.current + step, 0, max(0, len(comments) - 1))
     show_comment({ ...model, reader: { ...reader, current: current } })
+}
+
+// The thread read: its newest comment and how many it has are kept, so
+// the next read marks what came after. The 400 read last are kept.
+let MOST_THREADS_SEEN = 400
+
+fn with_comments_seen(model: Model, reader: Reader) -> Model = {
+    if len(reader.comments) == 0 => return model
+    let before = model.comments_seen[reader.item_id] ?? {}
+    let top = fold(reader.comments, before.top ?? 0, (most, comment) => max(most, comment.id))
+    let count = max((model.items[reader.item_id] ?? reader.item).comments, len(reader.comments))
+    let seen = map_set(model.comments_seen, reader.item_id, { top: top, count: count, at: model.now })
+    let kept = if len(map_keys(seen)) <= MOST_THREADS_SEEN => seen else => {
+        let newest = take(col.sort_by(map_keys(seen), (id) => 0 - (seen[id].at ?? 0)), MOST_THREADS_SEEN)
+        fold(newest, #{}, (all, id) => map_set(all, id, seen[id]))
+    }
+    { ...model, comments_seen: kept }
+}
+
+/// The thread read: what is kept of it written to the store.
+share fn comments_seen_effects(boot: Boot, before: Model, after: Model) -> [Map] =
+    if after.comments_seen == before.comments_seen => [] else => {
+        let seen = after.comments_seen
+        store_effect(boot, (store) => save_meta(store, "comments_seen", seen))
+    }
+
+/// J and K: the next or previous comment that came since the thread was
+/// last read.
+share fn step_new_comment(model: Model, step: Int) -> (Model, [Map]) = {
+    let reader = model.reader
+    if reader == () || reader.kind != "discussion" => return (model, [])
+    let comments = visible_comments(reader.comments, reader.folded)
+    let fresh = filter(0..len(comments), (index) => is_new_comment(comments[index], reader.new_after))
+    if len(fresh) == 0 => return with_notice(model, if reader.new_after == () => "The first time you read it: no comment is marked new" else => "No new comments since you last read it")
+    let target = if step > 0 => first(filter(fresh, (index) => index > reader.current)) ?? fresh[0]
+        else => last(filter(fresh, (index) => index < reader.current)) ?? last(fresh)
+    (show_comment({ ...model, reader: { ...reader, current: target } }), [])
 }
 
 share fn step_thread(model: Model, step: Int) -> Model = {

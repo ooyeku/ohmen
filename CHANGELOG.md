@@ -10,8 +10,34 @@
 - The notes on symbols and topics are in the Notebook now. They move there at the first start, and the old copies stay in `ohmen.db`.
 - `/` finds notes by their text, and the brief has those pinned or edited this week.
 
+### Notes on what you read
+
+- `n` on any story, post or headline writes a note about it, as it did on a symbol or a topic. `ctrl+n` in the reader writes one about the page.
+- A story you write a note about is saved. Its row has `✎`, and the reader lists its notes under the title.
+- `:read <address>` opens any web page in the reader, and `:note <address>` opens it with a note about it.
+- Saved has every note about something under Notes, and its Markdown export puts each item's notes under it.
+
+### Today
+
+- Calendars: add a calendar's private iCal address under `[[calendars]]` in config.toml and its meetings are on the Agenda and the Brief, repeating ones included. `Enter` on a meeting joins its video call.
+- The Brief has the topics rising today: 5 mentions or more, and three times their usual day.
+
+### To-dos
+
+- A to-do can repeat: `water the plants every fri`, `pay rent every month on 1`, `review every 2 weeks`. Done, the next one comes on its next day.
+
+### Hacker News
+
+- A thread you read again marks the comments posted since, and `J` and `K` go between them. Its row shows how many came, as `+12`.
+
+### Notices
+
+- Desktop notices for an alert, the end of a timer, a meeting about to start and the day's to-dos, while ohmen is not in front. `notify = false` under `[ui]` turns them off.
+
 ### Changed
 
+- The store reads and writes `ohmen.db` through [orm](https://github.com/open-lang/orm). The tables are the same, so your data stays as it is. Building from source needs `otc install` once, to fetch it.
+- The process table on the System view is a Heddle `list_view`, so moving the selection draws only the rows it left and came to.
 - The views have a new order: `0` Today, `1` Notebook, `2` To-dos, `3` Markets, `4` Hacker News, `5` Headlines, `6` Feeds, `7` Topics, `8` System. If your settings have a `views` line, it stays as it is, and `g v` adds the Notebook to it.
 - The dashboard has the Notebook, to-dos, the watchlist and a two-line System panel down the left, and the rest is for reading.
 - `ctrl+n` and `ctrl+p` no longer move through the answers of the search and the pickers; the arrows do.

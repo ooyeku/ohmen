@@ -9,6 +9,7 @@ use core.providers.quotes { QuoteAlert, alert_words, is_alert_met }
 use fetch.market_source { fetch_bars_since }
 use tui.model { Boot, Model, Message, FiredAlert }
 use tui.common { SECONDS_A_MINUTE, fetched_value, with_notice, store_effect }
+use tui.desktop { desktop_notice }
 
 let SECONDS_A_DAY = 86400
 let MOST_FIRED_KEPT = 50
@@ -88,5 +89,6 @@ fn told(boot: Boot, model: Model, fired: [FiredAlert]) -> (Model, [Map]) = {
     let changed = { ...model, alerts_fired: all_fired, alerts_met: model.alerts_met + map(fired, (each) => each.words) }
     let words = map(fired, (each) => if each.while_closed == true => `${each.words} while closed, ${fired_words(model, each)}` else => each.words)
     let (noticed, effects) = with_notice(changed, "Alert: " + str.join(words, "; "))
-    (noticed, effects + checked + store_effect(boot, (store) => save_meta(store, "alerts_fired", all_fired)))
+    let title = if len(fired) == 1 => "Price alert: " + fired[0].symbol else => `${len(fired)} price alerts`
+    (noticed, effects + checked + desktop_notice(model, title, str.join(words, "; ")) + store_effect(boot, (store) => save_meta(store, "alerts_fired", all_fired)))
 }

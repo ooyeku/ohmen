@@ -35,7 +35,7 @@ share type HelpGroup = { title: String, rows: [([String], String)] }
 
 // The verbs of a list each panel answers; the rest of them do nothing
 // there, or its own keys do it.
-let STORY_VERBS = ["move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "menu.open"]
+let STORY_VERBS = ["move", "page", "read", "open", "save", "dismiss", "make_todo", "copy", "mark", "menu.open", "note.about"]
 let LIST_VERBS = #{
     "hn": STORY_VERBS + ["tab"],
     "headlines": STORY_VERBS,

@@ -13,6 +13,7 @@ use fetch.feeds { refresh_feeds }
 use fetch.markets { fetch_quotes, fetch_weather, zone_offsets }
 use tui.model { Boot, Model, Message, with_rows, panel_key }
 use tui.alerts { check_alerts }
+use tui.meetings { calendars_effects, reminders }
 use tui.common { SECONDS_A_MINUTE, SECONDS_AN_HOUR, fetched_value, with_notice, store_effect, filter_failures }
 
 share fn read_clock() -> Int = time.now_ms() / 1000
@@ -23,7 +24,8 @@ share fn read_clock() -> Int = time.now_ms() / 1000
 share fn on_clock(boot: Boot, model: Model, now: Any) -> (Model, [Map]) = {
     if typeof(now) != "Int" => return (model, [])
     let (scheduled, effects) = due_effects(boot, { ...model, now: now })
-    if len(effects) == 0 && now / SECONDS_A_MINUTE == model.now / SECONDS_A_MINUTE => (model, []) else => (scheduled, effects)
+    let (reminded, told) = reminders(boot, scheduled)
+    if len(effects) + len(told) == 0 && now / SECONDS_A_MINUTE == model.now / SECONDS_A_MINUTE => (model, []) else => (reminded, effects + told)
 }
 
 // Everything the schedule says is due at the model's moment, marked
@@ -58,6 +60,7 @@ fn source_effects(boot: Boot, model: Model, name: String) -> [Map] = match name 
         let place = model.config.weather
         [task("weather.fetched", () => fetch_weather(boot.get, place.latitude, place.longitude, place.units, model.now), { key: "weather" })]
     },
+    "calendars" => calendars_effects(boot, model),
     "zones" => {
         let zones = map(model.config.clocks, (clock) => clock.zone)
         [task("zones.fetched", () => zone_offsets(zones), { key: "zones" })]
@@ -213,6 +216,7 @@ share fn on_config_read(boot: Boot, model: Model, message: Message) -> (Model, [
                 |> map_set("quotes", slot_with_pace(model.slots.quotes, config.markets.refresh_seconds, model.now))
                 |> map_set("weather", { ...slot_with_pace(model.slots.weather, config.weather.refresh_minutes * SECONDS_A_MINUTE, model.now), next_at: 0 })
                 |> map_set("zones", { ...model.slots.zones, next_at: 0 })
+                |> map_set("calendars", { ...model.slots.calendars, next_at: if config.calendars == model.config.calendars => model.slots.calendars.next_at else => 0 })
             let changed = with_rows({ ...with_config_theme(with_config_markets(model, config), config), config: config, slots: slots, keywords: col.unique(config.watch.keywords + model.keywords) })
             let (scheduled, effects) = due_effects(boot, changed)
             let (noticed, notice_effects) = with_notice(scheduled, "Settings reloaded")

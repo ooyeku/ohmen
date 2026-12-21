@@ -8,6 +8,10 @@
 /// `America/New_York`, or `local`).
 share type Clock = { label: String, zone: String }
 
+/// A calendar the Agenda shows: what it is called and its iCal address
+/// (`https://` or `webcal://`, the private one a calendar app gives).
+share type CalendarSource = { name: String, url: String }
+
 /// Every setting, defaults filled in.
 share type Config = {
     theme: String,
@@ -22,8 +26,9 @@ share type Config = {
     todos: { focus_minutes: Int },
     weather: { place: String, latitude: Float, longitude: Float, units: String, refresh_minutes: Int },
     clocks: [Clock],
+    calendars: [CalendarSource],
     watch: { keywords: [String] },
-    ui: { animation: Bool, prefetch: Bool },
+    ui: { animation: Bool, prefetch: Bool, notify: Bool },
 }
 
 /// The themes ohmen draws in without a palette. Any other name is a
@@ -148,6 +153,13 @@ zone = \"local\"
 # label = \"London\"
 # zone = \"Europe/London\"
 
+# Calendars in Today's Agenda and Brief: each one's private iCal address
+# (Google: Settings, the calendar, \"Secret address in iCal format\";
+# Outlook: Settings, Shared calendars, Publish; iCloud: Share, Public).
+# [[calendars]]
+# name = \"Work\"
+# url = \"https://calendar.google.com/calendar/ical/.../basic.ics\"
+
 [watch]
 # Words to watch for in Hacker News and your feeds. A match is marked
 # and counted in the status bar.
@@ -159,6 +171,9 @@ keywords = []
 animation = true
 # Fetch articles and comments ahead, so the reader opens at once.
 prefetch = true
+# A desktop notice when an alert goes off, a timer ends, a to-do is due
+# or a meeting is about to start, while ohmen is not the window in front.
+notify = true
 "
 
 /// The table's columns until others are chosen.
@@ -317,10 +332,12 @@ share fn config_from_text(text: String) -> Result<Config, String> = {
             refresh_minutes: whole_setting(weather.refresh_minutes, "weather.refresh_minutes", 30, 10, 1440)?,
         },
         clocks: clocks_setting(table.clocks)?,
+        calendars: calendars_setting(table.calendars)?,
         watch: { keywords: string_list_setting(watch.keywords, "watch.keywords", [])? |> map(str.to_lower) },
         ui: {
             animation: bool_setting(ui.animation, "ui.animation", true)?,
             prefetch: bool_setting(ui.prefetch, "ui.prefetch", true)?,
+            notify: bool_setting(ui.notify, "ui.notify", true)?,
         },
     })
 }
@@ -346,6 +363,18 @@ fn clocks_setting(value: Any) -> Result<[Clock], String> = {
         clocks = clocks + [{ label: label, zone: zone }]
     }
     Ok(clocks)
+}
+
+fn calendars_setting(value: Any) -> Result<[CalendarSource], String> = {
+    if value == () => return Ok([])
+    if typeof(value) != "List" => return Err("calendars must be [[calendars]] tables with a name and a url")
+    let mut calendars = []
+    for (index, entry) in enumerate(value) {
+        let url = string_setting(entry.url, `calendars[${index}].url`, "")?
+        if !str.starts_with(url, "https://") && !str.starts_with(url, "http://") && !str.starts_with(url, "webcal://") => return Err(`calendars[${index}].url must be an https:// or webcal:// address`)
+        calendars = calendars + [{ name: string_setting(entry.name, `calendars[${index}].name`, "Calendar")?, url: url }]
+    }
+    Ok(calendars)
 }
 
 fn string_setting(value: Any, name: String, fallback: String) -> Result<String, String> =

@@ -175,15 +175,16 @@ share fn visible_comments(thread: [Comment], folded: [Int]) -> [Comment] = {
 /// age, how many replies are folded) and its words wrapped under it,
 /// indented by depth, a blank line between comments. Every line fits in
 /// `width` with its indent.
-share fn thread_lines(comments: [Comment], folded: [Int], width: Int, now: Int) -> [ThreadLine] = {
+share fn thread_lines(comments: [Comment], folded: [Int], width: Int, now: Int, new_after: Int | () = ()) -> [ThreadLine] = {
     let mut lines = []
     for (index, comment) in enumerate(comments) {
         let indent = comment_indent(comment.depth, width)
         let text_width = width - indent - COMMENT_GUTTER
-        let line = (text, is_header) => { comment: index, is_header: is_header, depth: comment.depth, indent: indent, text: text }
+        let is_new = is_new_comment(comment, new_after)
+        let line = (text, is_header) => { comment: index, is_header: is_header, depth: comment.depth, indent: indent, text: text, style: if is_header && is_new => "new" else => "" }
         let is_folded = contains(folded, comment.id)
         let fold_note = if is_folded && comment.replies > 0 => ` · ${comment.replies} folded` else => ""
-        let header = `${comment.author} · ${age_words(comment.time, now)}${fold_note}`
+        let header = `${comment.author} · ${age_words(comment.time, now)}${fold_note}${if is_new => " · new" else => ""}`
         lines = lines + map(wrap_words(header, text_width), (part) => line(part, true))
         if !is_folded => {
             for paragraph in comment_paragraphs(comment.text) {
@@ -194,6 +195,11 @@ share fn thread_lines(comments: [Comment], folded: [Int], width: Int, now: Int) 
     }
     lines
 }
+
+/// Did `comment` come after the thread was last read, when its newest
+/// comment then was `new_after`? Hacker News numbers every item in the
+/// order it was posted, so a higher number is a later comment.
+share fn is_new_comment(comment: Comment, new_after: Int | ()) -> Bool = new_after != () && comment.id > new_after
 
 /// The cells a reply at `depth` is indented by in a thread `width`
 /// wide: two a level, up to where its words would have fewer than

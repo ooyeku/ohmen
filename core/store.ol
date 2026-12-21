@@ -15,6 +15,12 @@ use core.item { Item, new_item }
 use core.market_data { KeptData }
 use core.providers.quotes { Quote }
 use core.search { Candidate }
+use core.tables { ITEMS, LISTS, FEEDS, QUOTES, TODOS, META, READINGS, MARKET_DATA }
+use orm {
+    Repo, OrmError, sqlite_repo, from, where, select, order_by, limit as at_most, all as all_rows, one,
+    eq, neq, lt, like, in_list, in_subquery, not_, asc, desc, max_col, as_alias, param,
+    new_changeset, cast, upsert, upsert_all, update_all, delete_all, transaction, format_error,
+}
 
 /// A feed followed, as the store keeps it: what the reader set (address,
 /// title, folder, whether it is a headline source) and what fetching
@@ -48,6 +54,8 @@ share type Todo = {
     link: String,
     url: String,
     notes: [String],
+    // how it comes back once done: `every fri`, `every 2 weeks`, or ""
+    repeat: String,
 }
 
 /// A Hacker News list as the store keeps it: the story ids in rank
@@ -105,12 +113,14 @@ let MIGRATIONS = [
     [
         "CREATE TABLE notes (id TEXT PRIMARY KEY, file TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, pinned INTEGER NOT NULL, link TEXT NOT NULL, url TEXT NOT NULL, about INTEGER NOT NULL, price REAL NOT NULL, extra TEXT NOT NULL, created_at INTEGER NOT NULL, edited_at INTEGER NOT NULL, modified_ms INTEGER NOT NULL, size INTEGER NOT NULL)",
     ],
+    [
+        "ALTER TABLE todos ADD COLUMN repeat TEXT NOT NULL DEFAULT ''",
+    ],
 ]
 
-let ITEM_COLUMNS_WITHOUT_SUMMARY = "id, kind, title, url, source, folder, time, score, comments, state, seen_at, author"
-let ITEM_COLUMNS = ITEM_COLUMNS_WITHOUT_SUMMARY + ", summary"
-let FEED_COLUMNS = "url, title, folder, kind, etag, last_modified, fetched_at, failures, error, next_at"
-let TODO_COLUMNS = "id, title, due, priority, tags, created_at, done_at, link, url, notes"
+// The source's fields of an item, which a fresh fetch brings up to date;
+// `state` and `seen_at` are the reader's.
+let FETCHED_ITEM_FIELDS = ["kind", "title", "url", "source", "folder", "time", "score", "comments", "author", "summary"]
 
 /// The folder ohmen keeps its data in: `$OHMEN_HOME` when set (tests),
 /// else `$XDG_DATA_HOME/ohmen`, else `~/.local/share/ohmen`.
@@ -209,55 +219,64 @@ share fn search_candidates(connection: Any, words: String, expression: String | 
     map(rows, (row) => { kind: row.kind, ref: row.ref, title: row.title, words: row.words ?? "", state: row.state ?? "", time: row.time ?? 0 })
 }
 
-/// The items kept, newest first, at most `limit`.
-share fn load_items(connection: Any, limit: Int = 5000) -> [Item] = {
-    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS} FROM items ORDER BY time DESC LIMIT ?`, [limit]), [])
-    map(rows, item_from_row)
+// What orm answers, its error as the words the callers show.
+fn in_words(result: Result<Any, OrmError>) -> Result<Any, String> = match result {
+    Ok(value) => Ok(value),
+    Err(why) => Err(format_error(why)),
 }
+
+// A row put in `table`, or over the one with the same `conflict` columns:
+// every column of `row` then, or those in `set`.
+fn put_row(repo: Repo, table: Any, row: Map, conflict: [String], set: [String] | () = ()) -> Result<Any, OrmError> =
+    upsert(repo, new_changeset(table, row) |> cast(map_keys(row)), { conflict: conflict, set: set })
+
+fn keep_row(connection: Any, table: Any, row: Map, conflict: [String]) -> Result<Int, String> = {
+    in_words(put_row(sqlite_repo(connection), table, row, conflict))?
+    Ok(1)
+}
+
+/// The items kept, newest first, at most `limit`.
+share fn load_items(connection: Any, limit: Int = 5000) -> [Item] =
+    unwrap_or(all_rows(sqlite_repo(connection), from(ITEMS) |> order_by([desc(ITEMS.c.time)]) |> at_most(limit)), [])
+        |> map(item_from_row)
 
 /// The items as `load_items` answers them, each `summary` left empty: the
 /// summaries are most of the store's bytes, and only the reader needs one
 /// (`load_summary`). What you saved comes first, so it is never cut off.
 share fn load_items_without_summaries(connection: Any, limit: Int = 5000) -> [Item] = {
-    let rows = unwrap_or(db.query(connection, `SELECT ${ITEM_COLUMNS_WITHOUT_SUMMARY}, '' AS summary FROM items ORDER BY state = 'saved' DESC, time DESC LIMIT ?`, [limit]), [])
-    map(rows, item_from_row)
+    let columns = ITEMS.c
+    let query = from(ITEMS)
+        |> select([columns.id, columns.kind, columns.title, columns.url, columns.source, columns.folder, columns.time, columns.score,
+            columns.comments, columns.state, columns.seen_at, columns.author, as_alias(param(""), "summary")])
+        |> order_by([desc(eq(columns.state, "saved")), desc(columns.time)])
+        |> at_most(limit)
+    map(unwrap_or(all_rows(sqlite_repo(connection), query), []), item_from_row)
 }
 
 /// One item's summary, or "" when the store has none.
 share fn load_summary(connection: Any, id: String) -> String =
-    match db.query(connection, "SELECT summary FROM items WHERE id = ?", [id]) {
-        Ok(rows) => (first(rows) ?? { summary: "" }).summary ?? "",
-        Err(why) => "",
+    match one(sqlite_repo(connection), from(ITEMS) |> select([ITEMS.c.summary]) |> where(eq(ITEMS.c.id, id))) {
+        Ok(row) if row != () => row.summary,
+        _ => "",
     }
 
 /// Write fetched items: a new one as it is, a known one with the
 /// source's fields brought up to date and the reader's (state, when
 /// first seen) left as they were. `Ok(count)`.
-share fn save_items(connection: Any, items: [Item]) -> Result<Int, String> = db.transaction(connection, (inside) => {
-    for item in items {
-        db.execute(inside, `INSERT INTO items (${ITEM_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, url = excluded.url,
-            source = excluded.source, folder = excluded.folder, time = excluded.time, score = excluded.score,
-            comments = excluded.comments, author = excluded.author, summary = excluded.summary`, item_row(item))?
-    }
-    Ok(len(items))
-})
+share fn save_items(connection: Any, items: [Item]) -> Result<Int, String> =
+    in_words(upsert_all(sqlite_repo(connection), ITEMS, map(items, item_row), { set: FETCHED_ITEM_FIELDS }))
 
 /// Set the reader's state of the items with these ids.
-share fn save_item_states(connection: Any, ids: [String], state: String) -> Result<Int, String> = db.transaction(connection, (inside) => {
-    for id in ids { db.execute(inside, "UPDATE items SET state = ? WHERE id = ?", [state, id])? }
+share fn save_item_states(connection: Any, ids: [String], state: String) -> Result<Int, String> = {
+    in_words(update_all(sqlite_repo(connection), from(ITEMS) |> where(in_list(ITEMS.c.id, ids)), #{ "state": state }))?
     Ok(len(ids))
-})
+}
 
 /// Each item's state by id, for the ids given: what the store says the
 /// reader did, to keep over a fresh fetch.
 share fn item_states(connection: Any, ids: [String]) -> Map<String, StoredState> = {
-    let mut states = #{}
-    for id in ids {
-        let row = unwrap_or(db.query_one(connection, "SELECT state, seen_at FROM items WHERE id = ?", [id]), ())
-        if row != () => { states = map_set(states, id, { state: row.state, seen_at: row.seen_at }) }
-    }
-    states
+    let query = from(ITEMS) |> select([ITEMS.c.id, ITEMS.c.state, ITEMS.c.seen_at]) |> where(in_list(ITEMS.c.id, ids))
+    fold(unwrap_or(all_rows(sqlite_repo(connection), query), []), #{}, (states, row) => map_set(states, row.id, { state: row.state, seen_at: row.seen_at }))
 }
 
 /// Drop what is old and nobody kept: items first seen more than
@@ -265,13 +284,16 @@ share fn item_states(connection: Any, ids: [String]) -> Map<String, StoredState>
 /// `Ok(count dropped)`.
 share fn prune_items(connection: Any, now: Int, keep_days: Int = KEEP_ITEMS_DAYS) -> Result<Int, String> = {
     let cutoff = now - keep_days * SECONDS_A_DAY
-    db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND folder = ? AND seen_at < ?", [RESEARCH_FOLDER, now - KEEP_PAPERS_DAYS * SECONDS_A_DAY])?
-    db.execute(connection, "DELETE FROM items WHERE state != 'saved' AND kind != 'todo' AND seen_at < ? AND time < ?", [cutoff, cutoff])
+    let repo = sqlite_repo(connection)
+    let not_saved = from(ITEMS) |> where(neq(ITEMS.c.state, "saved"))
+    let papers = not_saved |> where(eq(ITEMS.c.folder, RESEARCH_FOLDER)) |> where(lt(ITEMS.c.seen_at, now - KEEP_PAPERS_DAYS * SECONDS_A_DAY))
+    in_words(delete_all(repo, papers))?
+    in_words(delete_all(repo, not_saved |> where(neq(ITEMS.c.kind, "todo")) |> where(lt(ITEMS.c.seen_at, cutoff)) |> where(lt(ITEMS.c.time, cutoff))))
 }
 
 /// What was read for item `id`: its article's text or its discussion,
 /// as `kind` says, kept as `{ value, fetched_at }`, or `()`.
-share fn load_reading(connection: Any, id: String, kind: String) -> StoredReading | () = match db.query_one(connection, "SELECT data, fetched_at FROM readings WHERE id = ? AND kind = ?", [id, kind]) {
+share fn load_reading(connection: Any, id: String, kind: String) -> StoredReading | () = match one(sqlite_repo(connection), from(READINGS) |> where(eq(READINGS.c.id, id)) |> where(eq(READINGS.c.kind, kind))) {
     Ok(row) if row != () => match json.parse(row.data) {
         Ok(value) => { value: value, fetched_at: row.fetched_at },
         _ => (),
@@ -280,42 +302,49 @@ share fn load_reading(connection: Any, id: String, kind: String) -> StoredReadin
 }
 
 /// Keep what was read for item `id`, fetched at `now`.
-share fn save_reading(connection: Any, id: String, kind: String, value: Any, now: Int) -> Result<Int, String> = db.execute(connection,
-    "INSERT INTO readings (id, kind, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(id, kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
-    [id, kind, unwrap(json.stringify(value)), now])
+share fn save_reading(connection: Any, id: String, kind: String, value: Any, now: Int) -> Result<Int, String> =
+    keep_row(connection, READINGS, #{ "id": id, "kind": kind, "data": unwrap(json.stringify(value)), "fetched_at": now }, ["id", "kind"])
 
 /// Drop what was read more than `keep_days` ago, but for what is saved. `Ok(count dropped)`.
-share fn prune_readings(connection: Any, now: Int, keep_days: Int = KEEP_READINGS_DAYS) -> Result<Int, String> =
-    db.execute(connection, "DELETE FROM readings WHERE fetched_at < ? AND id NOT IN (SELECT id FROM items WHERE state = 'saved')", [now - keep_days * SECONDS_A_DAY])
+share fn prune_readings(connection: Any, now: Int, keep_days: Int = KEEP_READINGS_DAYS) -> Result<Int, String> = {
+    let saved = from(ITEMS) |> select([ITEMS.c.id]) |> where(eq(ITEMS.c.state, "saved"))
+    let old = from(READINGS) |> where(lt(READINGS.c.fetched_at, now - keep_days * SECONDS_A_DAY)) |> where(not_(in_subquery(READINGS.c.id, saved)))
+    in_words(delete_all(sqlite_repo(connection), old))
+}
 
 /// The Hacker News lists kept: a map of tab name to `{ ids, fetched_at }`.
 share fn load_lists(connection: Any) -> Map<String, StoredList> = {
-    let rows = unwrap_or(db.query(connection, "SELECT name, ids, fetched_at FROM lists"), [])
+    let rows = unwrap_or(all_rows(sqlite_repo(connection), from(LISTS)), [])
     fold(rows, #{}, (lists, row) => map_set(lists, row.name, { ids: unwrap_or(json.parse(row.ids), []), fetched_at: row.fetched_at }))
 }
 
 /// Keep a list of ids under `name`.
 share fn save_list(connection: Any, name: String, ids: [Int], fetched_at: Int) -> Result<Int, String> =
-    db.execute(connection, "INSERT INTO lists (name, ids, fetched_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET ids = excluded.ids, fetched_at = excluded.fetched_at",
-        [name, unwrap(json.stringify(ids)), fetched_at])
+    keep_row(connection, LISTS, #{ "name": name, "ids": unwrap(json.stringify(ids)), "fetched_at": fetched_at }, ["name"])
 
 /// The feeds followed, in the order they were added.
 share fn load_feeds(connection: Any) -> [StoredFeed] =
-    unwrap_or(db.query(connection, `SELECT ${FEED_COLUMNS} FROM feeds ORDER BY position, url`), [])
+    unwrap_or(all_rows(sqlite_repo(connection), from(FEEDS) |> order_by([asc(FEEDS.c.position), asc(FEEDS.c.url)])), [])
         |> map(feed_from_row)
 
 /// Add or update a feed; one added keeps its place at the end.
-share fn save_feed(connection: Any, feed: StoredFeed) -> Result<Int, String> = db.execute(connection,
-    `INSERT INTO feeds (${FEED_COLUMNS}, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM feeds))
-     ON CONFLICT(url) DO UPDATE SET title = excluded.title, folder = excluded.folder, kind = excluded.kind, etag = excluded.etag,
-     last_modified = excluded.last_modified, fetched_at = excluded.fetched_at, failures = excluded.failures, error = excluded.error, next_at = excluded.next_at`,
-    [feed.url, feed.title, feed.folder, feed.kind, feed.etag, feed.last_modified, feed.fetched_at, feed.failures, feed.error, feed.next_at])
+share fn save_feed(connection: Any, feed: StoredFeed) -> Result<Int, String> = in_words(transaction(sqlite_repo(connection), (inside) => {
+    let last = one(inside, from(FEEDS) |> select([as_alias(max_col(FEEDS.c.position), "position")]))?
+    let fields = #{
+        "url": feed.url, "title": feed.title, "folder": feed.folder, "kind": feed.kind, "etag": feed.etag, "last_modified": feed.last_modified,
+        "fetched_at": feed.fetched_at, "failures": feed.failures, "error": feed.error, "next_at": feed.next_at,
+    }
+    let row = map_set(fields, "position", (last.position ?? 0) + 1)
+    put_row(inside, FEEDS, row, ["url"], filter(map_keys(fields), (name) => name != "url"))?
+    Ok(1)
+}))
 
 /// Stop following a feed; its entries go with it unless saved.
-share fn remove_feed(connection: Any, url: String) -> Result<Int, String> = db.transaction(connection, (inside) => {
-    db.execute(inside, "DELETE FROM feeds WHERE url = ?", [url])?
-    db.execute(inside, "DELETE FROM items WHERE kind IN ('feed', 'headline') AND state != 'saved' AND id LIKE ?", [`feed:${url}#%`])
-})
+share fn remove_feed(connection: Any, url: String) -> Result<Int, String> = in_words(transaction(sqlite_repo(connection), (inside) => {
+    delete_all(inside, from(FEEDS) |> where(eq(FEEDS.c.url, url)))?
+    let entries = from(ITEMS) |> where(in_list(ITEMS.c.kind, ["feed", "headline"])) |> where(neq(ITEMS.c.state, "saved")) |> where(like(ITEMS.c.id, `feed:${url}#%`))
+    delete_all(inside, entries)
+}))
 
 /// A feed record with every field given a value.
 share fn new_stored_feed(fields: Map) -> StoredFeed = {
@@ -325,7 +354,7 @@ share fn new_stored_feed(fields: Map) -> StoredFeed = {
 
 /// The quotes kept: a map of symbol to the quote as it was saved.
 share fn load_quotes(connection: Any) -> Map<String, Quote> = {
-    let rows = unwrap_or(db.query(connection, "SELECT symbol, data FROM quotes"), [])
+    let rows = unwrap_or(all_rows(sqlite_repo(connection), from(QUOTES)), [])
     fold(rows, #{}, (quotes, row) => match json.parse(row.data) {
         Ok(quote) => map_set(quotes, row.symbol, quote),
         Err(_) => quotes,
@@ -333,13 +362,12 @@ share fn load_quotes(connection: Any) -> Map<String, Quote> = {
 }
 
 /// Keep a quote under its symbol.
-share fn save_quote(connection: Any, quote: Quote) -> Result<Int, String> = db.execute(connection,
-    "INSERT INTO quotes (symbol, data, fetched_at) VALUES (?, ?, ?) ON CONFLICT(symbol) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
-    [quote.symbol, unwrap(json.stringify(quote)), quote.fetched_at ?? 0])
+share fn save_quote(connection: Any, quote: Quote) -> Result<Int, String> =
+    keep_row(connection, QUOTES, #{ "symbol": quote.symbol, "data": unwrap(json.stringify(quote)), "fetched_at": quote.fetched_at ?? 0 }, ["symbol"])
 
 /// What is kept of one kind for a symbol's page, or `()`.
 share fn load_market_data(connection: Any, kind: String, symbol: String) -> KeptData | () =
-    match db.query_one(connection, "SELECT data, fetched_at FROM market_data WHERE symbol = ? AND kind = ?", [symbol, kind]) {
+    match one(sqlite_repo(connection), from(MARKET_DATA) |> where(eq(MARKET_DATA.c.symbol, symbol)) |> where(eq(MARKET_DATA.c.kind, kind))) {
         Ok(row) if row != () => match json.parse(row.data) {
             Ok(value) => { kind: kind, symbol: symbol, value: value, fetched_at: row.fetched_at, problem: "" },
             Err(_) => (),
@@ -348,55 +376,58 @@ share fn load_market_data(connection: Any, kind: String, symbol: String) -> Kept
     }
 
 /// Keep what was fetched for a symbol's page, over what was there.
-share fn save_market_data(connection: Any, kept: KeptData) -> Result<Int, String> = db.execute(connection,
-    "INSERT INTO market_data (symbol, kind, data, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(symbol, kind) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
-    [kept.symbol, kept.kind, unwrap(json.stringify(kept.value)), kept.fetched_at])
+share fn save_market_data(connection: Any, kept: KeptData) -> Result<Int, String> =
+    keep_row(connection, MARKET_DATA, #{ "symbol": kept.symbol, "kind": kept.kind, "data": unwrap(json.stringify(kept.value)), "fetched_at": kept.fetched_at }, ["symbol", "kind"])
 
 /// Drop a symbol's data nobody has fetched again in `keep_days`.
 /// `Ok(count dropped)`.
 share fn prune_market_data(connection: Any, now: Int, keep_days: Int = KEEP_MARKET_DATA_DAYS) -> Result<Int, String> =
-    db.execute(connection, "DELETE FROM market_data WHERE fetched_at < ?", [now - keep_days * SECONDS_A_DAY])
+    in_words(delete_all(sqlite_repo(connection), from(MARKET_DATA) |> where(lt(MARKET_DATA.c.fetched_at, now - keep_days * SECONDS_A_DAY))))
 
 /// The to-dos, oldest first.
 share fn load_todos(connection: Any) -> [Todo] =
-    unwrap_or(db.query(connection, `SELECT ${TODO_COLUMNS} FROM todos ORDER BY created_at, id`), [])
+    unwrap_or(all_rows(sqlite_repo(connection), from(TODOS) |> order_by([asc(TODOS.c.created_at), asc(TODOS.c.id)])), [])
         |> map(todo_from_row)
 
 /// Add or replace a to-do.
-share fn save_todo(connection: Any, todo: Todo) -> Result<Int, String> = db.execute(connection,
-    `INSERT INTO todos (${TODO_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title = excluded.title,
-     due = excluded.due, priority = excluded.priority, tags = excluded.tags, created_at = excluded.created_at, done_at = excluded.done_at,
-     link = excluded.link, url = excluded.url, notes = excluded.notes`,
-    [todo.id, todo.title, todo.due, todo.priority, unwrap(json.stringify(todo.tags)), todo.created_at, todo.done_at, todo.link, todo.url, unwrap(json.stringify(todo.notes))])
+share fn save_todo(connection: Any, todo: Todo) -> Result<Int, String> = keep_row(connection, TODOS, #{
+    "id": todo.id, "title": todo.title, "due": todo.due, "priority": todo.priority, "tags": unwrap(json.stringify(todo.tags)),
+    "created_at": todo.created_at, "done_at": todo.done_at, "link": todo.link, "url": todo.url, "notes": unwrap(json.stringify(todo.notes)),
+    "repeat": todo.repeat ?? "",
+}, ["id"])
 
 /// Delete a to-do.
-share fn delete_todo(connection: Any, id: String) -> Result<Int, String> = db.execute(connection, "DELETE FROM todos WHERE id = ?", [id])
+share fn delete_todo(connection: Any, id: String) -> Result<Int, String> =
+    in_words(delete_all(sqlite_repo(connection), from(TODOS) |> where(eq(TODOS.c.id, id))))
 
 /// A setting kept under `key`, read back as the value it was, or `()`.
-share fn load_meta(connection: Any, key: String) -> Any = match db.query_one(connection, "SELECT value FROM meta WHERE key = ?", [key]) {
+share fn load_meta(connection: Any, key: String) -> Any = match one(sqlite_repo(connection), from(META) |> where(eq(META.c.key, key))) {
     Ok(row) if row != () => unwrap_or(json.parse(row.value), ()),
     _ => (),
 }
 
 /// Keep `value` (anything JSON can say) under `key`.
-share fn save_meta(connection: Any, key: String, value: Any) -> Result<Int, String> = db.execute(connection,
-    "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    [key, unwrap(json.stringify(value))])
+share fn save_meta(connection: Any, key: String, value: Any) -> Result<Int, String> =
+    keep_row(connection, META, #{ "key": key, "value": unwrap(json.stringify(value)) }, ["key"])
 
-fn item_row(item: Item) -> [Any] = [item.id, item.kind, item.title, item.url, item.source, item.folder, item.time, item.score, item.comments, item.state, item.seen_at, item.author, item.summary]
+fn item_row(item: Item) -> Map = #{
+    "id": item.id, "kind": item.kind, "title": item.title, "url": item.url, "source": item.source, "folder": item.folder,
+    "time": item.time, "score": item.score, "comments": item.comments, "state": item.state, "seen_at": item.seen_at,
+    "author": item.author, "summary": item.summary,
+}
 
-fn item_from_row(row: Map) -> Item = new_item({
+fn item_from_row(row: Any) -> Item = new_item({
     id: row.id, kind: row.kind, title: row.title, url: row.url, source: row.source, folder: row.folder,
     time: row.time, score: row.score, comments: row.comments, state: row.state, seen_at: row.seen_at,
     author: row.author, summary: row.summary,
 })
 
-fn feed_from_row(row: Map) -> StoredFeed = new_stored_feed({
+fn feed_from_row(row: Any) -> StoredFeed = new_stored_feed({
     url: row.url, title: row.title, folder: row.folder, kind: row.kind, etag: row.etag, last_modified: row.last_modified,
     fetched_at: row.fetched_at, failures: row.failures, error: row.error, next_at: row.next_at,
 })
 
-fn todo_from_row(row: Map) -> Todo = {
+fn todo_from_row(row: Any) -> Todo = {
     id: row.id, title: row.title, due: row.due, priority: row.priority, tags: unwrap_or(json.parse(row.tags), []),
-    created_at: row.created_at, done_at: row.done_at, link: row.link, url: row.url, notes: unwrap_or(json.parse(row.notes), []),
+    created_at: row.created_at, done_at: row.done_at, link: row.link, url: row.url, notes: unwrap_or(json.parse(row.notes), []), repeat: row.repeat,
 }

@@ -1,15 +1,15 @@
 # vendor
 
-ohmen carries its one dependency, Heddle (the terminal UI library it is
-built on), in `vendor/heddle`, so a checkout runs with olang alone: no
-shelf, and no Heddle checkout beside it. `olang.toml` names it as a path
-dependency and `tools/self_contained.sh` (part of `tools/verify.sh`)
-fails if any module comes from anywhere else.
+ohmen carries Heddle, the terminal UI library it is built on, in
+`vendor/heddle`. `olang.toml` names it as a path dependency. Its other
+dependency, orm, comes from https://github.com/open-lang/orm at the commit
+in `olang.lock`, and `otc install` fetches it. `tools/self_contained.sh`
+(part of `tools/verify.sh`) fails if any module comes from anywhere else.
 
 ## Where the copy came from
 
-Repository: Heddle, the library's own git repository
-Commit: 4ab50ab559e030f3c0bbf12794132978347b1951
+Repository: Heddle, the library's own git repository (the 0.2.0 release)
+Commit: cc0a97a6247a776c8e4a025ec0c1f332dbf58621
 
 It is `index.ol`, `test.ol`, `lib/`, `olang.toml`, `olang.lock` and
 `LICENSE` (MIT) at that commit, nothing else. Heddle's tests, docs,

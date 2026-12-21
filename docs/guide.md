@@ -35,8 +35,8 @@ A link is shown once. A feed entry whose link is on the Hacker News list only ap
 
 `0` opens Today, the day on one page with three tabs.
 
-- Brief has the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, your pinned notes and those of the last week, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about and `t` makes a to-do of it.
-- Agenda has everything with a date by week, month or day (`v`): to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one, and `0` again to the Brief.
+- Brief has the rest of today's meetings, the to-dos due, the alerts that went off since yesterday and the ones whose price is within 3%, your list's biggest moves, the week's reports, dividends and economic figures, what your companies filed, your pinned notes and those of the last week, the topics rising today, the top headlines, the best of Hacker News, the new posts of the feeds you starred (`f` in Feeds) and the stories with your watched words. A section with nothing in it is left out. `Enter` opens what a line is about (on a meeting, its video call) and `t` makes a to-do of it. A topic is rising when it has at least 5 mentions today and at least three times its average day of the two weeks before.
+- Agenda has everything with a date by week, month or day (`v`): your calendars' meetings, to-dos, earnings reports and ex-dividend days, SEC filings and economic figures. Report and dividend days to come are estimated from the past ones. `←` and `→` go to the week or month before and after, `0` to this one, and `0` again to the Brief.
 - Weather has the next 24 hours and seven days for the place in the settings, one for each clock in another zone, and any you add with `a` or `:weather Berlin`. A click on the weather in the top bar opens it.
 
 With `layout = "today"` in the settings ohmen opens on it.
@@ -216,14 +216,18 @@ In the reader:
 | `j` `k` | next or previous comment, or a line |
 | `space` `b` | page down, up |
 | `n` `p` | next or previous top-level thread |
+| `J` `K` | next or previous comment that came since you last read the thread |
 | `Enter` | fold or unfold the comment |
 | `c` | switch between the comments and the article |
 | `1` to `9` | open a numbered link |
 | `o` `y` `s` `t` | as in a panel |
+| `ctrl+n` | a note about the story or page |
 | `v` | pick a paragraph to highlight |
 | `[` `]` | back, forward |
 
 A Hacker News link inside an article or a comment opens in the reader, and back returns to where you followed it. The reader's frame shows how far down you are.
+
+A thread you read again marks the comments posted since with `new` after the author, and its row in Hacker News shows how many came (`+12`) in place of the count. ohmen keeps the newest comment of the last 400 threads you read.
 
 ## The Notebook
 
@@ -258,7 +262,7 @@ In a note:
 
 Text is Markdown: headings, quotes, lists and `- [ ]` boxes are lit as you type, and `Enter` in a list starts its next item. `D` opens the day's note, titled with the date, and makes it the first time.
 
-`n` on a symbol's page or a topic starts a note already linked to it. Those notes are in the Notebook with the rest, and a symbol's are marked on its chart.
+`n` on any story, post, headline, symbol or topic starts a note already linked to it, and `ctrl+n` in the reader does the same for the page you're reading. Writing a note about a story saves the story. A story with a note has `✎` on its row, and the reader lists its notes under the title. `:read <address>` opens any web page in the reader, and `:note <address>` opens it with a note about it. Saved (`7` then `]`) has every linked note under Notes, and its Markdown export puts each item's notes under it. Those notes are in the Notebook with the rest, and a symbol's are marked on its chart.
 
 Each note is a `.md` file named after its title, in `~/.local/share/ohmen/notes` or the folder `notes_dir` names. Edit them with any program: ohmen reads a change as it happens. When a file and the note open in ohmen have both changed, both are kept. A deleted note's file goes to `.deleted` in the same folder.
 
@@ -279,7 +283,7 @@ The store keeps an SQLite FTS5 index of trigrams beside its tables, filled by tr
 
 ## System
 
-The System panel on the overview has five lines: the CPU and memory as bars, the network's download and upload, the disks and the battery, and the busiest process. `6` focuses it, and `Enter` or `z` opens the System view (`z` again comes back).
+The System panel on the overview has five lines: the CPU and memory as bars, the network's download and upload, the disks and the battery, and the busiest process. `8` focuses it, and `Enter` or `z` opens the System view (`z` again comes back).
 
 The System view has four tiles across the top, CPU, Memory, Network and Disk, each with its number now and a graph of the last minute that fills from the right. The network's graph has downloads above the middle and uploads below, on one scale, and the disks' has reads above and writes below. The frame's top edge has the uptime, the load and the battery. Under the tiles are the CPU split into user, system and idle (on Linux a bar for each core instead) with the busiest processes, and the memory split into apps, wired, compressed, cached and swap. The rest is the process table: pid, name, user, CPU (with a bar on a wide window), memory, state and when it started, and on Linux its threads. As the window gets shorter the graphs shrink first, then the CPU and memory detail goes, then the graphs, so the table always has rows. A number turns amber or red only past a limit: the CPU past 75% and 90%, memory past 85% and 95%, a process past 50% and 90% of a core.
 
@@ -309,7 +313,8 @@ After `:`:
 | `add feed <url> [folder]` | follow a feed |
 | `watch rust` | mark stories and entries with that word or phrase, and follow it in Topics |
 | `topic Chips: gpu; NVDA AMD` / `topic remove Chips` | follow or drop an industry |
-| `note [title]` | a new note |
+| `note [title]` | a new note; `note <address>`, a note about that web page |
+| `read <address>` | any web page in the reader |
 | `notes` | the Notebook |
 | `saved` | what you saved |
 | `tag later ai` | the tags of the saved item selected |
@@ -334,6 +339,8 @@ A to-do takes its date from the end of what you typed:
 - `someday`
 
 `!1` to `!3` sets the priority and `#word` adds a tag. Each to-do goes into one of three groups: Today, Upcoming or Someday.
+
+A to-do repeats when it ends in `every` and when: `every day`, `every 3 days`, `every weekday`, `every fri`, `every mon thu`, `every 2 weeks`, `every month`, `every month on 1`, `every year`, or `daily`, `weekly`, `monthly` and `yearly`. With no date it is due on its first day from today. Done, it stays done and the next one is made, due on the next day of the repeat after the one it was due; one that was late by more than that is due on the next day from today. `↻` marks it, and `u` takes both back.
 
 `F` on a to-do hides the panels and gives it a timer, 25 minutes unless `focus_minutes` says otherwise, with the to-do's notes under it. `Space` stops the time or goes on, `+` and `-` change it by five minutes, `n` writes a note, `Enter` changes the selected one and `x` deletes it. `d` marks the to-do done. `Esc` goes back to the panels while the time runs on; the status line says how much is left and when it is up.
 
@@ -426,15 +433,24 @@ refresh_minutes = 30
 label = "Local"
 zone = "local"          # or an IANA name, up to three clocks
 
+[[calendars]]           # one for each calendar; none to start with
+name = "Work"
+url = "https://calendar.google.com/calendar/ical/.../basic.ics"
+
 [watch]
 keywords = []
 
 [ui]
 animation = true        # the mark drawn on a start with nothing cached
 prefetch = true         # fetch the article or comments of what you rest on
+notify = true           # desktop notices while ohmen is not in front
 ```
 
 `HEDDLE_REDUCED_MOTION=1` in the environment skips the mark too, as does any program built on Heddle.
+
+A calendar's `url` is its private iCal address: in Google Calendar, the calendar's settings, "Secret address in iCal format"; in Outlook, Settings, Calendar, Shared calendars, Publish a calendar; in iCloud, share the calendar as public. `webcal://` works too. ohmen fetches each one every half hour and lays out its meetings from yesterday to 45 days ahead, repeating ones included, in your zone. They are kept for the next start. A meeting's call link is the first Zoom, Meet, Teams, Webex, Whereby or Jitsi address in it, else its first web address.
+
+With `notify` on, a desktop notice says when an alert goes off, a timer ends, a meeting starts in five minutes, and (once a day, from nine) how many to-dos are due. It uses Notification Center on macOS and `notify-send` elsewhere, and it stays quiet while ohmen is the window in front, if your terminal says when that is.
 
 With `prefetch` on, a story or entry that stays selected for a moment has its article or comments fetched in the background, and so do the first few unread ones after a refresh, so the reader opens at once.
 
@@ -447,6 +463,7 @@ ohmen asks each source directly. There is no account and no server of its own, a
 | Hacker News (Firebase, Algolia for search and threads) | the lists, stories, comments | nothing | every 2 minutes |
 | Publishers' RSS (BBC, NPR, The Guardian, Al Jazeera, Ars Technica, The Verge, TechCrunch, CNBC, ScienceDaily) | Headlines | nothing | every 20 minutes |
 | Your feeds (RSS, Atom, JSON Feed), arXiv and GitHub releases | Feeds | nothing | every 30 minutes |
+| Your calendars (iCal addresses) | meetings on Today | `[[calendars]]` | every 30 minutes |
 | Yahoo Finance | quotes, charts, statements, peers, the day's movers | nothing | quotes every 30 seconds while a market is open, once an hour while it is closed |
 | SEC EDGAR | filings, earnings a share, insiders' trades | nothing for the lists; `sec_contact` to read a document in ohmen | when a symbol's page or Filings needs it |
 | FRED | the days economic figures are due, and the last ones | `fred_key` | every 12 hours |
