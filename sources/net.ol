@@ -5,6 +5,7 @@
 
 use core.schedule { NO_CONNECTION, TIMED_OUT }
 use core.version { VERSION }
+use fetch { FetchError, NetworkError, Timeout, InvalidUrl, format_fetch_error, get as get_request, live_transport, new_client, send, with_retry }
 
 /// A server's answer: its status, its body as text, and its headers (a
 /// map of name to value, or to a list of values).
@@ -16,14 +17,31 @@ share let USER_AGENT = "ohmen/" + VERSION + " (terminal dashboard)"
 /// How long one request may take.
 share let REQUEST_TIMEOUT_MS = 10000
 
-/// A GET over the network, with ohmen's user agent and timeout; `headers`
-/// add to them (a feed's validators).
-share fn web_get(url: String, headers: Map = #{}) -> Result<Response, String> = {
-    let all_headers = map_merge(#{ "user-agent": USER_AGENT }, headers)
-    match http.get(url, { headers: all_headers, timeout_ms: REQUEST_TIMEOUT_MS }) {
+// A request that found no server, or one too busy to answer, is sent
+// once more after a short wait. The schedule has the longer waits.
+let RETRY = { max_retries: 1, base_ms: 400, max_ms: 2000 }
+
+/// A `get` that sends its requests through `transport`, with ohmen's user
+/// agent, its timeout and one retry; `sleep` waits before that.
+share fn getter(transport: Any, sleep: Any = time.sleep) -> (String, Map) -> Result<Response, String> = {
+    let client = new_client({ headers: #{ "user-agent": USER_AGENT }, timeout_ms: REQUEST_TIMEOUT_MS, transport: transport, sleep: sleep }) |> with_retry(RETRY)
+    (url, headers) => match send(client, { ...get_request(url), headers: headers }) {
         Ok(response) => Ok({ status: response.status, body: show(response.body), headers: response.headers }),
-        Err(why) => Err(plain_reason(show(why))),
+        Err(why) => Err(words_of(why)),
     }
+}
+
+let send_out = getter(live_transport)
+
+/// A GET over the network; `headers` add to ohmen's own (a feed's
+/// validators).
+share fn web_get(url: String, headers: Map = #{}) -> Result<Response, String> = send_out(url, headers)
+
+fn words_of(why: FetchError) -> String = match why {
+    Timeout(_) => TIMED_OUT,
+    NetworkError(said) => plain_reason(said),
+    InvalidUrl(said) => plain_reason(said),
+    other => format_fetch_error(other),
 }
 
 /// Why a request failed, in words for a panel: no connection, timed out,

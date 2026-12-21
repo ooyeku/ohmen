@@ -9,3 +9,6 @@ olang = "1.1.3"
 # Heddle copied in at cc0a97a: see vendor/README.md.
 heddle = { path = "vendor/heddle" }
 orm = { github = "open-lang/orm", branch = "main" }
+codec = { github = "open-lang/codec", branch = "main" }
+fetch = { github = "open-lang/fetch", branch = "main" }
+mcp = { github = "open-lang/mcp", branch = "main" }

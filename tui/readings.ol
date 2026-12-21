@@ -11,8 +11,8 @@ use core.store { load_reading, save_reading, load_summary }
 use core.html { html_to_document, html_to_plain_text }
 use core.item { Item }
 use core.hn { hn_id_of }
-use fetch.hacker_news { fetch_discussion }
-use fetch.feeds { fetch_article }
+use sources.hacker_news { fetch_discussion }
+use sources.feeds { fetch_article }
 use tui.model { Boot, Model, Message, Reading, selected_row }
 use tui.common { fetched_value }
 

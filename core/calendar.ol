@@ -1,7 +1,7 @@
 //! calendar: the events of iCalendar (.ics) files, and their meetings
 //! over a stretch of days. A calendar's private address (Google's
 //! "secret address in iCal format", Outlook's "publish a calendar",
-//! Fastmail's or iCloud's shared link) is fetched by fetch/calendars.ol;
+//! Fastmail's or iCloud's shared link) is fetched by sources/calendars.ol;
 //! this reads what came. Repeating events are laid out by their RRULE
 //! (daily, weekly on given days, monthly on a date or the nth weekday,
 //! yearly), less their EXDATEs, with moved ones (RECURRENCE-ID) in

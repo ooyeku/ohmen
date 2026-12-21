@@ -131,8 +131,8 @@ fn split_heading(page: String) -> (String | (), String) = {
 
 fn without_last_end(text: String) -> String = if str.ends_with(text, "\n") => str.substring(text, 0, str.length(text) - 1) else => text
 
-// A moment as 2026-12-18T09:05:00Z.
-fn moment_text(moment: Int) -> String = {
+/// A moment as 2026-12-18T09:05:00Z.
+share fn moment_text(moment: Int) -> String = {
     let fields = local_fields(moment, 0)
     let two = (number) => str.pad_start(to_string(number), 2, "0")
     `${fields.year}-${two(fields.month)}-${two(fields.day)}T${two(fields.hour)}:${two(fields.minute)}:${two(moment % 60)}Z`

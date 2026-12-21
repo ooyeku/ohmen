@@ -1,10 +1,10 @@
-//! fetch/markets: quotes, the weather and the clocks' zones over the
+//! sources/markets: quotes, the weather and the clocks' zones over the
 //! network (or, for zones, the system's own clock).
 
 use core.providers.quotes { Quote, SymbolMatch, YAHOO_PROVIDER, yahoo_search_url, parse_yahoo_search }
 use core.store { save_quote }
 use core.weather { Weather, forecast_url, parse_forecast, FoundPlace, place_search_url, parse_places }
-use fetch.net { Response, body_of }
+use sources.net { Response, body_of }
 
 /// Quotes fetched over a range: those that came, and each failure as
 /// `(symbol, why)`.

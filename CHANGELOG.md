@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### AI agents
+
+- `ohmen mcp connect <agent>` lets an AI agent use ohmen: Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, VS Code and Windsurf are set up for you, and `ohmen mcp config` has the entry for any other. The agent can read the brief, search, read a story, a to-do or a note, add and finish to-dos, start a note and add to one. It can't delete, replace a note's text or change your settings.
+- `[mcp]` in config.toml says what agents may see (`share`) and whether they may write (`access`). A change there applies at once.
+- `ohmen mcp serve` listens on this machine for an agent that needs a URL, and asks it for a token.
+- To-dos added by an agent or by `ohmen add` show in an open ohmen within half a minute.
+
+### Settings and requests
+
+- When several settings are wrong, ohmen names them all at once. The settings are read with [codec](https://github.com/open-lang/codec).
+- A request that fails for a passing reason is tried once more before ohmen says so. Requests go through [fetch](https://github.com/open-lang/fetch).
+
 ### The Notebook
 
 - Notes with a title and Markdown text, each a `.md` file in `~/.local/share/ohmen/notes` (`notes_dir` changes the folder). They are saved as you type.

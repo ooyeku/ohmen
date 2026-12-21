@@ -2,7 +2,7 @@
 //! changes is tui/system_actions.ol; how it is drawn, tui/system_page.ol.
 
 use core.system { Sample, Rate, TreeEntry, Point }
-use fetch.machine { SlowSample, ProcessDetail }
+use sources.machine { SlowSample, ProcessDetail }
 
 /// The graphs show a minute: a point a second while the view or its panel
 /// shows, one every five seconds while they don't, so a graph is never

@@ -9,7 +9,7 @@ use core.company { amount_words }
 use core.item { Item }
 use core.providers.filings { Filing, CompanyFilings, InsiderTrades }
 use core.times { date_words, day_number_to_date, local_day_number }
-use fetch.market_source { INSIDER_SECONDS }
+use sources.market_source { INSIDER_SECONDS }
 use tui.frame { Span }
 use tui.market_chart { page_rows_shown }
 use tui.market_lists { filing_item }

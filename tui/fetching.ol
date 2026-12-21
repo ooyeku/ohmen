@@ -8,9 +8,9 @@ use core.hn { hn_id_of }
 use core.store { save_meta }
 use core.schedule { slot_after_success, slot_after_failure, due_names, slot_with_pace }
 use core.config { Config, config_from_text, wants_weather }
-use fetch.hacker_news { fetch_hn_tab }
-use fetch.feeds { refresh_feeds }
-use fetch.markets { fetch_quotes, fetch_weather, zone_offsets }
+use sources.hacker_news { fetch_hn_tab }
+use sources.feeds { refresh_feeds }
+use sources.markets { fetch_quotes, fetch_weather, zone_offsets }
 use tui.model { Boot, Model, Message, with_rows, panel_key }
 use tui.alerts { check_alerts }
 use tui.meetings { calendars_effects, reminders }

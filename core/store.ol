@@ -253,6 +253,12 @@ share fn load_items_without_summaries(connection: Any, limit: Int = 5000) -> [It
     map(unwrap_or(all_rows(sqlite_repo(connection), query), []), item_from_row)
 }
 
+/// The item with this id, its summary with it, or `()`.
+share fn load_item(connection: Any, id: String) -> Item | () = match one(sqlite_repo(connection), from(ITEMS) |> where(eq(ITEMS.c.id, id))) {
+    Ok(row) if row != () => item_from_row(row),
+    _ => (),
+}
+
 /// One item's summary, or "" when the store has none.
 share fn load_summary(connection: Any, id: String) -> String =
     match one(sqlite_repo(connection), from(ITEMS) |> select([ITEMS.c.summary]) |> where(eq(ITEMS.c.id, id))) {
@@ -383,6 +389,13 @@ share fn save_market_data(connection: Any, kept: KeptData) -> Result<Int, String
 /// `Ok(count dropped)`.
 share fn prune_market_data(connection: Any, now: Int, keep_days: Int = KEEP_MARKET_DATA_DAYS) -> Result<Int, String> =
     in_words(delete_all(sqlite_repo(connection), from(MARKET_DATA) |> where(lt(MARKET_DATA.c.fetched_at, now - keep_days * SECONDS_A_DAY))))
+
+/// A number that is another one once another program has written to the
+/// store: `ohmen add` or an agent, never this connection.
+share fn outside_writes(connection: Any) -> Int = match db.query(connection, "PRAGMA data_version") {
+    Ok(rows) if len(rows) > 0 => rows[0].data_version,
+    _ => 0,
+}
 
 /// The to-dos, oldest first.
 share fn load_todos(connection: Any) -> [Todo] =

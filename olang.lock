@@ -1,6 +1,30 @@
 version = 1
 olang = "1.1.3"
 
+[package.codec]
+version = "0.1.0"
+checksum = "4e792c9ad5bc6182b53d3de61599eb0ea7be20780422c2072a00e31316c17b26"
+dependencies = []
+
+[package.codec.source]
+kind = "shelf"
+shelf = "codec"
+rev = "b6e5ab3a9d307601041e233483133e1e061a3fce"
+github = "open-lang/codec"
+reference = "branch main"
+
+[package.fetch]
+version = "0.1.0"
+checksum = "b12082d8bf79b28f631a9ee757b46426c89b457c700b19b7c8f8af3f13b8f605"
+dependencies = ["codec"]
+
+[package.fetch.source]
+kind = "shelf"
+shelf = "fetch"
+rev = "a4ebc5d636278e83bd87396074e6e27f9b107142"
+github = "open-lang/fetch"
+reference = "branch main"
+
 [package.heddle]
 checksum = "49a1a1b6ace6528f6b2201d1ec9cdf26f4f70a7b428b4e8805c3a6adea679256"
 dependencies = []
@@ -8,6 +32,21 @@ dependencies = []
 [package.heddle.source]
 kind = "path"
 path = "vendor/heddle"
+
+[package.mcp]
+version = "0.1.0"
+checksum = "34c80fed45b2abcf644926e2fa57bea6636290701e63bc92a2c8083963180a5e"
+dependencies = [
+    "codec",
+    "fetch",
+]
+
+[package.mcp.source]
+kind = "shelf"
+shelf = "mcp"
+rev = "010211446be22625f9006c3b42df0c5c3c465dce"
+github = "open-lang/mcp"
+reference = "branch main"
 
 [package.orm]
 version = "0.1.0"

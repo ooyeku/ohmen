@@ -1,4 +1,4 @@
-//! fetch/hacker_news: Hacker News over the network. A tab's list and its stories
+//! sources/hacker_news: Hacker News over the network. A tab's list and its stories
 //! are fetched together (the stories side by side) and written to the
 //! store; a discussion comes whole from Algolia beside the story from
 //! Hacker News (a level at a time from Hacker News when Algolia fails);
@@ -7,7 +7,7 @@
 use core.item { Item }
 use core.hn { Comment, list_url, item_url, thread_url, parse_story_ids, story_from_json, flatten_thread, flatten_algolia_thread, search_url, search_results }
 use core.store { save_items, save_list }
-use fetch.net { Response, body_of }
+use sources.net { Response, body_of }
 
 /// The most comments of one discussion fetched.
 share let MOST_COMMENTS = 500

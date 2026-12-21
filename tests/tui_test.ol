@@ -108,6 +108,7 @@ let STUBS = #{
     "notified": Ok(""),
     // the notes folder is only read and written where a test has one
     "notes.read": "pending",
+    "todos.read": "pending",
     "note.saved": "pending",
 }
 
@@ -1699,7 +1700,7 @@ fn started_failing(failed, boot = #{}) = {
 }
 
 test "with no connection, a timeout or an HTTP error every panel shows the cache and since when, and none is blank" {
-    use fetch.net { plain_reason }
+    use sources.net { plain_reason }
     assert_eq(plain_reason("GET request failed: error sending request for url (https://a.example/x): client error (Connect): dns error: failed to lookup address"), "no connection")
     assert_eq(plain_reason("timed out"), "timed out")
     for (failed, why) in [(Err("no connection"), "no connection"), (Err("timed out"), "timed out"), (Ok({ status: 503, body: "", headers: #{} }), "HTTP 503")] {
@@ -2058,4 +2059,25 @@ test "a topic mentioned far more today than on its usual day is rising on the Br
     assert(str.contains(brief.text(), "6 today, none before"), brief.text())
     let opened = brief |> at_today("topic") |> press("enter") |> settle()
     assert_eq((opened.model().mode, opened.model().topic_name), ("topics", "parser"))
+}
+
+test "to-dos another program writes show as the clock ticks, and u leaves them alone" {
+    use core.store { load_todos, open_store, save_todo }
+    use core.todo { parse_todo }
+    let path = fs.join([os.temp_dir(), `ohmen-todos-${os.pid()}.db`])
+    let (ours, theirs) = (unwrap(open_store(path)), unwrap(open_store(path)))
+    let boot = { ...TEST_BOOT, store: ours, meta: #{ "tour_seen": true } }
+    let titles = (screen) => map(screen.model().todos, (todo) => todo.title)
+    let ticked = (screen) => screen |> send({ tag: "now", result: NOW }) |> settle()
+    let screen = drive(ohmen_program(boot), #{ "size": (120, 40), "effects": #{ ...STUBS, "todos.read": run_task, "stored": run_task, "notes.read": Ok({ notes: [] }) } }) |> settle() |> ticked()
+    let typed = screen |> press(":") |> type("add todo water the plants") |> press("enter") |> settle()
+    unwrap(save_todo(theirs, unwrap(parse_todo("from an agent", 20000, 1700000000000))))
+    // the first tick lets what was just typed reach the store
+    let first_tick = typed |> ticked()
+    assert_eq(titles(first_tick), ["water the plants"])
+    let read = first_tick |> ticked()
+    assert_eq(titles(read), ["from an agent", "water the plants"])
+    assert_eq(titles(read |> press("u") |> settle()), ["from an agent", "water the plants"])
+    assert_eq(len(load_todos(ours)), 2)
+    for ending in ["", "-wal", "-shm"] { if fs.exists(path + ending) => { unwrap(fs.remove_file(path + ending)) } }
 }

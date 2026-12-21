@@ -4,6 +4,8 @@
 //! default, and a value of the wrong kind is named rather than guessed
 //! at. Pure: reading and writing the file is the caller's.
 
+use codec { CodecIssue, decode_value, issues_of, refine, t_bool, t_default, t_enum, t_float, t_int, t_list, t_optional, t_record, t_string, transform }
+
 /// A clock in the top bar: what it is called and its zone (an IANA name,
 /// `America/New_York`, or `local`).
 share type Clock = { label: String, zone: String }
@@ -29,6 +31,7 @@ share type Config = {
     calendars: [CalendarSource],
     watch: { keywords: [String] },
     ui: { animation: Bool, prefetch: Bool, notify: Bool },
+    mcp: { access: String, share: [String], port: Int },
 }
 
 /// The themes ohmen draws in without a palette. Any other name is a
@@ -38,6 +41,13 @@ share let THEMES = ["auto", "ink", "paper", "terminal"]
 
 /// The layouts the dashboard can take.
 share let LAYOUTS = ["overview", "reading", "markets", "focus", "today"]
+
+/// What an agent may do through `ohmen mcp`, the least first.
+share let AGENT_ACCESS = ["off", "read", "write"]
+
+/// What an agent may see: the stories, headlines and feeds; the to-dos;
+/// the notebook; the watchlist and its quotes.
+share let AGENT_PARTS = ["news", "todos", "notes", "markets"]
 
 /// Every view, in the order they start in: the first is 0.
 share let DEFAULT_VIEWS = ["today", "notebook", "todos", "markets", "hn", "headlines", "feeds", "topics", "system"]
@@ -174,6 +184,16 @@ prefetch = true
 # A desktop notice when an alert goes off, a timer ends, a to-do is due
 # or a meeting is about to start, while ohmen is not the window in front.
 notify = true
+
+[mcp]
+# What an AI agent may do once you connect it with ohmen mcp connect.
+# write: read, add and finish to-dos, write notes and add to them.
+# read: only read. off: nothing. A change here applies at once.
+access = \"write\"
+# What agents may see: news, todos, notes, markets.
+share = [\"news\", \"todos\", \"notes\", \"markets\"]
+# The port ohmen mcp serve listens on, for agents that need an address.
+port = 7341
 "
 
 /// The table's columns until others are chosen.
@@ -279,126 +299,96 @@ fn is_setting_line(line: String, key: String) -> Bool = {
 /// The settings with nothing changed.
 share fn default_config() -> Config = unwrap(config_from_text(DEFAULT_CONFIG_TEXT))
 
-/// The settings in `text`, defaults filled in; `Err` names the first
-/// setting that is wrong, or where the TOML does not parse.
+/// The settings in `text`, defaults filled in; `Err` names every setting
+/// that is wrong, or where the TOML does not parse.
 share fn config_from_text(text: String) -> Result<Config, String> = {
     let table = match toml.parse(text) {
         Ok(parsed) => parsed,
         Err(why) => return Err(`config.toml does not parse: ${show(why)}`),
     }
-    let hn = table.hn ?? #{}
-    let feeds = table.feeds ?? #{}
-    let headlines = table.headlines ?? #{}
-    let markets = table.markets ?? #{}
-    let weather = table.weather ?? #{}
-    let watch = table.watch ?? #{}
-    let ui = table.ui ?? #{}
-    let theme = string_setting(table.theme, "theme", "auto")?
-    if !contains(THEMES, theme) && !unwrap_or(re.is_match("^[a-z0-9_-]+$", theme), false) => return Err(`theme is ${theme}: use one of ${str.join(THEMES, ", ")}, or a palette's name`)
-    let layout = string_setting(table.layout, "layout", "overview")?
-    if !contains(LAYOUTS, layout) => return Err(`layout is ${layout}: use one of ${str.join(LAYOUTS, ", ")}`)
-    Ok({
-        theme: theme,
-        layout: layout,
-        views: views_setting(table.views)?,
-        open_command: string_setting(table.open_command, "open_command", "")?,
-        notes_dir: string_setting(table.notes_dir, "notes_dir", "")?,
-        hn: {
-            tabs: string_list_setting(hn.tabs, "hn.tabs", ["top", "best", "new", "ask", "show"])?,
-            stories: whole_setting(hn.stories, "hn.stories", 30, 5, 100)?,
-            refresh_minutes: whole_setting(hn.refresh_minutes, "hn.refresh_minutes", 2, 1, 1440)?,
+    match decode_value(CONFIG, table) {
+        Ok(config) => Ok(config),
+        Err(why) => {
+            let problems = map(issues_of(why), problem_words)
+            Err(if len(problems) == 1 => problems[0] else => `${len(problems)} settings are wrong: ${str.join(problems, "; ")}`)
         },
-        feeds: { refresh_minutes: whole_setting(feeds.refresh_minutes, "feeds.refresh_minutes", 30, 5, 1440)? },
-        headlines: {
-            enabled: bool_setting(headlines.enabled, "headlines.enabled", true)?,
-            stories_a_group: whole_setting(headlines.stories_a_group, "headlines.stories_a_group", 5, 1, 10)?,
-            refresh_minutes: whole_setting(headlines.refresh_minutes, "headlines.refresh_minutes", 20, 5, 1440)?,
-        },
-        markets: {
-            watchlist: string_list_setting(markets.watchlist, "markets.watchlist", [])? |> map(str.to_upper),
-            favourites: string_list_setting(markets.favourites, "markets.favourites", [])? |> map(str.to_upper),
-            columns: string_list_setting(markets.columns, "markets.columns", DEFAULT_TABLE_COLUMNS)?,
-            sec_contact: string_setting(markets.sec_contact, "markets.sec_contact", "")?,
-            fred_key: string_setting(markets.fred_key, "markets.fred_key", "")?,
-            refresh_seconds: whole_setting(markets.refresh_seconds, "markets.refresh_seconds", 30, 15, 3600)?,
-            stale_seconds: whole_setting(markets.stale_seconds, "markets.stale_seconds", 180, 30, 86400)?,
-        },
-        todos: { focus_minutes: whole_setting((table.todos ?? #{}).focus_minutes, "todos.focus_minutes", 25, 1, 240)? },
-        weather: {
-            place: string_setting(weather.place, "weather.place", "")?,
-            latitude: number_setting(weather.latitude, "weather.latitude", 0.0)?,
-            longitude: number_setting(weather.longitude, "weather.longitude", 0.0)?,
-            units: string_setting(weather.units, "weather.units", "celsius")?,
-            refresh_minutes: whole_setting(weather.refresh_minutes, "weather.refresh_minutes", 30, 10, 1440)?,
-        },
-        clocks: clocks_setting(table.clocks)?,
-        calendars: calendars_setting(table.calendars)?,
-        watch: { keywords: string_list_setting(watch.keywords, "watch.keywords", [])? |> map(str.to_lower) },
-        ui: {
-            animation: bool_setting(ui.animation, "ui.animation", true)?,
-            prefetch: bool_setting(ui.prefetch, "ui.prefetch", true)?,
-            notify: bool_setting(ui.notify, "ui.notify", true)?,
-        },
-    })
+    }
 }
 
 /// Does the config ask for weather (a place set)?
 share fn wants_weather(config: Config) -> Bool = config.weather.latitude != 0.0 || config.weather.longitude != 0.0
 
-fn views_setting(value: Any) -> Result<[String], String> = {
-    let views = col.unique(string_list_setting(value, "views", DEFAULT_VIEWS)?)
-    let unknown = filter(views, (name) => !contains(DEFAULT_VIEWS, name))
-    if len(unknown) > 0 => Err(`views has ${unknown[0]}: use ${str.join(DEFAULT_VIEWS, ", ")}`)
-    else if len(views) == 0 => Err("views is empty: one view has to stay")
-    else => Ok(views)
+// ── the settings, each with what it may be ──────────────────────────
+
+// A table of settings, read as a record.
+fn settings(fields: Any) -> Any = t_record(fields, { construct: (found) => { ...found } })
+fn section(fields: Any) -> Any = t_default(settings(fields), #{})
+fn text_or(fallback: String) -> Any = t_default(t_string(), fallback)
+fn texts_or(fallback: [String]) -> Any = t_default(t_list(t_string()), fallback)
+fn whole_or(fallback: Int, least: Int, most: Int) -> Any = t_default(t_int() |> refine((value) => value >= least && value <= most, `must be from ${least} to ${most}`), fallback)
+
+// A clock with no label is called by its zone.
+let CLOCK = settings({ label: t_optional(t_string()), zone: text_or("local") }) |> transform((clock) => { label: clock.label ?? clock.zone, zone: clock.zone })
+let CALENDAR = settings({
+    name: text_or("Calendar"),
+    url: text_or("") |> refine((url) => any(["https://", "http://", "webcal://"], (start) => str.starts_with(url, start)), "must be an https:// or webcal:// address"),
+})
+
+let CONFIG = settings({
+    theme: t_default(t_string({ pattern: "^[a-z0-9_-]+$" }), "auto"),
+    layout: t_default(t_enum(LAYOUTS), "overview"),
+    views: t_default(t_list(t_enum(DEFAULT_VIEWS)), DEFAULT_VIEWS) |> refine((views) => len(views) > 0, "is empty: one view has to stay") |> transform(col.unique),
+    open_command: text_or(""),
+    notes_dir: text_or(""),
+    hn: section({
+        tabs: texts_or(["top", "best", "new", "ask", "show"]),
+        stories: whole_or(30, 5, 100),
+        refresh_minutes: whole_or(2, 1, 1440),
+    }),
+    feeds: section({ refresh_minutes: whole_or(30, 5, 1440) }),
+    headlines: section({
+        enabled: t_default(t_bool(), true),
+        stories_a_group: whole_or(5, 1, 10),
+        refresh_minutes: whole_or(20, 5, 1440),
+    }),
+    markets: section({
+        watchlist: texts_or([]) |> transform((symbols) => map(symbols, str.to_upper)),
+        favourites: texts_or([]) |> transform((symbols) => map(symbols, str.to_upper)),
+        columns: texts_or(DEFAULT_TABLE_COLUMNS),
+        sec_contact: text_or(""),
+        fred_key: text_or(""),
+        refresh_seconds: whole_or(30, 15, 3600),
+        stale_seconds: whole_or(180, 30, 86400),
+    }),
+    todos: section({ focus_minutes: whole_or(25, 1, 240) }),
+    weather: section({
+        place: text_or(""),
+        latitude: t_default(t_float(), 0.0),
+        longitude: t_default(t_float(), 0.0),
+        units: text_or("celsius"),
+        refresh_minutes: whole_or(30, 10, 1440),
+    }),
+    clocks: t_default(t_list(CLOCK), [{ label: "Local", zone: "local" }]) |> transform((clocks) => take(clocks, MOST_CLOCKS)),
+    calendars: t_default(t_list(CALENDAR), []),
+    watch: section({ keywords: texts_or([]) |> transform((words) => map(words, str.to_lower)) }),
+    ui: section({
+        animation: t_default(t_bool(), true),
+        prefetch: t_default(t_bool(), true),
+        notify: t_default(t_bool(), true),
+    }),
+    mcp: section({
+        access: t_default(t_enum(AGENT_ACCESS), "write"),
+        share: t_default(t_list(t_enum(AGENT_PARTS)), AGENT_PARTS),
+        port: whole_or(7341, 1024, 65535),
+    }),
+})
+
+let KIND_WORDS = #{ "String": "text in quotes", "Bool": "true or false", "Int": "a whole number", "Float": "a number", "List": "a list", "Object": "a table" }
+
+// What is wrong with a setting, in the words of the settings file.
+fn problem_words(problem: CodecIssue) -> String = match problem.code {
+    "type" => `${problem.path} must be ${KIND_WORDS[problem.expected] ?? problem.expected}`,
+    "pattern" => `${problem.path} is ${problem.got}: use one of ${str.join(THEMES, ", ")}, or a palette's name`,
+    "enum" => `${problem.path} is ${problem.got}: use one of ${str.join(unwrap_or(json.parse(problem.expected), []), ", ")}`,
+    _ => `${problem.path} ${problem.message}`,
 }
-
-fn clocks_setting(value: Any) -> Result<[Clock], String> = {
-    if value == () => return Ok([{ label: "Local", zone: "local" }])
-    if typeof(value) != "List" => return Err("clocks must be [[clocks]] tables with a label and a zone")
-    let mut clocks = []
-    for (index, entry) in enumerate(take(value, MOST_CLOCKS)) {
-        let zone = string_setting(entry.zone, `clocks[${index}].zone`, "local")?
-        let label = string_setting(entry.label, `clocks[${index}].label`, zone)?
-        clocks = clocks + [{ label: label, zone: zone }]
-    }
-    Ok(clocks)
-}
-
-fn calendars_setting(value: Any) -> Result<[CalendarSource], String> = {
-    if value == () => return Ok([])
-    if typeof(value) != "List" => return Err("calendars must be [[calendars]] tables with a name and a url")
-    let mut calendars = []
-    for (index, entry) in enumerate(value) {
-        let url = string_setting(entry.url, `calendars[${index}].url`, "")?
-        if !str.starts_with(url, "https://") && !str.starts_with(url, "http://") && !str.starts_with(url, "webcal://") => return Err(`calendars[${index}].url must be an https:// or webcal:// address`)
-        calendars = calendars + [{ name: string_setting(entry.name, `calendars[${index}].name`, "Calendar")?, url: url }]
-    }
-    Ok(calendars)
-}
-
-fn string_setting(value: Any, name: String, fallback: String) -> Result<String, String> =
-    if value == () => Ok(fallback)
-    else if typeof(value) == "String" => Ok(value)
-    else => Err(`${name} must be text in quotes`)
-
-fn bool_setting(value: Any, name: String, fallback: Bool) -> Result<Bool, String> =
-    if value == () => Ok(fallback)
-    else if typeof(value) == "Bool" => Ok(value)
-    else => Err(`${name} must be true or false`)
-
-fn number_setting(value: Any, name: String, fallback: Float) -> Result<Float, String> =
-    if value == () => Ok(fallback)
-    else if typeof(value) == "Int" || typeof(value) == "Float" => Ok(to_float(value))
-    else => Err(`${name} must be a number`)
-
-fn whole_setting(value: Any, name: String, fallback: Int, least: Int, most: Int) -> Result<Int, String> =
-    if value == () => Ok(fallback)
-    else if typeof(value) != "Int" => Err(`${name} must be a whole number`)
-    else if value < least || value > most => Err(`${name} must be from ${least} to ${most}`)
-    else => Ok(value)
-
-fn string_list_setting(value: Any, name: String, fallback: [String]) -> Result<[String], String> =
-    if value == () => Ok(fallback)
-    else if typeof(value) == "List" && all(value, (entry) => typeof(entry) == "String") => Ok(value)
-    else => Err(`${name} must be a list of text in quotes`)

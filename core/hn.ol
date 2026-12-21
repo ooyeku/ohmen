@@ -1,7 +1,7 @@
 //! hn: Hacker News as Items. Stories come from the Firebase API (one
 //! list of ids per tab, then one item per id), searches from Algolia,
 //! and a story's discussion is a tree of comments flattened for the
-//! reader, with branches folded away. Pure: the fetching is fetch/hn.ol's.
+//! reader, with branches folded away. Pure: the fetching is sources/hacker_news.ol's.
 
 use core.item { new_item, Item, domain_of, age_words }
 use core.html { html_to_document, wrap_words }

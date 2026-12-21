@@ -13,7 +13,7 @@ use core.config { Config, Clock, wants_weather, config_text_updated }
 use core.interests { InterestChoice, interest_choices, interest_changes }
 use core.store { save_feed, remove_feed, new_stored_feed, save_meta }
 use core.weather { FoundPlace }
-use fetch.markets { fetch_symbol_search, fetch_places }
+use sources.markets { fetch_symbol_search, fetch_places }
 use tui.common { store_effect, fetched_value }
 use tui.gallery { theme_entries }
 use tui.model { Boot, Model, Message, home_key, with_rows }

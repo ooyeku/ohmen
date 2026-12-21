@@ -1,7 +1,7 @@
 //! system: what the machine is doing, read from the text macOS's and
 //! Linux's own tools and files give (ps, vm_stat, sysctl, iostat,
 //! netstat, pmset, df; /proc and /sys), and the rates worked out from two
-//! samples a second apart. Pure: fetch/system.ol runs the tools.
+//! samples a second apart. Pure: sources/machine.ol runs the tools.
 
 /// A process as ps lists it. `threads` is 0 where ps doesn't say (macOS),
 /// `started` seconds since the epoch.

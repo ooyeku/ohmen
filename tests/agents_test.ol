@@ -1,0 +1,252 @@
+//! agents: what an AI agent can see and do through `ohmen mcp`, what it
+//! is refused, and how an agent is set up. Everything is in a folder of
+//! its own: no agent's real settings and no real store is touched.
+
+use agents.command { read_arguments, run_agent_command }
+use agents.connect { connect_agent, json_with_entry, known_agents, shell_word, toml_with_entry }
+use agents.rules { NO_LIMITS, check_rules, narrowed, rules_now }
+use agents.server { agent_server, guarded_handler, owner_token, token_path }
+use agents.tools { plain }
+use core.config { AGENT_PARTS }
+use core.item { new_item }
+use core.store { load_todos, open_store, save_items, save_reading }
+use mcp { call_tool, connect_memory, connect_stdio, close_client, list_tools, read_resource, MCP_VERSIONS_LEGACY }
+
+let HOME = fs.join([os.temp_dir(), `ohmen-agents-${os.pid()}`])
+
+// `check` with ohmen's home in a folder of its own and `settings` as its
+// [mcp] section (`()` for no settings file).
+fn with_home(name: String, settings: String | (), check: (String) -> Any) = {
+    let home = fs.join([HOME, name])
+    if fs.exists(home) => { unwrap(fs.remove_dir_all(home)) }
+    unwrap(fs.create_dir_all(home))
+    if settings != () => { unwrap(fs.write_file(fs.join([home, "config.toml"]), "[mcp]\n" + settings + "\n")) }
+    let before = unwrap_or(os.get_env("OHMEN_HOME"), "")
+    os.set_env("OHMEN_HOME", home)
+    let outcome = attempt(() => check(home))
+    os.set_env("OHMEN_HOME", before)
+    unwrap(fs.remove_dir_all(home))
+    unwrap(outcome)
+}
+
+fn settings_text(home: String, text: String) = unwrap(fs.write_file(fs.join([home, "config.toml"]), "[mcp]\n" + text + "\n"))
+fn names_of(client) = map(unwrap(list_tools(client)), (tool) => tool.name)
+fn asked(client, name, args) = unwrap(call_tool(client, name, args))
+fn said(answer) = answer.content[0].text
+
+test "the settings decide, and a command line only takes away" {
+    let read_only = { access: "read", share: ["todos", "notes"] }
+    assert_eq(narrowed(read_only, NO_LIMITS), read_only)
+    assert_eq(narrowed({ access: "write", share: AGENT_PARTS }, { access: "read", share: ["news"] }), { access: "read", share: ["news"] })
+    assert_eq(narrowed({ access: "off", share: [] }, NO_LIMITS), { access: "off", share: [] })
+    assert(is_ok(check_rules(read_only, ["notes"], false)))
+    assert(is_err(check_rules(read_only, ["notes"], true)))
+    assert(is_err(check_rules(read_only, ["news"], false)))
+    assert(is_err(check_rules({ access: "off", share: AGENT_PARTS }, ["news"], false)))
+}
+
+test "a settings file with a mistake shuts agents out, and names no setting" {
+    with_home("wrong", "access = \"all\"", (home) => {
+        let why = match rules_now(NO_LIMITS) { Err(words) => words, Ok(_) => "" }
+        assert(str.contains(why, "mistake") && !str.contains(why, "access"), why)
+    })
+}
+
+test "an agent adds, lists and finishes to-dos" {
+    with_home("todos", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let added = asked(client, "add_todo", #{ "text": "call Ada tomorrow !high #work" }).structuredContent.added
+        assert_eq((added.title, added.priority, added.tags), ("call Ada", "high", ["work"]))
+        asked(client, "add_todo", #{ "text": "water plants every day" })
+        assert_eq(asked(client, "list_todos", #{}).structuredContent.count, 2)
+        assert(!(asked(client, "finish_todo", #{ "id": added.id }).isError ?? false))
+        assert(asked(client, "finish_todo", #{ "id": added.id }).isError)
+        assert(asked(client, "finish_todo", #{ "id": "todo:none" }).isError)
+        assert_eq(map(asked(client, "list_todos", #{ "which": "done" }).structuredContent.todos, (todo) => todo.title), ["call Ada"])
+        let daily = asked(client, "list_todos", #{}).structuredContent.todos[0]
+        assert(asked(client, "finish_todo", #{ "id": daily.id }).structuredContent.comes_back_on != ())
+        assert_eq(len(load_todos(store)), 3)
+    })
+}
+
+test "an agent writes a note and adds to it, inside the notes folder, and can't replace it" {
+    with_home("notes", (), (home) => {
+        let client = connect_memory(agent_server(unwrap(open_store(":memory:")), NO_LIMITS))
+        let note = asked(client, "write_note", #{ "title": "../../escape", "text": "one\u{202E}\u{0007}" }).structuredContent
+        assert_eq(note.file, "escape.md")
+        assert_eq(asked(client, "add_to_note", #{ "id": note.id, "text": "two" }).structuredContent.added, 3)
+        assert_eq(asked(client, "read_note", #{ "id": note.id }).structuredContent.text, "one\n\ntwo")
+        assert(asked(client, "read_note", #{ "id": "../config.toml" }).isError)
+        assert(asked(client, "add_to_note", #{ "id": note.id, "text": str.repeat("x", 100001) }).isError)
+        assert_eq(map(unwrap(fs.list_dir(home)), fs.basename), ["notes"])
+    })
+}
+
+test "a story is read from what is kept, a part at a time, marked as a stranger's words" {
+    with_home("story", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        unwrap(save_items(store, [new_item({ id: "hn:1", kind: "hn", title: "Pencils", url: "https://example.com/p", source: "hn", time: 1700000000, seen_at: 1700000000 })]))
+        unwrap(save_reading(store, "hn:1", "article", { document: { blocks: [{ kind: "paragraph", text: str.repeat("a", 20005), depth: 0 }], links: [] } }, 1700000000))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let found = asked(client, "search", #{ "query": "pencils" }).structuredContent
+        assert_eq(map(found.results, (each) => (each.kind, each.id)), [("story", "hn:1")])
+        let page = asked(client, "read_item", #{ "id": "hn:1" }).structuredContent
+        assert_eq((str.length(page.text), page.next_from, page.text_is), (20000, 20000, "the article"))
+        assert(str.contains(page.about, "strangers"))
+        let rest = asked(client, "read_item", #{ "id": "hn:1", "from": page.next_from }).structuredContent
+        assert_eq((rest.text, rest.next_from), ("aaaaa", ()))
+    })
+}
+
+test "what is not shared is not offered, not found and not in the brief" {
+    with_home("share", "share = [\"news\"]", (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        assert_eq(names_of(client), ["brief", "search", "read_item"])
+        assert_eq(asked(client, "brief", #{}).structuredContent.todos_today, ())
+        assert_eq(asked(client, "search", #{ "query": "any", "kind": "todo" }).structuredContent.results, [])
+        assert(is_err(read_resource(client, "ohmen://todos")))
+    })
+}
+
+test "read only offers no change, and a change of the settings holds at once" {
+    with_home("rules", "access = \"write\"", (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let limited = connect_memory(agent_server(store, { ...NO_LIMITS, access: "read" }))
+        assert(!any(names_of(limited), (name) => contains(["add_todo", "finish_todo", "write_note", "add_to_note"], name)))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        asked(client, "add_todo", #{ "text": "one" })
+        settings_text(home, "access = \"read\"")
+        assert(str.contains(said(asked(client, "add_todo", #{ "text": "two" })), "change nothing"))
+        settings_text(home, "access = \"off\"")
+        assert(asked(client, "list_todos", #{}).isError)
+        assert_eq(len(load_todos(store)), 1)
+    })
+}
+
+test "an agent that goes round in circles is stopped" {
+    with_home("circles", (), (home) => {
+        let store = unwrap(open_store(":memory:"))
+        let client = connect_memory(agent_server(store, NO_LIMITS))
+        let answers = map(0..32, (index) => asked(client, "add_todo", #{ "text": `number ${index}` }).isError ?? false)
+        assert_eq((len(filter(answers, (failed) => failed)), len(load_todos(store))), (2, 30))
+    })
+}
+
+test "characters nobody sees are taken out" {
+    assert_eq(plain("a\u{0000}b\u{001B}[31mc\u{202E}d\u{2066}e\u{E0041}f\tg\nh"), "ab[31mcdef\tg\nh")
+    assert_eq(plain("naïve 👩‍👩‍👧 — ok"), "naïve 👩‍👩‍👧 — ok")
+}
+
+test "every tool says plainly what it takes and does" {
+    with_home("schemas", (), (home) => {
+        for tool in unwrap(list_tools(connect_memory(agent_server(unwrap(open_store(":memory:")), NO_LIMITS)))) {
+            assert_eq(tool.inputSchema.type, "object")
+            assert(unwrap(re.is_match("^[a-z_]{1,40}$", tool.name)), tool.name)
+            assert(tool.annotations.readOnlyHint != () && tool.annotations.destructiveHint == false, tool.name)
+            for name in map_keys(tool.inputSchema.properties) {
+                let field = map_get(tool.inputSchema.properties, name)
+                assert(contains(["string", "integer"], field.type) && field.description != (), `${tool.name}.${name}`)
+            }
+        }
+    })
+}
+
+// ── the program itself ──────────────────────────────────────────────
+
+fn initialized(server, version) = {
+    let answer = guarded_handler(server, 7341, "secret")(request_of("secret", "localhost:7341", #{ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": #{ "protocolVersion": version, "capabilities": #{}, "clientInfo": #{ "name": "t", "version": "1" } } }))
+    unwrap(json.parse(answer.body)).result
+}
+
+fn request_of(token, host, message) = {
+    method: "POST", path: "/mcp", query: #{}, body: unwrap(json.stringify(message)),
+    headers: #{ "host": host, "authorization": "Bearer " + token, "content-type": "application/json", "accept": "application/json, text/event-stream" },
+}
+
+test "ohmen mcp answers over its input and output, in every revision an agent may ask for" {
+    with_home("stdio", (), (home) => {
+        for version in MCP_VERSIONS_LEGACY {
+            let answer = initialized(agent_server(unwrap(open_store(":memory:")), NO_LIMITS), version)
+            assert_eq(answer.protocolVersion, version)
+        }
+        let client = unwrap(connect_stdio([unwrap(os.exe_path()), unwrap(fs.real_path("main.ol")), "mcp", "--share", "todos"]))
+        assert_eq(names_of(client), ["brief", "search", "list_todos", "add_todo", "finish_todo"])
+        assert_eq(asked(client, "add_todo", #{ "text": "from outside" }).structuredContent.added.title, "from outside")
+        close_client(client)
+    })
+}
+
+test "the address answers this machine and the token only" {
+    with_home("address", (), (home) => {
+        let handler = guarded_handler(agent_server(unwrap(open_store(":memory:")), NO_LIMITS), 7341, "secret")
+        let ping = #{ "jsonrpc": "2.0", "id": 1, "method": "ping" }
+        assert_eq(handler(request_of("secret", "evil.test:7341", ping)).status, 403)
+        assert_eq(handler(request_of("wrong", "localhost:7341", ping)).status, 401)
+        let foreign = request_of("secret", "localhost:7341", ping)
+        assert_eq(handler({ ...foreign, headers: map_set(foreign.headers, "origin", "https://evil.test") }).status, 403)
+        assert_eq(handler({ ...foreign, headers: map_remove(foreign.headers, "authorization") }).status, 401)
+    })
+}
+
+test "the token is kept in a file only its owner reads, until a new one is asked for" {
+    with_home("token", (), (home) => {
+        let token = unwrap(owner_token())
+        assert_eq(str.length(token), 64)
+        assert_eq(unwrap(owner_token()), token)
+        assert(str.starts_with(unwrap(os.exec(["ls", "-l", token_path()])).stdout, "-rw-------"))
+        assert(unwrap(owner_token(true)) != token)
+    })
+}
+
+// ── setting up an agent ─────────────────────────────────────────────
+
+let START = { program: "/opt/ohmen", arguments: ["mcp"], environment: #{ "OHMEN_HOME": "/a b" } }
+
+fn agent_named(home, name) = first(filter(known_agents(home), (agent) => agent.name == name))
+
+test "an agent's JSON settings keep everything else, and a copy" {
+    with_home("json", (), (home) => {
+        let agent = agent_named(home, "cursor")
+        assert_eq(connect_agent(agent, START, 7341, false)[0], 1)
+        assert(!fs.exists(agent.file))
+        unwrap(fs.create_dir_all(fs.dirname(agent.file)))
+        let before = "{\"theme\": \"dark\", \"mcpServers\": {\"other\": {\"command\": \"x\"}}}"
+        unwrap(fs.write_file(agent.file, before))
+        assert_eq(connect_agent(agent, START, 7341, true)[0], 0)
+        assert_eq(unwrap(fs.read_file(agent.file)), before)
+        assert_eq(connect_agent(agent, START, 7341, false)[0], 0)
+        let after = unwrap(json.parse(unwrap(fs.read_file(agent.file))))
+        assert_eq((after.theme, after.mcpServers.other.command, after.mcpServers.ohmen.command, after.mcpServers.ohmen.env.OHMEN_HOME), ("dark", "x", "/opt/ohmen", "/a b"))
+        assert_eq(unwrap(fs.read_file(agent.file + ".before-ohmen")), before)
+    })
+    assert(is_err(json_with_entry("// mine\n{}", "mcpServers", #{})))
+    assert(is_err(json_with_entry("[1]", "mcpServers", #{})))
+}
+
+test "Codex's settings keep their words, and one entry of ohmen's" {
+    let before = "# mine\nmodel = \"x\"\n\n[mcp_servers.ohmen]\ncommand = \"old\"\n\n[mcp_servers.ohmen.env]\nA = \"b\"\n\n[mcp_servers.other]\ncommand = \"y\" # kept\n"
+    let after = unwrap(toml_with_entry(before, "mcp_servers", START))
+    assert(str.starts_with(after, "# mine\nmodel = \"x\"\n\n[mcp_servers.other]\ncommand = \"y\" # kept\n"), after)
+    let read = unwrap(toml.parse(after)).mcp_servers
+    assert_eq((read.ohmen.command, read.ohmen.args, read.ohmen.env), ("/opt/ohmen", ["mcp"], { OHMEN_HOME: "/a b" }))
+    assert_eq(unwrap(toml_with_entry(after, "mcp_servers", START)), after)
+    assert(is_err(toml_with_entry("a = ", "mcp_servers", START)))
+}
+
+test "every agent's way is shown without changing anything" {
+    for agent in known_agents("/nowhere") {
+        let (code, words) = connect_agent(agent, START, 7341, true)
+        assert_eq(code, 0)
+        assert(str.contains(words, if agent.name == "joule" => "http://localhost:7341/mcp" else => "/opt/ohmen"), words)
+    }
+    assert_eq(map(["plain", "a b", "it's"], shell_word), ["plain", "'a b'", "'it'\\''s'"])
+}
+
+test "the command line's words are read, and an unknown one is refused" {
+    assert_eq(unwrap(read_arguments(["connect", "codex", "--read-only", "--share", "notes,todos"])).limits, { access: "read", share: ["todos", "notes"] })
+    assert(is_err(read_arguments(["--share", "all"])))
+    assert(is_err(read_arguments(["--write"])))
+    assert_eq(run_agent_command(["connect", "nobody"])[0], 2)
+}

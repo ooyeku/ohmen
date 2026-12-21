@@ -11,7 +11,7 @@ use tui.settings { settings_effect }
 use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.store { save_meta }
 use core.config { config_text_with_list }
-use fetch.markets { fetch_symbol_search }
+use sources.markets { fetch_symbol_search }
 use tui.model { Boot, Model, Message, with_rows, selected_row, market_row }
 use tui.common { with_undo, with_notice, store_effect, fetched_value }
 use tui.fetching { quotes_effect }

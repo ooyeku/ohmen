@@ -9,7 +9,7 @@ use heddle { task, focus, after, input_state, input_edit, input_value }
 use core.factors { index_for, sector_fund, factor_name }
 use core.market_data { index_at }
 use core.providers.quotes { Quote }
-use fetch.markets { fetch_symbol_search }
+use sources.markets { fetch_symbol_search }
 use tui.chart_drawing { ChartLine, range_start }
 use tui.common { with_notice, fetched_value }
 use tui.market_needs { with_view }

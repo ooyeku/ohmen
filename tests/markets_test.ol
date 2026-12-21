@@ -348,7 +348,7 @@ use core.overview { parse_movers }
 use core.providers.filings { NO_TRADES, parse_filings, with_insider_report }
 use core.providers.releases { parse_release_days, parse_last_reading, MAIN_RELEASES }
 use core.screens { parse_screen, meets_screen }
-use fetch.net { with_access }
+use sources.net { with_access }
 
 test "a company's filings are listed in plain words, its insiders' reports apart" {
     let filed = unwrap(parse_filings(fixture("sec_filings_crm.json"), "0001108524"))

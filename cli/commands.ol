@@ -22,6 +22,7 @@ share let USAGE_TEXT = "ohmen: an always-open terminal dashboard
   ohmen add \"<to-do>\"            add a to-do: ship it fri !high #work
   ohmen import <feeds.opml>      follow the feeds in an OPML file
   ohmen export                   the feeds followed, as OPML
+  ohmen mcp                      let an AI agent use ohmen: ohmen mcp help
   ohmen --json                   the cache's dashboard as JSON
   ohmen help                     this
   ohmen --version                the version
@@ -37,7 +38,7 @@ let BRIEF_STORIES = 5
 let BRIEF_ENTRIES = 5
 
 /// A group's top headline in the brief, and how many sources carry it.
-share type BriefHeadline = { group: String, title: String, url: String, sources: Int }
+share type BriefHeadline = { id: String, group: String, title: String, url: String, sources: Int }
 
 /// What changed since yesterday: the day's best stories, each group's
 /// top headline, the newest feed entries (and how many came), the
@@ -87,7 +88,7 @@ share fn brief_of(boot: Boot) -> Brief = {
         stories: stories,
         headlines: map(headlines_by_group(headlines, now, 1), (grouped) => {
             let story = grouped.stories[0]
-            { group: grouped.group, title: story.lead.title, url: story.lead.url, sources: len(story.sources) }
+            { id: story.lead.id, group: grouped.group, title: story.lead.title, url: story.lead.url, sources: len(story.sources) }
         }),
         new_entries: len(entries),
         entries: take(entries, BRIEF_ENTRIES),
@@ -127,19 +128,18 @@ share fn brief_text(boot: Boot) -> String = {
 }
 
 /// The brief as JSON, for scripts.
-share fn brief_json(boot: Boot) -> String = {
-    let brief = brief_of(boot)
-    let shaped = {
-        at: brief.at,
-        stories: map(brief.stories, (story) => { title: story.title, url: story.url, score: story.score, comments: story.comments, source: story.source }),
-        headlines: brief.headlines,
-        new_entries: brief.new_entries,
-        entries: map(brief.entries, (entry) => { title: entry.title, url: entry.url, source: entry.source, time: entry.time }),
-        quotes: map(brief.quotes, (quote) => { symbol: quote.symbol, price: quote.price, change_percent: quote.change_percent, market_state: quote.market_state, as_of: quote.quote_time }),
-        todos_today: map(brief.todos_today, (todo) => { title: todo.title, due: todo.due, priority: todo.priority, tags: todo.tags }),
-        overdue: brief.overdue,
-    }
-    unwrap(json.prettify(unwrap(json.stringify(shaped)))) + "\n"
+share fn brief_json(boot: Boot) -> String = unwrap(json.prettify(unwrap(json.stringify(brief_shape(brief_of(boot)))))) + "\n"
+
+/// The brief with the fields a script or an agent reads.
+share fn brief_shape(brief: Brief) -> Map = #{
+    "at": brief.at,
+    "stories": map(brief.stories, (story) => { id: story.id, title: story.title, url: story.url, score: story.score, comments: story.comments, source: story.source }),
+    "headlines": brief.headlines,
+    "new_entries": brief.new_entries,
+    "entries": map(brief.entries, (entry) => { id: entry.id, title: entry.title, url: entry.url, source: entry.source, time: entry.time }),
+    "quotes": map(brief.quotes, (quote) => { symbol: quote.symbol, price: quote.price, change_percent: quote.change_percent, market_state: quote.market_state, as_of: quote.quote_time }),
+    "todos_today": map(brief.todos_today, (todo) => { id: todo.id, title: todo.title, due: todo.due, priority: todo.priority, tags: todo.tags }),
+    "overdue": brief.overdue,
 }
 
 fn headline_line(headline: BriefHeadline) -> String = {

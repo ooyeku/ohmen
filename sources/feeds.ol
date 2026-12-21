@@ -1,4 +1,4 @@
-//! fetch/feeds: feeds over the network. Each is asked with its ETag and
+//! sources/feeds: feeds over the network. Each is asked with its ETag and
 //! Last-Modified, so a feed that has not changed answers 304 and costs
 //! nothing; the feeds due are fetched side by side; each answer, good or
 //! bad, is written to the store with when the feed may run again.
@@ -9,7 +9,7 @@ use core.store { StoredFeed, save_feed, save_items }
 use core.schedule { slot_after_success, slot_after_failure }
 use core.html { Document, html_to_document }
 use core.xml { elements_named }
-use fetch.net { Response, body_of }
+use sources.net { Response, body_of }
 
 let NOT_MODIFIED = 304
 // arXiv asks for this long between two searches.

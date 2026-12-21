@@ -26,8 +26,8 @@ use core.item { Item }
 use core.todo { parse_todo, todo_toggled, todo_to_typed, todo_from_item, todos_after_done }
 use core.times { date_words }
 use core.providers.quotes { parse_alert, alert_words }
-use fetch.hacker_news { fetch_hn_search }
-use fetch.feeds { refresh_feeds }
+use sources.hacker_news { fetch_hn_search }
+use sources.feeds { refresh_feeds }
 use tui.model { Boot, Model, Message, Row, PANELS, new_model, with_rows, selected_row, selected_item, with_selection_moved, with_selected_index, panel_key, panel_of_key, feed_folders, home_key, is_page, market_row }
 use tui.view { draw_ohmen, reader_body_rows, panel_title, panel_tab_entries, LEAST_SIZE }
 use tui.frame { TITLE_COLUMN, framed_row_width }
@@ -47,13 +47,14 @@ use tui.market_filings { move_in_filings, selected_filing }
 use tui.market_lists { pick_market_tab, step_market_tab, with_market_rows, sort_table, reverse_table, columns_command, choose_columns, change_screens, filing_item, with_filing_known, is_readable_filing, browse_filing }
 use tui.market_table { column_at, is_table_shown }
 use core.providers.filings { Filing }
-use fetch.net { with_access }
+use sources.net { with_access }
 use tui.market_page { page_title, with_tab_lines }
 use tui.help { focus_under, open_help, pick_help_tab, step_help_tab, step_help_page, with_help_pages, close_help, pick_help_view }
 use tui.market_export { export_page, on_exported }
 use tui.market_notes { start_symbol_note, selected_note, move_in_notes }
 use tui.meetings { on_calendars_fetched }
 use tui.story_notes { open_note_about, open_quick_note_here, with_noted_story_kept }
+use tui.todo_look { look_at_todos, on_todos_read }
 use tui.notebook { open_notebook, open_note, start_note, open_day_note, open_quick_note, close_quick_note, close_note, with_no_quick, with_editor_left, with_editors_fitted, edit_title, edit_body, go_to_part, other_part, on_note_focused, click_note, drag_note, scroll_note, pin_note, delete_note_with_id, restore_note, copy_note, text_in_selection, url_in_hand, note_in_hand, selected_note_of, toggle_link, save_typed, on_note_saved, on_notes_read, look_at_folder, quit_with_notes, problem_at_quit }
 use core.note_files { notes_folder }
 use core.notes { link_parts }
@@ -69,7 +70,7 @@ use tui.tour { open_tour, next_card, previous_card, close_tour }
 use tui.system_actions { with_filter_applied, on_system_tick, on_system_sampled, on_iostat_line, on_system_slow, move_process_selection, shown_processes, selected_index, with_selected_at, sort_processes, toggle_tree, open_process_detail, on_process_detail, ask_to_stop, send_stop, on_signalled, close_system_dialog }
 use tui.system_page { table_rows, rows_above_table, sort_at_column, has_threads }
 use tui.plan { panel_sizes, list_rows_in }
-use fetch.machine { IOSTAT_ARGV, is_macos }
+use sources.machine { IOSTAT_ARGV, is_macos }
 use heddle { stream, message_of }
 use tui.gallery { open_gallery, move_in_gallery, choose_theme, close_gallery, set_theme }
 use tui.find { open_find, close_find, edit_find, on_found, move_in_find, open_found, narrow_to_panel }
@@ -114,7 +115,7 @@ let HANDLED_TAGS = [
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
-    "topics.texts", "alerts.missed", "tick", "now", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched", "calendars.fetched", "notified",
+    "topics.texts", "alerts.missed", "tick", "now", "todos.read", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched", "calendars.fetched", "notified",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
@@ -570,8 +571,10 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
         let (timed, timer_effects) = with_time_passed(model, message.result)
         let (clocked, effects) = on_clock(boot, timed, message.result)
         let (looking, look_effects) = look_at_folder(boot, clocked)
-        (looking, timer_effects + effects + look_effects)
+        let (watching, todo_effects) = look_at_todos(boot, looking)
+        (watching, timer_effects + effects + look_effects + todo_effects)
     },
+    "todos.read" => on_todos_read(model, message),
     "hn.fetched" => on_hn_fetched(boot, model, message),
     "feeds.fetched" => on_feeds_fetched(model, message),
     "quotes.fetched" => on_quotes_fetched(boot, model, message),

@@ -269,6 +269,10 @@ share type Model = {
     // the card of the tour on screen, or `()`
     tour: Int | (),
     todos: [Todo],
+    // the to-dos as the clock last ticked, and the store's
+    // `outside_writes` they were read at (tui/todo_look.ol)
+    todos_ticked: [Todo],
+    todos_writes: Int | (),
     // the notes and what is being written (tui/notebook.ol)
     notebook: Notebook,
     // the timer on a to-do, or `()`
@@ -448,6 +452,8 @@ share fn new_model(boot: Boot) -> Model = {
         prefix_count: 0,
         tour: (),
         todos: boot.todos ?? [],
+        todos_ticked: boot.todos ?? [],
+        todos_writes: (),
         notebook: new_notebook(boot.notes ?? []),
         work: (),
         weather: meta.weather,

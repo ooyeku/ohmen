@@ -9,7 +9,7 @@ use core.store { data_folder, open_store, load_items_without_summaries, load_lis
 use core.note_files { notes_folder, load_notes, move_old_notes }
 use core.config { Config, DEFAULT_FEEDS, RESEARCH_AND_RELEASES, config_from_text, default_config }
 use core.headlines { DEFAULT_HEADLINE_SOURCES }
-use fetch.net { web_get }
+use sources.net { web_get }
 use tui.model { Boot }
 
 let CONFIG_FILE_NAME = "config.toml"
@@ -67,23 +67,29 @@ share fn read_boot() -> Result<Boot, String> = {
         Err(why) => `could not move your notes to the notebook: ${show(why)}`,
     }
     Ok({
-        config: settings.config,
+        ...boot_from(store, settings.config, now),
         config_problem: str.join(filter([settings.problem, notes_problem, unknown_theme_problem(settings.config.theme, themes)] + theme_problems, (problem) => problem != ""), "; "),
         themes: themes,
-        config_path: config_path(),
-        now: now,
-        items: load_items_without_summaries(store),
-        lists: load_lists(store),
-        feeds: load_feeds(store),
-        quotes: load_quotes(store),
-        todos: load_todos(store),
-        notes: load_notes(store),
-        meta: fold(KEPT_META, #{}, (meta, key) => map_set(meta, key, load_meta(store, key))),
-        offsets: #{ "local": local_offset_seconds() },
-        store: store,
-        get: web_get,
         setup: if is_first_run => "first" else => (),
     })
+}
+
+/// What the store holds at `now`, with nothing brought up to date or
+/// dropped.
+share fn boot_from(store: Any, config: Config, now: Int) -> Boot = {
+    config: config,
+    config_path: config_path(),
+    now: now,
+    items: load_items_without_summaries(store),
+    lists: load_lists(store),
+    feeds: load_feeds(store),
+    quotes: load_quotes(store),
+    todos: load_todos(store),
+    notes: load_notes(store),
+    meta: fold(KEPT_META, #{}, (meta, key) => map_set(meta, key, load_meta(store, key))),
+    offsets: #{ "local": local_offset_seconds() },
+    store: store,
+    get: web_get,
 }
 
 // What ohmen keeps between runs in the store's meta table, read back at
@@ -142,8 +148,8 @@ fn follow_research_and_releases(store: Any) -> Result<(), String> = {
     Ok(())
 }
 
-// The machine's offset from UTC now, as its clock says it.
-fn local_offset_seconds() -> Int = match os.exec(["date", "+%z"]) {
+/// The machine's offset from UTC now, as its clock says it.
+share fn local_offset_seconds() -> Int = match os.exec(["date", "+%z"]) {
     Ok(run) if run.code == 0 => {
         let text = str.trim(run.stdout)
         let sign = if str.starts_with(text, "-") => -1 else => 1

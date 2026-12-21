@@ -11,7 +11,7 @@ use heddle { task, focus }
 use core.store { save_meta }
 use core.market_data { data_key }
 use core.providers.quotes { QUOTE_RANGES, with_quote_defaults, price_words }
-use fetch.market_source { fetch_chart }
+use sources.market_source { fetch_chart }
 use tui.model { Boot, Model, Message, MARKET_SORTS, with_rows, selected_row, selected_symbol, with_selection_moved, chart_key, chart_quote, panel_key }
 use tui.common { with_notice, store_effect, fetched_value, next_in }
 use tui.market_needs { with_symbol_shown, with_view }

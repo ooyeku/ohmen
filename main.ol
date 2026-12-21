@@ -8,6 +8,7 @@
 //!     olang main.ol add "ship it fri !high #work"
 //!     olang main.ol import feeds.opml    follow the feeds in an OPML file
 //!     olang main.ol export               the feeds followed, as OPML
+//!     olang main.ol mcp                  for an AI agent: see mcp help
 use heddle { run, program_args }
 use cli.boot { read_boot }
 use cli.commands { run_command_line, USAGE }
@@ -29,6 +30,20 @@ let HAS_NO_SCREEN = !SPEAKS && (!os.is_tty() || unwrap_or(os.get_env("TERM"), ""
 // Heddle stops it when the person asked for less motion
 // (HEDDLE_REDUCED_MOTION=1).
 fn wants_animation(boot: Boot) -> Bool = os.is_tty() && boot.config.ui.animation && len(boot.items) == 0
+
+// An agent's requests: what it needs is loaded only for them.
+fn run_for_agent(rest: [String]) -> () = {
+    use agents.command { run_agent_command }
+    let (code, output) = run_agent_command(rest)
+    if output != "" => {
+        let text = if str.ends_with(output, "\n") => output else => output + "\n"
+        // standard output is the protocol's when an agent started this
+        if code == 0 => print(text) else => eprintln(str.trim_end(text))
+    }
+    os.exit(code)
+}
+
+if first(arguments) == "mcp" => run_for_agent(skip(arguments, 1))
 
 match read_boot() {
     Err(why) => {

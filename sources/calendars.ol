@@ -1,4 +1,4 @@
-//! fetch/calendars: the calendars of config.toml's `[[calendars]]`,
+//! sources/calendars: the calendars of config.toml's `[[calendars]]`,
 //! fetched from their iCal addresses and laid out as the meetings of
 //! the days around now. A zone's offset on a day is asked of the
 //! system's clock (`date` under `TZ`), once a day of the stretch, so a
@@ -6,7 +6,7 @@
 
 use core.calendar { Meeting, parse_ics, meetings_between, zones_of }
 use core.config { CalendarSource }
-use fetch.net { Response, body_of }
+use sources.net { Response, body_of }
 
 /// What came: the meetings of every calendar that answered, and each
 /// one that did not as `(name, why)`.

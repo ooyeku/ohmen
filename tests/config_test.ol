@@ -23,7 +23,15 @@ test "a setting left out keeps its default; one given wins" {
 test "a wrong value is named, not guessed at" {
     assert_eq(config_from_text("theme = \"Neon Glow\""), Err("theme is Neon Glow: use one of auto, ink, paper, terminal, or a palette's name"))
     assert_eq(config_from_text("[hn]\nstories = 0"), Err("hn.stories must be from 5 to 100"))
+    assert_eq(config_from_text("layout = \"wide\""), Err("layout is wide: use one of overview, reading, markets, focus, today"))
+    assert_eq(config_from_text("[[calendars]]\nname = \"Work\"\nurl = \"ftp://x\""), Err("calendars[0].url must be an https:// or webcal:// address"))
+    assert_eq(config_from_text("hn = 3"), Err("hn must be a table"))
     assert(is_err(config_from_text("this is = = not toml")))
+}
+
+test "every wrong value is named, not only the first" {
+    let text = "[hn]\nstories = 0\n[markets]\nwatchlist = \"AAPL\"\n[ui]\nnotify = \"no\""
+    assert_eq(config_from_text(text), Err("3 settings are wrong: hn.stories must be from 5 to 100; markets.watchlist must be a list; ui.notify must be true or false"))
 }
 
 test "favourites are written into config.toml, the rest of it kept" {

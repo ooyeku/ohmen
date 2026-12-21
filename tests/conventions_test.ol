@@ -1,7 +1,7 @@
 //! Conventions the code keeps that `olang check` does not ask for. Each
 //! finding names the file, the line and the function.
 //!
-//! Every function in core/, fetch/, tui/ and cli/ is typed: each of its
+//! Every function in core/, sources/, tui/, cli/ and agents/ is typed: each of its
 //! parameters has a type and it says what it returns.
 //!
 //! The view reads only the model and the size. Heddle draws a frame only
@@ -11,7 +11,7 @@
 
 use core.version { VERSION }
 
-let TYPED_FOLDERS = ["core", "fetch", "tui", "cli"]
+let TYPED_FOLDERS = ["core", "sources", "tui", "cli", "agents"]
 let FUNCTION_START = "^\\s*(share\\s+)?fn\\s+([a-z_][a-z0-9_]*)\\s*(<[^>]*>)?\\s*\\("
 
 fn source_files(folder: String) -> [String] =
@@ -79,7 +79,7 @@ fn untyped_functions(path: String) -> [(Int, String, String)] = {
     findings
 }
 
-test "every function in core/, fetch/, tui/ and cli/ types its parameters and its return" {
+test "every function in core/, sources/, tui/, cli/ and agents/ types its parameters and its return" {
     let findings = flatten(map(flatten(map(TYPED_FOLDERS, source_files)), (path) =>
         map(untyped_functions(path), ((line, name, what)) => `${path}:${line} ${name}: ${what}`)))
     assert(len(findings) == 0, to_string(len(findings)) + " findings of untyped functions:\n" + str.join(take(findings, 40), "\n"))
@@ -87,7 +87,7 @@ test "every function in core/, fetch/, tui/ and cli/ types its parameters and it
 
 // The modules `path` uses from this project, as paths.
 fn project_uses(path: String) -> [String] = {
-    let found = unwrap(re.find_all("(?m)^use (tui|core|fetch|cli)\\.[a-z_.]+", unwrap(fs.read_file(path))))
+    let found = unwrap(re.find_all("(?m)^use (tui|core|sources|cli|agents)\\.[a-z_.]+", unwrap(fs.read_file(path))))
     map(found, (line) => str.replace(str.replace(line, "use ", ""), ".", "/") + ".ol")
 }
 

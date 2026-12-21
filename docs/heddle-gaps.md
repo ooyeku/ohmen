@@ -99,7 +99,7 @@ ohmen can use each of these once an olang release has them.
 - **A misspelt type name was found only when the program ran** (OL-741). `olang check` names it.
 - **Top-level values weren't hoisted** (OL-736). A comment about it in core/providers/quotes.ol is gone.
 - **`olang check` missed arity errors on stdlib calls**, such as `str.pad_start(text, 5)`, and `len` of a map (OL-731).
-- **Two modules with the same last name collided** (OL-732). `use fetch.hn as name` works now. ohmen keeps `fetch/hacker_news.ol`, which is the plainer name anyway.
+- **Two modules with the same last name collided** (OL-732). `use sources.hn as name` works now. ohmen keeps `sources/hacker_news.ol`, which is the plainer name anyway.
 
 ## olang: still open
 

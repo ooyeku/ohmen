@@ -5,7 +5,7 @@
 
 use heddle { task, focus }
 use core.system { total_of, Process, TreeEntry, kept_points, cpu_between, interface_rates, disk_rates, parse_iostat_line, sorted_processes, process_tree, processes_matching, PROCESS_SORTS }
-use fetch.machine { sample_system, sample_slow, process_detail, signal_process, run_tool, read_text, is_macos }
+use sources.machine { sample_system, sample_slow, process_detail, signal_process, run_tool, read_text, is_macos }
 use tui.model { Boot, Model, Message }
 use tui.system_state { SystemState, HISTORY_SECONDS }
 use tui.common { with_notice, fetched_value }

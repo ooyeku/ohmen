@@ -10,7 +10,7 @@ use core.overview { OVERVIEW_INDICES, OVERVIEW_RATES, OVERVIEW_SECTORS, MOVER_LI
 use core.market_data { data_key, kept_seconds, currency_pair, whole_currency }
 use core.schedule { is_unreached, retry_wait }
 use core.store { save_meta }
-use fetch.market_source { fetch_market_data, fetch_chart }
+use sources.market_source { fetch_market_data, fetch_chart }
 use tui.market_state { data_of, view_of, peers_of }
 use core.places { key_of_place }
 use tui.page_today { places_of }

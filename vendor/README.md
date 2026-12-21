@@ -1,9 +1,10 @@
 # vendor
 
 ohmen carries Heddle, the terminal UI library it is built on, in
-`vendor/heddle`. `olang.toml` names it as a path dependency. Its other
-dependency, orm, comes from https://github.com/open-lang/orm at the commit
-in `olang.lock`, and `otc install` fetches it. `tools/self_contained.sh`
+`vendor/heddle`. `olang.toml` names it as a path dependency. The other
+dependencies, orm, codec, fetch and mcp, come from
+https://github.com/open-lang at the commits in `olang.lock`, and
+`otc install` fetches them. `tools/self_contained.sh`
 (part of `tools/verify.sh`) fails if any module comes from anywhere else.
 
 ## Where the copy came from

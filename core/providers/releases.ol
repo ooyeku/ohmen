@@ -1,6 +1,6 @@
 //! releases: when the main figures on the American economy come out and
 //! what they last said, from FRED, the St. Louis Fed's data. It needs a
-//! free key, which fetch/net.ol adds. Pure: no I/O.
+//! free key, which sources/net.ol adds. Pure: no I/O.
 
 /// A release worth knowing the day of: FRED's name for it, ours, the
 /// series that holds its figure and how that is asked for (`"lin"` as it

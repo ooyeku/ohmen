@@ -8,7 +8,7 @@ use core.store { save_meta }
 use core.schedule { slot_after_success, slot_after_failure }
 use core.times { local_day_number, local_fields, clock_words }
 use core.todo { todos_in_bucket }
-use fetch.calendars { fetch_calendars }
+use sources.calendars { fetch_calendars }
 use tui.model { Boot, Model, Message, today_of }
 use tui.common { fetched_value, with_notice, store_effect, filter_failures }
 use tui.desktop { desktop_notice }

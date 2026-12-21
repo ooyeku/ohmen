@@ -1,9 +1,9 @@
 //! The fetchers, with a `get` that answers from fixtures: a Hacker News
 //! tab into the store, a discussion a level at a time, feeds with their
 //! validators and failures, quotes. No network.
-use fetch.hacker_news { fetch_hn_tab, fetch_discussion, fetch_hn_search }
-use fetch.feeds { fetch_feed, refresh_feeds, fetch_article }
-use fetch.markets { fetch_quotes, fetch_weather, fetch_symbol_search }
+use sources.hacker_news { fetch_hn_tab, fetch_discussion, fetch_hn_search }
+use sources.feeds { fetch_feed, refresh_feeds, fetch_article }
+use sources.markets { fetch_quotes, fetch_weather, fetch_symbol_search }
 use core.store { open_store, load_items, load_lists, load_feeds, new_stored_feed, load_quotes }
 
 let FIXTURES = "tests/fixtures/"
@@ -126,4 +126,23 @@ test "quotes are fetched side by side, kept, and a refused symbol is a failure" 
 test "the weather comes from Open-Meteo" {
     let weather = unwrap(fetch_weather((url, headers) => ok_response(fixture("open_meteo.json")), 40.7, -74.0, "celsius", NOW))
     assert_eq(weather.code, 3)
+}
+
+test "a busy or unreachable server is asked once more, and the reason is plain" {
+    use sources.net { getter, USER_AGENT }
+    use fetch { sequence_transport, ok_response as answered, NetworkError, Timeout }
+    let waits = cell([])
+    let asked = cell([])
+    let get_from = (answers) => {
+        let next = sequence_transport(answers)
+        getter((request) => { cell.update(asked, (all) => all + [request]); next(request) }, (ms) => cell.update(waits, (all) => all + [ms]))
+    }
+    assert_eq((unwrap(get_from([Ok(answered(503, "busy")), Ok(answered(200, "here"))])("https://a.example/x", #{ "if-none-match": "1" }))).body, "here")
+    assert_eq((len(cell.get(waits)), cell.get(asked)[0].headers["user-agent"], cell.get(asked)[1].headers["if-none-match"]), (1, USER_AGENT, "1"))
+    let unreached = NetworkError("error sending request for url (https://a.example/x): dns error: failed to lookup address")
+    assert_eq(get_from([Err(unreached), Err(unreached)])("https://a.example/x", #{}), Err("no connection"))
+    assert_eq(get_from([Err(Timeout(10000)), Err(Timeout(10000))])("https://a.example/x", #{}), Err("timed out"))
+    cell.set(asked, [])
+    assert_eq((unwrap(get_from([Ok(answered(404, "")), Ok(answered(200, ""))])("https://a.example/x", #{}))).status, 404)
+    assert_eq(len(cell.get(asked)), 1)
 }

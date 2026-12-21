@@ -6,7 +6,7 @@ use core.store { save_meta }
 use core.times { moment_words, day_words }
 use core.crossings { first_crossing }
 use core.providers.quotes { QuoteAlert, alert_words, is_alert_met }
-use fetch.market_source { fetch_bars_since }
+use sources.market_source { fetch_bars_since }
 use tui.model { Boot, Model, Message, FiredAlert }
 use tui.common { SECONDS_A_MINUTE, fetched_value, with_notice, store_effect }
 use tui.desktop { desktop_notice }

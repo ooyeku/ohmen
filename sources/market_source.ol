@@ -1,4 +1,4 @@
-//! fetch/market_source: the data of a symbol's page, kept in the store and
+//! sources/market_source: the data of a symbol's page, kept in the store and
 //! fetched again once it is older than its kind allows. When the network
 //! or a source fails, what the store has still answers, with the reason
 //! nothing newer came.
@@ -12,8 +12,8 @@ use core.providers.releases { EconomicRelease, MAIN_RELEASES, release_days_url, 
 use core.places { WeatherPlace, place_of_key, city_of_zone }
 use core.weather { PlaceForecast, PlaceFound, place_search_url, parse_place_search, place_forecast_url, parse_place_forecast }
 use core.store { save_market_data, load_market_data }
-use fetch.markets { QuotesFetched, fetch_quotes }
-use fetch.net { Response, body_of }
+use sources.markets { QuotesFetched, fetch_quotes }
+use sources.net { Response, body_of }
 
 /// The network as a fetcher sees it.
 share type Getter = (String, Map) -> Result<Response, String>

@@ -9,6 +9,7 @@ Every view, key and setting, where the data comes from and what is kept. The [RE
 - [System](#system)
 - [Commands](#commands)
 - [The command line outside the dashboard](#the-command-line-outside-the-dashboard)
+- [AI agents](#ai-agents)
 - [Themes](#themes)
 - [Settings](#settings)
 - [Where the data comes from](#where-the-data-comes-from)
@@ -352,8 +353,66 @@ A to-do repeats when it ends in `every` and when: `every day`, `every 3 days`, `
 | `ohmen brief --json` | the same as JSON |
 | `ohmen --json` | the cached dashboard as JSON |
 | `ohmen add "<to-do>"` | add a to-do |
+| `ohmen mcp` | let an AI agent use ohmen: see [AI agents](#ai-agents) |
 | `ohmen import <file.opml>` | follow the feeds in an OPML file |
 | `ohmen export` | the feeds you follow, as OPML |
+
+## AI agents
+
+`ohmen mcp` lets an AI agent use ohmen through the Model Context Protocol (MCP), which most agents speak. Everything it answers comes from what ohmen last fetched and from your to-dos and notes, on this machine.
+
+### Setting one up
+
+| command | does |
+|---|---|
+| `ohmen mcp connect` | lists the agents ohmen can set up |
+| `ohmen mcp connect <agent>` | sets one up: `claude`, `claude-desktop`, `codex`, `cursor`, `gemini`, `vscode`, `windsurf` |
+| `ohmen mcp connect zed` | shows what to paste, and where; so do `opencode` and `joule` |
+| `ohmen mcp connect <agent> --show` | says what it would do, and changes nothing |
+| `ohmen mcp config` | the entry to paste for any other agent |
+
+For an agent with a settings file, ohmen adds its own entry and keeps the rest. The file as it was is beside it, ending in `.before-ohmen`. A file ohmen can't add to without losing something, such as JSON with comments, is left alone, and ohmen shows what to paste.
+
+To take ohmen away from an agent, remove the `ohmen` entry from that agent's MCP settings.
+
+### What an agent can do
+
+| tool | does |
+|---|---|
+| `brief` | the last day, as `ohmen brief` has it |
+| `search` | stories, headlines, feed entries, to-dos, notes and symbols, by words |
+| `read_item` | a story with the article or comments ohmen kept of it |
+| `list_todos` | the to-dos open, due today, late or done |
+| `list_notes`, `read_note` | the notebook |
+| `add_todo` | a to-do as you would type it: `renew passport fri !high #admin` |
+| `finish_todo` | marks one done; one that repeats comes back on its next day |
+| `write_note` | starts a note |
+| `add_to_note` | adds text at the end of a note |
+
+Agents that attach resources to a chat have the brief, the open to-dos and each note there too.
+
+There is no tool that deletes, replaces a note's text, changes your settings or feeds, or makes ohmen go to the network.
+
+### What you allow
+
+```toml
+[mcp]
+access = "write"     # or "read", or "off"
+share = ["news", "todos", "notes", "markets"]
+port = 7341          # for ohmen mcp serve
+```
+
+This holds for every agent and is read at each request, so a change applies to agents that are already running. An agent already connected may go on listing a tool you took away, and is refused when it uses it. While config.toml has a mistake in it, agents get nothing.
+
+To give one agent less than the rest, add `--read-only` or `--share news,todos` when you connect it. These can only take away from what the settings allow.
+
+What an agent reads goes to whichever model that agent uses. Leave `notes` or `todos` out of `share` if you don't want them there. Articles, comments and headlines are written by strangers, and one could hold text meant to steer an agent. ohmen marks them as such and takes out characters that don't show, but an agent can still be fooled, so keep its own approval prompts on for tools that write. ohmen lets through 30 changes a minute.
+
+### An agent that needs a URL
+
+`ohmen mcp serve` listens at `http://localhost:7341/mcp` until you stop it with `ctrl+c`. It takes connections from this machine only and wants a bearer token, which `ohmen mcp token` prints and `ohmen mcp token --new` replaces. Restart `ohmen mcp serve` after replacing it. The token is in `~/.config/ohmen/mcp-token`, readable by you alone.
+
+In Joule Work: Extensions, + New, Add Connector, then the URL, and the token as a bearer token under Advanced Settings. I haven't tried it in Joule. It can only work if Joule connects from your computer and not from SAP's servers.
 
 ## Themes
 
@@ -444,6 +503,11 @@ keywords = []
 animation = true        # the mark drawn on a start with nothing cached
 prefetch = true         # fetch the article or comments of what you rest on
 notify = true           # desktop notices while ohmen is not in front
+
+[mcp]                    # AI agents: see above
+access = "write"         # "read", "off"
+share = ["news", "todos", "notes", "markets"]
+port = 7341
 ```
 
 `HEDDLE_REDUCED_MOTION=1` in the environment skips the mark too, as does any program built on Heddle.
