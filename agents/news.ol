@@ -26,7 +26,7 @@ let LONGEST_MARK = 8
 
 // A section of the news: its name, what it has (`stories`, `headlines` or
 // `feeds`) and its items.
-type Section = { name: String, kind: String, items: [Item] }
+type Section = { name: String, kind: String, items: [Item], note: String }
 
 /// A moment as text, `""` for none.
 share fn when(moment: Int) -> String = if moment > 0 => moment_text(moment) else => ""
@@ -36,16 +36,18 @@ share fn when(moment: Int) -> String = if moment > 0 => moment_text(moment) else
 share fn list_news(store: Any, asked: { section: String, limit: Int, from: Int }, now: Int) -> Result<Map, String> = {
     let sections = sections_of(filter(load_items_without_summaries(store), (item) => item.state != "dismissed"), now)
     let wanted = str.to_lower(str.trim(asked.section))
-    if wanted == "" => return Ok(#{ "sections": map(sections, (section) => #{
+    if wanted == "" => return Ok(#{ "sections": map(sections, (section) => with_note(#{
         "section": section.name, "kind": section.kind, "new_in_last_day": len(filter(section.items, (item) => now - item.seen_at <= SECONDS_A_DAY)),
-    }) })
+    }, section)) })
     let section = first(filter(sections, (each) => str.to_lower(each.name) == wanted))
     if section == () => return Err(`ohmen has no section ${str.trim(asked.section)}. It has ${str.join(map(sections, (each) => each.name), ", ")}`)
     let rows = section_rows(section, now)
     let end = asked.from + asked.limit
-    let shown = #{ "about": FROM_THE_WEB, "section": section.name, "count": len(rows), "items": take(skip(rows, asked.from), asked.limit) }
+    let shown = with_note(#{ "about": FROM_THE_WEB, "section": section.name, "count": len(rows), "items": take(skip(rows, asked.from), asked.limit) }, section)
     Ok(if end < len(rows) => map_set(shown, "next_from", end) else => shown)
 }
+
+fn with_note(shown: Map, section: Section) -> Map = if section.note == "" => shown else => map_set(shown, "note", section.note)
 
 // Hacker News, the headline groups, all the feeds, then each folder of
 // them. A folder called as another section has "feeds" after its name.
@@ -55,10 +57,13 @@ fn sections_of(items: [Item], now: Int) -> [Section] = {
     let taken = map([HACKER_NEWS, ALL_FEEDS] + HEADLINE_GROUPS, str.to_lower)
     let folder_name = (folder) => if folder == "" => NO_FOLDER else if contains(taken, str.to_lower(folder)) => folder + " feeds" else => folder
     let folders = col.sort(col.unique(map(feeds, (item) => item.folder)))
-    [{ name: HACKER_NEWS, kind: "stories", items: filter(items, (item) => item.kind == "hn" && now - item.seen_at <= SECONDS_A_DAY) }]
-        + map(HEADLINE_GROUPS, (group) => { name: group, kind: "headlines", items: filter(headlines, (item) => item.folder == group) })
-        + [{ name: ALL_FEEDS, kind: "feeds", items: filter(feeds, (item) => !contains(SET_APART_FOLDERS, item.folder)) }]
-        + map(folders, (folder) => { name: folder_name(folder), kind: "feeds", items: filter(feeds, (item) => item.folder == folder) })
+    // Feeds leaves out the folders kept apart (papers and releases), and says so
+    let apart = filter(folders, (folder) => contains(SET_APART_FOLDERS, folder))
+    let apart_note = if len(apart) == 0 => "" else => `Leaves out ${str.join(map(apart, folder_name), " and ")}: ${if len(apart) == 1 => "it has its own section" else => "they have their own sections"}, and the brief counts ${if len(apart) == 1 => "it" else => "them"} with the rest.`
+    [{ name: HACKER_NEWS, kind: "stories", items: filter(items, (item) => item.kind == "hn" && now - item.seen_at <= SECONDS_A_DAY), note: "" }]
+        + map(HEADLINE_GROUPS, (group) => { name: group, kind: "headlines", items: filter(headlines, (item) => item.folder == group), note: "" })
+        + [{ name: ALL_FEEDS, kind: "feeds", items: filter(feeds, (item) => !contains(SET_APART_FOLDERS, item.folder)), note: apart_note }]
+        + map(folders, (folder) => { name: folder_name(folder), kind: "feeds", items: filter(feeds, (item) => item.folder == folder), note: "" })
 }
 
 // Stories by their points, headlines by how many sources carry them, and

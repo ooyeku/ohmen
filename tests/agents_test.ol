@@ -108,9 +108,9 @@ test "comments are read as plain text, with each link's whole address" {
         let store = unwrap(open_store(":memory:"))
         unwrap(save_items(store, [new_item({ id: "hn:2", kind: "hn", title: "Ask", url: "https://news.ycombinator.com/item?id=2", source: "hn", time: 1700000000, seen_at: 1700000000, summary: "I&#x27;m asking.<p>Twice." })]))
         let answer = "It&#x27;s <i>fine</i> [1].<p>[1] <a href=\"https:&#x2F;&#x2F;example.com&#x2F;a?b=1&amp;c=2\" rel=\"nofollow\">https:&#x2F;&#x2F;example.com&#x2F;a?...</a>"
-        unwrap(save_reading(store, "hn:2", "discussion", { comments: [{ id: 3, author: "ada", time: 0, text: answer, depth: 1, replies: 0 }] }, 1700000000))
+        unwrap(save_reading(store, "hn:2", "discussion", { comments: [{ id: 3, author: "ada", time: 0, text: answer, depth: 1, replies: 0 }, { id: 4, author: "bo", time: 0, text: "Yes.<p>And no.", depth: 2, replies: 0 }] }, 1700000000))
         let read = asked(connect_memory(agent_server(store, NO_LIMITS)), "read_item", #{ "id": "hn:2" }).structuredContent
-        assert_eq((read.text_is, read.text), ("the comments", "I'm asking.\n\nTwice.\n\n  ada: It's fine [1].\n\n[1] https://example.com/a?b=1&c=2"))
+        assert_eq((read.text_is, read.text), ("the comments", "I'm asking.\n\nTwice.\n\n  ada: It's fine [1].\n  \n  [1] https://example.com/a?b=1&c=2\n\n    bo: Yes.\n    \n    And no."), read.text)
     })
 }
 
@@ -169,6 +169,7 @@ test "the news is read a section at a time" {
         let tech = news(#{ "section": "tech" })
         assert_eq((tech.count, len(tech.items[0].sources)), (1, 2))
         assert_eq((titles("hacker news"), titles("Feeds"), titles("Tech feeds")), (["High", "Low"], ["Three", "Two", "One"], ["Three"]))
+        assert_eq((news(#{}).sections[5].note, news(#{ "section": "Feeds" }).note), ("Leaves out Research: it has its own section, and the brief counts it with the rest.", "Leaves out Research: it has its own section, and the brief counts it with the rest."))
         let page = news(#{ "section": "Feeds", "limit": 2 })
         assert_eq((page.next_from, map(news(#{ "section": "Feeds", "limit": 2, "from": page.next_from }).items, (each) => each.title)), (2, ["One"]))
         assert(str.contains(said(asked(client, "list_news", #{ "section": "Sport" })), "Hacker News, World"))

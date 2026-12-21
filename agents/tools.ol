@@ -361,7 +361,11 @@ fn kept_text(store: Any, item: Item) -> (String, String, [String]) = {
     let own_text = hn_text(item.summary)
     let discussion = load_reading(store, item.id, "discussion")
     if discussion != () => {
-        let comments = map(discussion.value.comments ?? [], (comment) => `${str.repeat("  ", comment.depth)}${comment.author}: ${hn_text(comment.text)}`)
+        // every paragraph of a reply is indented, so who speaks stays clear
+        let comments = map(discussion.value.comments ?? [], (comment) => {
+            let indent = str.repeat("  ", comment.depth)
+            indent + str.join(str.split(comment.author + ": " + hn_text(comment.text), "\n"), "\n" + indent)
+        })
         return (str.join(filter([own_text] + comments, (each) => each != ""), "\n\n"), "the comments", [])
     }
     if own_text == "" => ("", NOTHING_KEPT, []) else => (own_text, "the summary", [])
