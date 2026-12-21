@@ -109,6 +109,7 @@ let STUBS = #{
     // the notes folder is only read and written where a test has one
     "notes.read": "pending",
     "todos.read": "pending",
+    "agents.read": "pending",
     "note.saved": "pending",
 }
 
@@ -2080,4 +2081,27 @@ test "to-dos another program writes show as the clock ticks, and u leaves them a
     assert_eq(titles(read |> press("u") |> settle()), ["from an agent", "water the plants"])
     assert_eq(len(load_todos(ours)), 2)
     for ending in ["", "-wal", "-shm"] { if fs.exists(path + ending) => { unwrap(fs.remove_file(path + ending)) } }
+}
+
+test "an agent shows in the status bar while it is connected and as it works" {
+    use core.store { open_store }
+    use tui.view { status_spans }
+    let boot = { ...TEST_BOOT, store: unwrap(open_store(":memory:")), meta: #{ "tour_seen": true } }
+    let screen = drive(ohmen_program(boot), #{ "size": (160, 40), "effects": #{ ...STUBS, "stored": Ok(""), "todos.read": Ok({ writes: 1, before: [], todos: () }) } }) |> settle()
+    let someone = [{ who: "Claude Code", access: "write", started_at: NOW, seen_at: NOW }]
+    let call = (tool, about, at_ms) => { who: "Claude Code", tool: tool, ok: true, about: about, at_ms: at_ms }
+    let read = (each, connected, calls) => each |> send({ tag: "agents.read", result: { connected: connected, calls: calls } }) |> settle()
+    let bar = (each) => str.join(map(status_spans(each.model()), (span) => span[0]), "")
+    // what was done before ohmen started is not news
+    let here = read(screen, someone, [call("search", "", 1)])
+    assert(str.contains(bar(here), "○ Claude Code connected") && !str.contains(bar(here), "searched"), bar(here))
+    assert(str.contains(here.text(), "○ Claude Code connected"), here.text())
+    let searching = read(here, someone, [call("search", "", 1), call("search", "", 2)])
+    assert(str.contains(searching.text(), "● Claude Code searched"), searching.text())
+    assert(str.contains(bar(searching |> advance(7000) |> settle()), "○ Claude Code connected"))
+    // a change is a notice too
+    let added = read(here, someone, [call("add_todo", "call Ada", 3)])
+    assert_eq(added.model().notice, "Claude Code added a to-do: call Ada")
+    // gone
+    assert(!str.contains(bar(read(here, [], [])), "Claude"))
 }

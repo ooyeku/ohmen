@@ -2,7 +2,9 @@
 //! is refused, and how an agent is set up. Everything is in a folder of
 //! its own: no agent's real settings and no real store is touched.
 
-use agents.command { read_arguments, run_agent_command }
+use agents.activity { activity_folder, call_words, connected_words, read_activity }
+use agents.presence { agent_in, keep_call }
+use agents.command { read_arguments, run_agent_command, status_text }
 use agents.connect { connect_agent, json_with_entry, known_agents, shell_word, toml_with_entry }
 use agents.rules { NO_LIMITS, check_rules, narrowed, rules_now }
 use agents.server { agent_server, guarded_handler, owner_token, token_path }
@@ -174,7 +176,15 @@ test "ohmen mcp answers over its input and output, in every revision an agent ma
         let client = unwrap(connect_stdio([unwrap(os.exe_path()), unwrap(fs.real_path("main.ol")), "mcp", "--share", "todos"]))
         assert_eq(names_of(client), ["brief", "search", "list_todos", "add_todo", "finish_todo"])
         assert_eq(asked(client, "add_todo", #{ "text": "from outside" }).structuredContent.added.title, "from outside")
+        // it shows while it lasts, and what it did stays
+        let now = time.now_ms() / 1000
+        let during = read_activity(activity_folder(), now, 5)
+        assert_eq((len(during.connected), map(during.calls, (call) => (call.tool, call.ok, call.about))), (1, [("add_todo", true, "from outside")]))
         close_client(client)
+        let until = time.now_ms() + 3000
+        while len(read_activity(activity_folder(), now, 5).connected) > 0 && time.now_ms() < until { time.sleep(20) }
+        let after = read_activity(activity_folder(), now, 5)
+        assert_eq((len(after.connected), len(after.calls)), (0, 1))
     })
 }
 
@@ -198,6 +208,49 @@ test "the token is kept in a file only its owner reads, until a new one is asked
         assert(str.starts_with(unwrap(os.exec(["ls", "-l", token_path()])).stdout, "-rw-------"))
         assert(unwrap(owner_token(true)) != token)
     })
+}
+
+// ── what shows of it ────────────────────────────────────────────────
+
+test "each use is told, with what a change was to and what was refused" {
+    with_home("record", "access = \"read\"", (home) => {
+        let told = shared.new([])
+        let client = connect_memory(agent_server(unwrap(open_store(":memory:")), NO_LIMITS, (tool, ok, about) => shared.swap(told, (all) => all + [(tool, ok, about)])))
+        asked(client, "list_notes", #{})
+        asked(client, "search", #{ "query": "secret words" })
+        settings_text(home, "access = \"off\"")
+        asked(client, "brief", #{})
+        assert_eq(shared.get(told), [("list_notes", true, ""), ("search", true, ""), ("brief", false, "")])
+    })
+}
+
+test "the activity says who is here, and leaves out a program that is gone" {
+    with_home("activity", (), (home) => {
+        let folder = activity_folder()
+        assert_eq(read_activity(folder, 1000, 5), { connected: [], calls: [] })
+        assert(str.contains(status_text(1000), "No agent has used ohmen yet"))
+        unwrap(fs.create_dir_all(folder))
+        let write = (name, seen_at) => unwrap(fs.write_file(fs.join([folder, name + ".json"]), unwrap(json.stringify({ who: name, access: "write", started_at: 900, seen_at: seen_at }))))
+        write("Codex", 995)
+        write("Cursor", 900)
+        unwrap(fs.write_file(fs.join([folder, "half.json"]), "{\"who\":"))
+        keep_call(folder, { who: "Codex", tool: "add_todo", ok: true, about: "call Ada", at_ms: 990000 })
+        let read = read_activity(folder, 1000, 5)
+        assert_eq(map(read.connected, (each) => each.who), ["Codex"])
+        assert_eq(connected_words(read.connected), "Codex connected")
+        assert_eq(map(read.calls, call_words), ["Codex added a to-do: call Ada"])
+        assert(str.contains(status_text(1000), "● Codex"), status_text(1000))
+    })
+}
+
+test "an agent is known by the program that started ohmen" {
+    let above = (program) => agent_in(`  1     0 /sbin/launchd${"\n"} 10     1 ${program}${"\n"} 11    10 /bin/sh${"\n"} 12    11 olang`, 12)
+    assert_eq(above("/Applications/Claude.app/Contents/Helpers/disclaimer"), "Claude Desktop")
+    assert_eq(above("/Users/ada/Library/Application Support/Claude/claude-code/2.1/claude.app/Contents/MacOS/claude"), "Claude Code")
+    assert_eq(above("claude"), "Claude Code")
+    assert_eq(above("/opt/homebrew/bin/codex"), "Codex")
+    assert_eq(above("/Applications/Cursor.app/Contents/MacOS/Cursor"), "Cursor")
+    assert_eq(above("node"), "An agent")
 }
 
 // ── setting up an agent ─────────────────────────────────────────────

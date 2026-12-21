@@ -5,6 +5,7 @@
 //! the mark, the time and where you are; the bottom line the status or
 //! an input. The reader is one centred column at a reading measure.
 
+use tui.agents_shown { agent_spans }
 use tui.setup_page { draw_setup }
 use tui.view_editor { draw_view_editor }
 use tui.command_box { commands_found, command_facts }
@@ -663,7 +664,7 @@ fn command_prompt(model: Model) -> String = if is_todo_note(model.command_purpos
     _ => ": ",
 }
 
-fn status_spans(model: Model) -> [(String, Any)] = {
+share fn status_spans(model: Model) -> [(String, Any)] = {
     if model.notice != "" => return [(" " + model.notice, "fg")]
     let trouble = trouble_words(model)
     let refreshing = if str.starts_with(trouble, "Offline") => [] else if len(model.running) > 0 && len(map_keys(model.failures)) == 0 => [(" Refreshing…", "muted")] else => {
@@ -679,7 +680,12 @@ fn status_spans(model: Model) -> [(String, Any)] = {
     let watched_spans = if watched == 0 => [] else => [("  ·  ", "border"), (`${watched} watched`, "muted")]
     let timed = model.work != () && model.work.is_running && model.mode != "work"
     let timer_spans = if timed => [(` ${(seconds_left(model.work) + 59) / 60} min left  · `, "accent")] else => []
-    timer_spans + refreshing + failing_words + unread_spans + watched_spans
+    let agents = agent_spans(model)
+    let agent_part = if len(agents) == 0 => [] else => [("  ·  ", "border")] + agents
+    // what an agent does is there to be seen: it goes first, where a
+    // narrow bar still has it
+    if model.agents.doing != "" => [(" ", ())] + agents + [("  · ", "border")] + timer_spans + refreshing + failing_words + unread_spans
+    else => timer_spans + refreshing + failing_words + unread_spans + watched_spans + agent_part
 }
 
 // The reader: the page in a frame of its own at a reading measure,

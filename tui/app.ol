@@ -54,6 +54,8 @@ use tui.market_export { export_page, on_exported }
 use tui.market_notes { start_symbol_note, selected_note, move_in_notes }
 use tui.meetings { on_calendars_fetched }
 use tui.story_notes { open_note_about, open_quick_note_here, with_noted_story_kept }
+use agents.activity { activity_folder, call_log }
+use tui.agents_shown { look_at_agents, on_agents_quiet, on_agents_read }
 use tui.todo_look { look_at_todos, on_todos_read }
 use tui.notebook { open_notebook, open_note, start_note, open_day_note, open_quick_note, close_quick_note, close_note, with_no_quick, with_editor_left, with_editors_fitted, edit_title, edit_body, go_to_part, other_part, on_note_focused, click_note, drag_note, scroll_note, pin_note, delete_note_with_id, restore_note, copy_note, text_in_selection, url_in_hand, note_in_hand, selected_note_of, toggle_link, save_typed, on_note_saved, on_notes_read, look_at_folder, quit_with_notes, problem_at_quit }
 use core.note_files { notes_folder }
@@ -115,7 +117,7 @@ let HANDLED_TAGS = [
     "system.detail", "system.detail.fetched", "system.stop", "system.stop.confirm", "system.signalled", "system.dialog.close", "system.click", "system.wheel", "dialog.close", "pointer.hover", "find.open", "find.edit", "find.found", "find.move", "find.pick", "find.narrow", "find.close", "commands.open", "commands.edit", "commands.move", "commands.run", "commands.close", "themes.open", "themes.move", "themes.pick", "themes.close", "menu.open", "menu.pick", "menu.close", "split", "split.drag", "symbols.found", "symbols.query", "choice.move", "config.saved",
     "input.enter", "input.escape", "filter.start", "filter.edit", "command.open", "command.edit",
     "todo.add", "todo.edit", "work.open", "work.tick", "work.toggle", "work.note", "work.note.change", "work.note.delete", "work.move", "work.minutes", "work.done", "refresh", "undo", "zoom", "layout.next", "quit", "quit.saved",
-    "topics.texts", "alerts.missed", "tick", "now", "todos.read", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched", "calendars.fetched", "notified",
+    "topics.texts", "alerts.missed", "tick", "now", "todos.read", "agents.changed", "agents.read", "agents.quiet", "hn.fetched", "feeds.fetched", "quotes.fetched", "weather.fetched", "zones.fetched", "calendars.fetched", "notified",
     "reading.stored", "reading.fetched", "reading.prefetched", "prefetch.rest", "prefetch.idle", "search.fetched", "detail.fetched", "market.fetched", "stored", "opened", "copied",
     "notice.clear", "config.changed", "config.read", "heddle.resize", "heddle.focused", "heddle.terminal_focus", "heddle.motion", "resumed",
 ]
@@ -130,7 +132,7 @@ fn start(boot: Boot) -> (Model, [Map]) = {
     let model = if boot.config.layout == "today" => with_place_recorded(open_today({ ...fresh, layout: "overview" }, "brief")[0]) else => on_a_shown_panel(boot, fresh)
     let (scheduled, due) = due_effects(boot, if boot.setup == () => model else => start_in_setup(boot, model))
     let (looking, look_effects) = look_at_folder(boot, scheduled)
-    let effects = due + look_effects
+    let effects = due + look_effects + look_at_agents(boot)
     if boot.animate != true => return (looking, effects + [focus(first_focus(looking))])
     ({ ...looking, splash: { frame: 0 } }, effects + [focus("splash"), after(SPLASH_FRAME_MS, { tag: "splash.frame" })])
 }
@@ -220,7 +222,7 @@ fn end_splash(model: Model) -> (Model, [Map]) = ({ ...model, splash: () }, [focu
 fn subscriptions(boot: Boot, model: Model) -> [Map] = {
     let seconds = if model.mode == "work" && model.work != () && model.work.is_running => [every(WORK_TICK_MS, "work.tick")] else => []
     let ticking = [every(TICK_MS, "tick")] + seconds + system_subscriptions(boot, model)
-    let notes = if boot.store == () => [] else => [watch_file(notes_folder(model.config.notes_dir), "notes.changed")]
+    let notes = if boot.store == () => [] else => [watch_file(notes_folder(model.config.notes_dir), "notes.changed"), watch_file(activity_folder(), "agents.changed"), watch_file(call_log(activity_folder()), "agents.changed")]
     ticking + notes + (if boot.config_path == () => [] else => [watch_file(boot.config_path, "config.changed")])
 }
 
@@ -572,9 +574,18 @@ fn route(boot: Boot, model: Model, message: Message) -> (Model, [Map]) = match m
         let (clocked, effects) = on_clock(boot, timed, message.result)
         let (looking, look_effects) = look_at_folder(boot, clocked)
         let (watching, todo_effects) = look_at_todos(boot, looking)
-        (watching, timer_effects + effects + look_effects + todo_effects)
+        (watching, timer_effects + effects + look_effects + todo_effects + look_at_agents(boot))
     },
     "todos.read" => on_todos_read(model, message),
+    "agents.changed" => (model, look_at_agents(boot)),
+    "agents.read" => {
+        let (told, effects, calls) = on_agents_read(model, message)
+        // what an agent just wrote shows now, before the next tick
+        let (watching, todo_effects) = if any(calls, (call) => str.ends_with(call.tool, "_todo")) => look_at_todos(boot, told) else => (told, [])
+        let (looking, look_effects) = if any(calls, (call) => call.tool == "write_note" || call.tool == "add_to_note") => look_at_folder(boot, watching) else => (watching, [])
+        (looking, effects + todo_effects + look_effects)
+    },
+    "agents.quiet" => (on_agents_quiet(model), []),
     "hn.fetched" => on_hn_fetched(boot, model, message),
     "feeds.fetched" => on_feeds_fetched(model, message),
     "quotes.fetched" => on_quotes_fetched(boot, model, message),

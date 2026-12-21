@@ -20,9 +20,10 @@ use core.todo { is_done, is_overdue, parse_todo, todos_after_done, todos_in_buck
 use mcp { define_tool, tool_annotations }
 
 /// What the tools work on: the open store, and how to read the settings
-/// and the rules now. `busy` lets one change through at a time and
-/// `changes` holds the moments of the last ones.
-share type Desk = { store: Any, settings: () -> Config, rules: () -> Result<Rules, String>, busy: Any, changes: Any }
+/// and the rules now. `busy` lets one change through at a time,
+/// `changes` holds the moments of the last ones, and `record` is told of
+/// each use: the tool, whether it did it, and what it was about.
+share type Desk = { store: Any, settings: () -> Config, rules: () -> Result<Rules, String>, busy: Any, changes: Any, record: (String, Bool, String) -> Any }
 
 // What a tool answers, or why it did not do it.
 type Answer = Result<Map, String>

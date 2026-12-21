@@ -60,6 +60,10 @@ share type Boot = {
 }
 
 
+/// The agents in the status bar: who is connected and the last call, in
+/// words, and when the last call known of was (`()` before the first look).
+share type AgentsShown = { connected: String, doing: String, seen_ms: Int | () }
+
 /// A message to `update`: a key's action, a task's answer, a timer's
 /// tick, or one of Heddle's own (`resize`, `resumed`).
 share type Message = {
@@ -273,6 +277,8 @@ share type Model = {
     // `outside_writes` they were read at (tui/todo_look.ol)
     todos_ticked: [Todo],
     todos_writes: Int | (),
+    // the agents using ohmen (tui/agents_shown.ol)
+    agents: AgentsShown,
     // the notes and what is being written (tui/notebook.ol)
     notebook: Notebook,
     // the timer on a to-do, or `()`
@@ -454,6 +460,7 @@ share fn new_model(boot: Boot) -> Model = {
         todos: boot.todos ?? [],
         todos_ticked: boot.todos ?? [],
         todos_writes: (),
+        agents: { connected: "", doing: "", seen_ms: () },
         notebook: new_notebook(boot.notes ?? []),
         work: (),
         weather: meta.weather,

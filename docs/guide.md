@@ -369,6 +369,7 @@ A to-do repeats when it ends in `every` and when: `every day`, `every 3 days`, `
 | `ohmen mcp connect <agent>` | sets one up: `claude`, `claude-desktop`, `codex`, `cursor`, `gemini`, `vscode`, `windsurf` |
 | `ohmen mcp connect zed` | shows what to paste, and where; so do `opencode` and `joule` |
 | `ohmen mcp connect <agent> --show` | says what it would do, and changes nothing |
+| `ohmen mcp status` | who is connected, and the last things they did |
 | `ohmen mcp config` | the entry to paste for any other agent |
 
 For an agent with a settings file, ohmen adds its own entry and keeps the rest. The file as it was is beside it, ending in `.before-ohmen`. A file ohmen can't add to without losing something, such as JSON with comments, is left alone, and ohmen shows what to paste.
@@ -392,6 +393,20 @@ To take ohmen away from an agent, remove the `ohmen` entry from that agent's MCP
 Agents that attach resources to a chat have the brief, the open to-dos and each note there too.
 
 There is no tool that deletes, replaces a note's text, changes your settings or feeds, or makes ohmen go to the network.
+
+### Seeing it work
+
+The status bar at the bottom of ohmen shows the agents:
+
+| status bar | means |
+|---|---|
+| `○ Claude Code connected` | the agent has ohmen running and can use it |
+| `● Claude Code searched` | it used a tool just now |
+| `Claude Code added a to-do: call Ada` | it changed something |
+
+`ohmen mcp status` says the same in a shell, with what agents are allowed and the last 15 calls. The calls are kept in `~/.local/share/ohmen/agents/calls.jsonl`: the agent, the tool, the time, and the title of the to-do or note a change was to. What an agent searched for or read is not in it.
+
+An agent is named by the program that started ohmen. One that ohmen can't tell is `An agent`.
 
 ### What you allow
 

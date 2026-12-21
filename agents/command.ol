@@ -1,10 +1,12 @@
 //! command: `ohmen mcp` and what follows it.
 
+use agents.activity { activity_folder, call_words, read_activity }
 use agents.connect { connect_agent, entry_of, entry_text, known_agents, start_of }
-use agents.rules { NO_LIMITS, Rules }
+use agents.rules { NO_LIMITS, Rules, rules_now }
 use agents.server { SERVER_PATH, owner_token, serve_address, serve_agent, token_path }
 use cli.boot { config_path, read_config }
 use core.config { AGENT_PARTS }
+use core.item { age_words }
 use core.store { STORE_FILE_NAME, data_folder, open_store }
 
 /// What `ohmen mcp help` prints.
@@ -12,6 +14,7 @@ share let AGENT_USAGE = "ohmen mcp: let an AI agent use ohmen
 
   ohmen mcp connect              the agents this can set up
   ohmen mcp connect <agent>      set one up: claude, codex, cursor, vscode, gemini ...
+  ohmen mcp status               who is connected, and the last things they did
   ohmen mcp config               the entry for any other agent, to paste
   ohmen mcp serve                listen on this machine, for an agent that needs a URL
   ohmen mcp token [--new]        the token such an agent has to send
@@ -23,6 +26,8 @@ share let AGENT_USAGE = "ohmen mcp: let an AI agent use ohmen
 
 [mcp] in ohmen's settings holds for every agent, whatever these say.
 "
+
+let CALLS_LISTED = 15
 
 /// What was asked for: the words, the limits and the switches.
 share type Asked = { words: [String], limits: Rules, is_new: Bool, only_show: Bool }
@@ -75,10 +80,27 @@ share fn run_agent_command(arguments: [String]) -> (Int, String) = {
             Ok(token) => (0, token),
             Err(why) => (1, `ohmen: could not keep a token: ${why}`),
         },
+        ["status"] => (0, status_text(time.now_ms() / 1000)),
         ["serve"] => serve_here(asked.limits),
         ["help"] => (0, AGENT_USAGE),
         _ => (2, AGENT_USAGE),
     }
+}
+
+/// What `ohmen mcp status` prints: what is allowed, who is connected and
+/// the last calls.
+share fn status_text(now: Int) -> String = {
+    let allowed = match rules_now(NO_LIMITS) {
+        Ok(rules) if rules.access == "off" => "Agents are turned off in the settings.",
+        Ok(rules) => `Agents may ${if rules.access == "write" => "read and write" else => "read"}: ${str.join(rules.share, ", ")}.`,
+        Err(why) => str.to_upper(str.substring(why, 0, 1)) + str.substring(why, 1, str.length(why)) + ".",
+    }
+    let activity = read_activity(activity_folder(), now, CALLS_LISTED)
+    let connections = if len(activity.connected) == 0 => ["No agent is connected. One starts ohmen itself when it needs it."]
+        else => map(activity.connected, (each) => `● ${each.who}, connected ${if now - each.started_at < 60 => "just now" else => age_words(each.started_at, now) + " ago"}${if each.access == "write" => "" else => ", read only"}`)
+    let calls = if len(activity.calls) == 0 => ["No agent has used ohmen yet."]
+        else => ["The last calls:"] + map(reverse(activity.calls), (call) => `  ${str.pad_end(age_words(call.at_ms / 1000, now), 5, " ")}${call_words(call)}`)
+    str.join([allowed, ""] + connections + [""] + calls, "\n")
 }
 
 fn agents_here() -> Any = known_agents(unwrap_or(os.get_env("HOME"), "."), unwrap_or(os.get_env("CODEX_HOME"), ""))
