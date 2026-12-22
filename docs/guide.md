@@ -367,7 +367,7 @@ A to-do repeats when it ends in `every` and when: `every day`, `every 3 days`, `
 |---|---|
 | `ohmen mcp connect` | lists the agents ohmen can set up |
 | `ohmen mcp connect <agent>` | sets one up: `claude`, `claude-desktop`, `codex`, `cursor`, `gemini`, `vscode`, `windsurf` |
-| `ohmen mcp connect zed` | shows what to paste, and where; so do `opencode` and `joule` |
+| `ohmen mcp connect zed` | shows what to paste, and where; so does `opencode` |
 | `ohmen mcp connect <agent> --show` | says what it would do, and changes nothing |
 | `ohmen mcp status` | who is connected, and the last things they did |
 | `ohmen mcp config` | the entry to paste for any other agent |
@@ -434,8 +434,6 @@ What an agent reads goes to whichever model that agent uses. Leave `notes` or `t
 ### An agent that needs a URL
 
 `ohmen mcp serve` listens at `http://localhost:7341/mcp` until you stop it with `ctrl+c`. It takes connections from this machine only and wants a bearer token, which `ohmen mcp token` prints and `ohmen mcp token --new` replaces. Restart `ohmen mcp serve` after replacing it. The token is in `~/.config/ohmen/mcp-token`, readable by you alone.
-
-In Joule Work: Extensions, + New, Add Connector, then the URL, and the token as a bearer token under Advanced Settings. I haven't tried it in Joule. It can only work if Joule connects from your computer and not from SAP's servers.
 
 ## Themes
 
