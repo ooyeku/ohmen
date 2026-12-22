@@ -38,7 +38,8 @@ fn parameters_of(inside: String) -> [String] = {
     let mut parameters = []
     let mut current = ""
     let mut depth = 0
-    for character in str.chars(inside) {
+    // the > of a function type's arrow closes nothing
+    for character in str.chars(str.replace(inside, "->", "")) {
         if character == "(" || character == "[" || character == "{" || character == "<" => { depth = depth + 1 }
         if character == ")" || character == "]" || character == "}" || character == ">" => { depth = depth - 1 }
         if character == "," && depth == 0 => {

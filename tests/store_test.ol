@@ -1,7 +1,7 @@
 //! The store: items keep the reader's state over a fresh fetch, lists,
 //! feeds with their validators, quotes, to-dos, settings, readings,
 //! pruning, and a file on disk under OHMEN_HOME.
-use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, remove_feed, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, load_reading, save_reading, prune_readings, data_folder, search_candidates }
+use core.store { open_store, load_items, load_items_without_summaries, load_summary, save_items, save_item_states, prune_items, load_lists, save_list, load_feeds, save_feed, save_refresh, remove_feed, STORE_IS_BUSY, new_stored_feed, load_quotes, save_quote, load_todos, save_todo, delete_todo, load_meta, save_meta, load_reading, save_reading, prune_readings, data_folder, search_candidates }
 use core.search { parse_search, fts_expression, ranked, grouped, lit_ranges, match_score }
 use core.item { new_item }
 use core.notes { new_note, note_text, with_text, title_of, file_name_for, note_with_id, notes_about }
@@ -84,6 +84,49 @@ test "a reading round-trips by item and kind, and old ones are pruned" {
     assert_eq(unwrap(prune_readings(store, NOW)), 1)
     assert_eq(load_reading(store, "feed:1", "article"), ())
     assert_eq(load_reading(store, "hn:2", "discussion").fetched_at, NOW)
+}
+
+// Two connections to one file, as two ohmens open at once have.
+fn with_two_windows(name: String, work) = {
+    let folder = fs.join([os.temp_dir(), `ohmen-${name}-${os.pid()}`])
+    let path = fs.join([folder, "ohmen.db"])
+    let first_window = unwrap(open_store(path))
+    let second_window = unwrap(open_store(path))
+    work(first_window, second_window)
+    unwrap(db.close(first_window))
+    unwrap(db.close(second_window))
+    unwrap(fs.remove_dir_all(folder))
+}
+
+test "two windows keep their feeds at the same time, and neither is refused" {
+    with_two_windows("two-windows", (first_window, second_window) => {
+        let answers = flatten(par_map([("a", first_window), ("b", second_window)], ((name, store)) =>
+            map(range(0, 1500), (turn) => save_feed(store, new_stored_feed({ url: `https://${name}.example/${turn % 50}`, failures: turn })))))
+        assert_eq(col.unique(filter(answers, is_err)), [])
+        assert_eq(len(load_feeds(first_window)), 100)
+    })
+}
+
+test "a refresh is kept whole or not at all, so no feed has a new ETag without its entries" {
+    let store = memory_store()
+    let feed = new_stored_feed({ url: "https://a.example/rss", etag: "old" })
+    unwrap(save_feed(store, feed))
+    unwrap(db.execute(store, "CREATE TRIGGER refuse BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT, 'refused'); END"))
+    assert(is_err(save_refresh(store, [{ ...feed, etag: "new" }], [story("a")])))
+    assert_eq(load_feeds(store)[0].etag, "old")
+    unwrap(db.execute(store, "DROP TRIGGER refuse"))
+    unwrap(save_refresh(store, [{ ...feed, etag: "new" }], [story("a")]))
+    assert_eq((load_feeds(store)[0].etag, len(load_items(store))), ("new", 1))
+}
+
+test "a store held by another ohmen says so in plain words" {
+    with_two_windows("busy", (first_window, second_window) => {
+        unwrap(db.query(second_window, "PRAGMA busy_timeout = 1"))
+        unwrap(db.execute(first_window, "BEGIN IMMEDIATE"))
+        assert_eq(save_feed(second_window, new_stored_feed({ url: "https://a.example/rss" })), Err(STORE_IS_BUSY))
+        unwrap(db.execute(first_window, "ROLLBACK"))
+        unwrap(save_feed(second_window, new_stored_feed({ url: "https://a.example/rss" })))
+    })
 }
 
 test "removing a feed takes its unsaved entries with it" {

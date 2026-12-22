@@ -5,7 +5,7 @@
 
 use core.feed { ARXIV_SEARCH, parse_feed }
 use core.item { Item }
-use core.store { StoredFeed, save_feed, save_items }
+use core.store { StoredFeed, save_refresh }
 use core.schedule { slot_after_success, slot_after_failure }
 use core.html { Document, html_to_document }
 use core.xml { elements_named }
@@ -82,8 +82,7 @@ share fn refresh_feeds(store: Any, get: (String, Map) -> Result<Response, String
     })
     let items = flatten(map(answers, (answer) => answer.items))
     if store != () => {
-        for answer in answers { save_feed(store, answer.feed)? }
-        save_items(store, items)?
+        save_refresh(store, map(answers, (answer) => answer.feed), items)?
     }
     let failures = answers
         |> filter((answer) => answer.outcome != "new" && answer.outcome != "unchanged")

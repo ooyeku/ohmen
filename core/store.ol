@@ -17,9 +17,9 @@ use core.providers.quotes { Quote }
 use core.search { Candidate }
 use core.tables { ITEMS, LISTS, FEEDS, QUOTES, TODOS, META, READINGS, MARKET_DATA }
 use orm {
-    Repo, OrmError, sqlite_repo, from, where, select, order_by, limit as at_most, all as all_rows, one,
+    Repo, OrmError, SerializationFailure, sqlite_repo, from, where, select, order_by, limit as at_most, all as all_rows, one,
     eq, neq, lt, like, in_list, in_subquery, not_, asc, desc, max_col, as_alias, param,
-    new_changeset, cast, upsert, upsert_all, update_all, delete_all, transaction, format_error,
+    new_changeset, cast, upsert, upsert_all, update_all, delete_all, with_retry, format_error,
 }
 
 /// A feed followed, as the store keeps it: what the reader set (address,
@@ -219,19 +219,27 @@ share fn search_candidates(connection: Any, words: String, expression: String | 
     map(rows, (row) => { kind: row.kind, ref: row.ref, title: row.title, words: row.words ?? "", state: row.state ?? "", time: row.time ?? 0 })
 }
 
-// What orm answers, its error as the words the callers show.
-fn in_words(result: Result<Any, OrmError>) -> Result<Any, String> = match result {
+/// What a write says when another program held the store all along.
+share let STORE_IS_BUSY = "another ohmen is using the store"
+
+// Every write goes through here. More than one ohmen may have the store
+// open: a second window, `ohmen add`, one `ohmen mcp` for each agent.
+// SQLite has a write wait its turn, except in a transaction that has read
+// something before another program's write: that one is refused at once
+// and has to start over, which `with_retry` does. So `work` may run more
+// than once. Begin it with a write where you can, and it waits instead.
+fn written(connection: Any, work: (Repo) -> Result<Any, OrmError>) -> Result<Any, String> = match with_retry(sqlite_repo(connection), {}, work) {
     Ok(value) => Ok(value),
+    Err(SerializationFailure(_)) => Err(STORE_IS_BUSY),
     Err(why) => Err(format_error(why)),
 }
 
-// A row put in `table`, or over the one with the same `conflict` columns:
-// every column of `row` then, or those in `set`.
-fn put_row(repo: Repo, table: Any, row: Map, conflict: [String], set: [String] | () = ()) -> Result<Any, OrmError> =
-    upsert(repo, new_changeset(table, row) |> cast(map_keys(row)), { conflict: conflict, set: set })
+// A row put in `table`, or over the one with the same `conflict` columns.
+fn put_row(repo: Repo, table: Any, row: Map, conflict: [String]) -> Result<Any, OrmError> =
+    upsert(repo, new_changeset(table, row) |> cast(map_keys(row)), { conflict: conflict })
 
 fn keep_row(connection: Any, table: Any, row: Map, conflict: [String]) -> Result<Int, String> = {
-    in_words(put_row(sqlite_repo(connection), table, row, conflict))?
+    written(connection, (repo) => put_row(repo, table, row, conflict))?
     Ok(1)
 }
 
@@ -280,11 +288,13 @@ share fn load_summary(connection: Any, id: String) -> String =
 /// source's fields brought up to date and the reader's (state, when
 /// first seen) left as they were. `Ok(count)`.
 share fn save_items(connection: Any, items: [Item]) -> Result<Int, String> =
-    in_words(upsert_all(sqlite_repo(connection), ITEMS, map(items, item_row), { set: FETCHED_ITEM_FIELDS }))
+    written(connection, (repo) => put_items(repo, items))
+
+fn put_items(repo: Repo, items: [Item]) -> Result<Int, OrmError> = upsert_all(repo, ITEMS, map(items, item_row), { set: FETCHED_ITEM_FIELDS })
 
 /// Set the reader's state of the items with these ids.
 share fn save_item_states(connection: Any, ids: [String], state: String) -> Result<Int, String> = {
-    in_words(update_all(sqlite_repo(connection), from(ITEMS) |> where(in_list(ITEMS.c.id, ids)), #{ "state": state }))?
+    written(connection, (repo) => update_all(repo, from(ITEMS) |> where(in_list(ITEMS.c.id, ids)), #{ "state": state }))?
     Ok(len(ids))
 }
 
@@ -300,11 +310,10 @@ share fn item_states(connection: Any, ids: [String]) -> Map<String, StoredState>
 /// `Ok(count dropped)`.
 share fn prune_items(connection: Any, now: Int, keep_days: Int = KEEP_ITEMS_DAYS) -> Result<Int, String> = {
     let cutoff = now - keep_days * SECONDS_A_DAY
-    let repo = sqlite_repo(connection)
     let not_saved = from(ITEMS) |> where(neq(ITEMS.c.state, "saved"))
     let papers = not_saved |> where(eq(ITEMS.c.folder, RESEARCH_FOLDER)) |> where(lt(ITEMS.c.seen_at, now - KEEP_PAPERS_DAYS * SECONDS_A_DAY))
-    in_words(delete_all(repo, papers))?
-    in_words(delete_all(repo, not_saved |> where(neq(ITEMS.c.kind, "todo")) |> where(lt(ITEMS.c.seen_at, cutoff)) |> where(lt(ITEMS.c.time, cutoff))))
+    written(connection, (repo) => delete_all(repo, papers))?
+    written(connection, (repo) => delete_all(repo, not_saved |> where(neq(ITEMS.c.kind, "todo")) |> where(lt(ITEMS.c.seen_at, cutoff)) |> where(lt(ITEMS.c.time, cutoff))))
 }
 
 /// What was read for item `id`: its article's text or its discussion,
@@ -325,7 +334,7 @@ share fn save_reading(connection: Any, id: String, kind: String, value: Any, now
 share fn prune_readings(connection: Any, now: Int, keep_days: Int = KEEP_READINGS_DAYS) -> Result<Int, String> = {
     let saved = from(ITEMS) |> select([ITEMS.c.id]) |> where(eq(ITEMS.c.state, "saved"))
     let old = from(READINGS) |> where(lt(READINGS.c.fetched_at, now - keep_days * SECONDS_A_DAY)) |> where(not_(in_subquery(READINGS.c.id, saved)))
-    in_words(delete_all(sqlite_repo(connection), old))
+    written(connection, (repo) => delete_all(repo, old))
 }
 
 /// The Hacker News lists kept: a map of tab name to `{ ids, fetched_at }`.
@@ -344,23 +353,38 @@ share fn load_feeds(connection: Any) -> [StoredFeed] =
         |> map(feed_from_row)
 
 /// Add or update a feed; one added keeps its place at the end.
-share fn save_feed(connection: Any, feed: StoredFeed) -> Result<Int, String> = in_words(transaction(sqlite_repo(connection), (inside) => {
-    let last = one(inside, from(FEEDS) |> select([as_alias(max_col(FEEDS.c.position), "position")]))?
+share fn save_feed(connection: Any, feed: StoredFeed) -> Result<Int, String> = written(connection, (repo) => put_feed(repo, feed))
+
+/// Keep what a refresh brought: the feeds brought up to date and their
+/// entries, all of it or nothing. A feed kept with its new ETag and
+/// without the entries would answer "not changed" from then on, and they
+/// would never come.
+share fn save_refresh(connection: Any, feeds: [StoredFeed], items: [Item]) -> Result<Int, String> = written(connection, (repo) => {
+    for feed in feeds { put_feed(repo, feed)? }
+    put_items(repo, items)
+})
+
+// The update comes first, so the transaction begins with a write: asking
+// for the last position first had it refused whenever another ohmen wrote
+// in between.
+fn put_feed(repo: Repo, feed: StoredFeed) -> Result<Int, OrmError> = {
     let fields = #{
-        "url": feed.url, "title": feed.title, "folder": feed.folder, "kind": feed.kind, "etag": feed.etag, "last_modified": feed.last_modified,
+        "title": feed.title, "folder": feed.folder, "kind": feed.kind, "etag": feed.etag, "last_modified": feed.last_modified,
         "fetched_at": feed.fetched_at, "failures": feed.failures, "error": feed.error, "next_at": feed.next_at,
     }
-    let row = map_set(fields, "position", (last.position ?? 0) + 1)
-    put_row(inside, FEEDS, row, ["url"], filter(map_keys(fields), (name) => name != "url"))?
+    let known = update_all(repo, from(FEEDS) |> where(eq(FEEDS.c.url, feed.url)), fields)?
+    if known > 0 => return Ok(1)
+    let last = one(repo, from(FEEDS) |> select([as_alias(max_col(FEEDS.c.position), "position")]))?
+    put_row(repo, FEEDS, #{ ...fields, "url": feed.url, "position": (last.position ?? 0) + 1 }, ["url"])?
     Ok(1)
-}))
+}
 
 /// Stop following a feed; its entries go with it unless saved.
-share fn remove_feed(connection: Any, url: String) -> Result<Int, String> = in_words(transaction(sqlite_repo(connection), (inside) => {
-    delete_all(inside, from(FEEDS) |> where(eq(FEEDS.c.url, url)))?
+share fn remove_feed(connection: Any, url: String) -> Result<Int, String> = written(connection, (repo) => {
+    delete_all(repo, from(FEEDS) |> where(eq(FEEDS.c.url, url)))?
     let entries = from(ITEMS) |> where(in_list(ITEMS.c.kind, ["feed", "headline"])) |> where(neq(ITEMS.c.state, "saved")) |> where(like(ITEMS.c.id, `feed:${url}#%`))
-    delete_all(inside, entries)
-}))
+    delete_all(repo, entries)
+})
 
 /// A feed record with every field given a value.
 share fn new_stored_feed(fields: Map) -> StoredFeed = {
@@ -398,7 +422,7 @@ share fn save_market_data(connection: Any, kept: KeptData) -> Result<Int, String
 /// Drop a symbol's data nobody has fetched again in `keep_days`.
 /// `Ok(count dropped)`.
 share fn prune_market_data(connection: Any, now: Int, keep_days: Int = KEEP_MARKET_DATA_DAYS) -> Result<Int, String> =
-    in_words(delete_all(sqlite_repo(connection), from(MARKET_DATA) |> where(lt(MARKET_DATA.c.fetched_at, now - keep_days * SECONDS_A_DAY))))
+    written(connection, (repo) => delete_all(repo, from(MARKET_DATA) |> where(lt(MARKET_DATA.c.fetched_at, now - keep_days * SECONDS_A_DAY))))
 
 /// A number that is another one once another program has written to the
 /// store: `ohmen add` or an agent, never this connection.
@@ -421,7 +445,7 @@ share fn save_todo(connection: Any, todo: Todo) -> Result<Int, String> = keep_ro
 
 /// Delete a to-do.
 share fn delete_todo(connection: Any, id: String) -> Result<Int, String> =
-    in_words(delete_all(sqlite_repo(connection), from(TODOS) |> where(eq(TODOS.c.id, id))))
+    written(connection, (repo) => delete_all(repo, from(TODOS) |> where(eq(TODOS.c.id, id))))
 
 /// A setting kept under `key`, read back as the value it was, or `()`.
 share fn load_meta(connection: Any, key: String) -> Any = match one(sqlite_repo(connection), from(META) |> where(eq(META.c.key, key))) {

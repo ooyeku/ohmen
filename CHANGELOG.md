@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Feeds no longer stops with "database is locked" when two ohmen windows, or a window and an agent, write at the same time. Each write waits its turn, and one that is refused is tried again.
+- A refresh of the feeds is kept whole or not at all. One that failed halfway could mark a feed as up to date without its new entries, and after a restart they stayed missing until the feed changed again.
+- If the store stays in use by another ohmen, the status bar says so in plain words.
+
 ## 0.3.0 - 2026-12-21
 
 ### AI agents
