@@ -5,7 +5,6 @@
 //! read, the entry is shown with where it goes.
 
 use agents.rules { Rules, NO_LIMITS }
-use agents.server { SERVER_PATH }
 
 /// How an agent is set up: `way` is "command", "json", "toml" or "show";
 /// `file` its settings file, `key` where its servers are in it.
@@ -38,7 +37,6 @@ share fn known_agents(home: String, codex_home: String = "") -> [AgentSetup] = {
         { name: "windsurf", title: "Windsurf", way: "json", file: in_home([".codeium", "windsurf", "mcp_config.json"]), key: "mcpServers", words: "Press refresh in its MCP settings to see it." },
         { name: "zed", title: "Zed", way: "show", file: "", key: "context_servers", words: "In Zed, run `zed: open settings` and put this in the file:" },
         { name: "opencode", title: "OpenCode", way: "show", file: "", key: "mcp", words: "Put this in opencode.json. OpenCode 2 wants the entry one level down, under \"servers\" in \"mcp\", and without \"enabled\":" },
-        { name: "joule", title: "Joule Work", way: "show", file: "", key: "", words: "" },
     ]
 }
 
@@ -103,8 +101,7 @@ share fn toml_with_entry(text: String, key: String, start: Start) -> Result<Stri
 
 /// Set up `agent` to start `start`: `(exit code, what to say)`. With
 /// `only_show`, nothing is changed.
-share fn connect_agent(agent: AgentSetup, start: Start, port: Int, only_show: Bool) -> (Int, String) = match agent.name {
-    "joule" => (0, joule_words(port)),
+share fn connect_agent(agent: AgentSetup, start: Start, only_show: Bool) -> (Int, String) = match agent.name {
     "claude" => by_command(agent, "claude", [["mcp", "remove", "--scope", "user", ENTRY_NAME]], claude_arguments(start), only_show),
     "vscode" => by_command(agent, "code", [], ["--add-mcp", unwrap(json.stringify(map_merge(#{ "name": ENTRY_NAME }, entry_of(start))))], only_show),
     "opencode" => (0, agent.words + "\n\n" + entry_text(agent.key, opencode_entry(start))),
@@ -120,21 +117,6 @@ fn opencode_entry(start: Start) -> Map = {
     let entry = #{ "type": "local", "command": [start.program] + start.arguments, "enabled": true }
     if len(map_keys(start.environment)) == 0 => entry else => map_set(entry, "environment", start.environment)
 }
-
-fn joule_words(port: Int) -> String = `Joule Work takes an address, so ohmen has to be listening while you use it:
-
-  ohmen mcp serve
-
-Then in Joule Work: Extensions, + New, Add Connector. The name is ohmen, the URL is
-
-  http://localhost:${port}${SERVER_PATH}
-
-and under Advanced Settings the authentication is a bearer token, which this prints:
-
-  ohmen mcp token
-
-This works when Joule connects from this machine. If it connects from SAP's
-servers instead, it can't reach ohmen.`
 
 // An agent set up by its own command. What it said when it could not is
 // passed on.

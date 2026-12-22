@@ -109,7 +109,7 @@ fn connect_named(name: String, asked: Asked) -> (Int, String) = {
     let agent = first(filter(agents_here(), (each) => each.name == str.to_lower(name)))
     if agent == () => return (2, `ohmen: it does not know ${name}. Most agents take this entry:` + "\n\n" + run_agent_command(["config"])[1])
     match start_of(asked.limits) {
-        Ok(start) => connect_agent(agent, start, read_config(config_path()).config.mcp.port, asked.only_show),
+        Ok(start) => connect_agent(agent, start, asked.only_show),
         Err(why) => (1, `ohmen: ${why}`),
     }
 }

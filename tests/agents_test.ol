@@ -417,14 +417,14 @@ fn agent_named(home, name) = first(filter(known_agents(home), (agent) => agent.n
 test "an agent's JSON settings keep everything else, and a copy" {
     with_home("json", (), (home) => {
         let agent = agent_named(home, "cursor")
-        assert_eq(connect_agent(agent, START, 7341, false)[0], 1)
+        assert_eq(connect_agent(agent, START, false)[0], 1)
         assert(!fs.exists(agent.file))
         unwrap(fs.create_dir_all(fs.dirname(agent.file)))
         let before = "{\"theme\": \"dark\", \"mcpServers\": {\"other\": {\"command\": \"x\"}}}"
         unwrap(fs.write_file(agent.file, before))
-        assert_eq(connect_agent(agent, START, 7341, true)[0], 0)
+        assert_eq(connect_agent(agent, START, true)[0], 0)
         assert_eq(unwrap(fs.read_file(agent.file)), before)
-        assert_eq(connect_agent(agent, START, 7341, false)[0], 0)
+        assert_eq(connect_agent(agent, START, false)[0], 0)
         let after = unwrap(json.parse(unwrap(fs.read_file(agent.file))))
         assert_eq((after.theme, after.mcpServers.other.command, after.mcpServers.ohmen.command, after.mcpServers.ohmen.env.OHMEN_HOME), ("dark", "x", "/opt/ohmen", "/a b"))
         assert_eq(unwrap(fs.read_file(agent.file + ".before-ohmen")), before)
@@ -445,9 +445,9 @@ test "Codex's settings keep their words, and one entry of ohmen's" {
 
 test "every agent's way is shown without changing anything" {
     for agent in known_agents("/nowhere") {
-        let (code, words) = connect_agent(agent, START, 7341, true)
+        let (code, words) = connect_agent(agent, START, true)
         assert_eq(code, 0)
-        assert(str.contains(words, if agent.name == "joule" => "http://localhost:7341/mcp" else => "/opt/ohmen"), words)
+        assert(str.contains(words, "/opt/ohmen"), words)
     }
     assert_eq(map(["plain", "a b", "it's"], shell_word), ["plain", "'a b'", "'it'\\''s'"])
 }
