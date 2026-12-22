@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- ohmen runs from source on the released olang 1.1.3 again. The versions of orm, codec, fetch and mcp in olang.lock stopped it at the start with "Failed to parse module". After a pull, run `otc install`.
+
 ## 0.3.1 - 2026-12-21
 
 - Feeds no longer stops with "database is locked" when two ohmen windows, or a window and an agent, write at the same time. Each write waits its turn, and one that is refused is tried again.
