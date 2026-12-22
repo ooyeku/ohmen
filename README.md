@@ -18,9 +18,9 @@ It draws from a local cache, so the last data shows in about 0.3 seconds, with o
 **The archive** (macOS on Apple silicon) needs nothing installed. The `ohmen` inside carries the olang runtime and all of its code:
 
 ```bash
-tar -xzf ohmen-0.3.0-macos-arm64.tar.gz
+tar -xzf ohmen-0.3.1-macos-arm64.tar.gz
 mkdir -p ~/.local/bin
-mv ohmen-0.3.0-macos-arm64/ohmen ~/.local/bin/
+mv ohmen-0.3.1-macos-arm64/ohmen ~/.local/bin/
 ohmen
 ```
 
