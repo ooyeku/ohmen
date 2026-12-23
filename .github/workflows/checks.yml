@@ -1,6 +1,6 @@
 # What a change has to pass: tools/verify.sh without turn_bench, whose
 # baseline is one Mac's and says nothing about a shared runner. Then the
-# archives, which release.yml publishes.
+# archives, which release.yml puts in a release, and Homebrew installing them.
 name: Checks
 
 on:
@@ -55,3 +55,40 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  homebrew:
+    name: Homebrew (${{ matrix.name }})
+    needs: archive
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64, runner: macos-15 }
+          - { name: Linux x64, runner: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: ohmen-*
+          merge-multiple: true
+      # the formula as the tap will have it, but for where the archives are
+      - name: Install ohmen with its formula
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"; fi
+          version=$(cat VERSION)
+          (cd dist && shasum -a 256 ohmen-*.tar.gz > SHA256SUMS)
+          tools/homebrew_formula.sh "$version" dist/SHA256SUMS > dist/ohmen.rb
+          brew tap-new --no-git ooyeku/olang
+          sed "s|https://github.com/ooyeku/ohmen/releases/download/v#{version}|file://$PWD/dist|" dist/ohmen.rb > "$(brew --repository ooyeku/olang)/Formula/ohmen.rb"
+          brew install --formula ooyeku/olang/ohmen
+          brew test ooyeku/olang/ohmen
+          [ "$(ohmen version)" = "ohmen $version" ]
+          cp dist/ohmen.rb "$(brew --repository ooyeku/olang)/Formula/ohmen.rb"
+          brew style ooyeku/olang/ohmen
