@@ -356,8 +356,11 @@ let BOUND_KEYS = [
     hinted(key(["enter"], "Add what is selected", "setup.enter", { when: "setup:box" }), "add", 1),
     hinted(key(["down"], "Next one found", "setup.move:1", { when: "setup:box" }), "move", 2),
     hinted(key(["up"], "The one found before", "setup.move:-1", { when: "setup:box" }), "move", 2),
-    hinted(key(["down"], "Next one picked (backspace removes it)", "setup.move:1", { when: "setup:picked" }), "move", 4),
+    hinted(key(["down"], "Next one picked", "setup.move:1", { when: "setup:picked" }), "move", 4),
     hinted(key(["up"], "The one picked before", "setup.move:-1", { when: "setup:picked" }), "move", 4),
+    // the box has the focus and takes this key itself (tui/setup.ol's
+    // edit_setup_box); Heddle starts only when a click has a key too
+    key(["backspace"], "Remove the one picked", "setup.drop_picked", { when: "setup:picked" }),
     hinted(key(["space"], "Tick the interest or not (or click it)", "setup.toggle", { when: "setup:interests" }), "tick", 2),
     hinted(key(["j", "down"], "Next interest", "setup.move:1", { when: "setup:interests" }), "move", 4),
     hinted(key(["k", "up"], "Previous interest", "setup.move:-1", { when: "setup:interests" }), "move", 4),
