@@ -69,6 +69,11 @@ test "ps rows become processes with a start time, a name and a state word" {
     assert_eq(linux[1].command, "/usr/bin/editor --wait")
 }
 
+test "a / in a process's name on Linux is part of the name" {
+    let thread = "   14     2 root      0.0     0 S    Fri Dec 11 23:22:13 2026     1 ksoftirqd/0"
+    assert_eq(parse_ps(thread, true, 0)[0].name, "ksoftirqd/0")
+}
+
 test "processes sort by cpu, memory, pid and name, filter, and nest as a tree" {
     let processes = parse_ps(fixture("macos_ps.txt"), false, 0)
     assert_eq(map(sorted_processes(processes, "cpu"), (process) => process.pid), [900, 412, 415, 1, 1200])

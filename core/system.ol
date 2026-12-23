@@ -281,7 +281,8 @@ share fn parse_ps(text: String, with_threads: Bool, offset: Int) -> [Process] = 
             pid: to_int(words[0]), parent: to_int(words[1]), user: words[2], cpu: to_float(words[3]), memory: to_int(words[4]) * 1024,
             threads: if with_threads => to_int(words[11]) else => 0, state: state_words(words[5]),
             started: started_seconds(take(skip(words, 6), 5)) - offset,
-            name: last(str.split(command, "/")) ?? command, command: command,
+            // macOS gives the program's path, Linux its bare name, where a / is part of it ("ksoftirqd/0")
+            name: if with_threads => command else => last(str.split(command, "/")) ?? command, command: command,
         }
     })
 }
