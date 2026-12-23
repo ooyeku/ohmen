@@ -86,7 +86,7 @@ jobs:
           (cd dist && shasum -a 256 ohmen-*.tar.gz > SHA256SUMS)
           tools/homebrew_formula.sh "$version" dist/SHA256SUMS > dist/ohmen.rb
           brew tap-new --no-git ooyeku/olang
-          sed "s|https://github.com/ooyeku/ohmen/releases/download/v#{version}|file://$PWD/dist|" dist/ohmen.rb > "$(brew --repository ooyeku/olang)/Formula/ohmen.rb"
+          sed "s|https://github.com/ooyeku/ohmen/releases/download/v$version|file://$PWD/dist|" dist/ohmen.rb > "$(brew --repository ooyeku/olang)/Formula/ohmen.rb"
           brew install --formula ooyeku/olang/ohmen
           brew test ooyeku/olang/ohmen
           [ "$(ohmen version)" = "ohmen $version" ]
