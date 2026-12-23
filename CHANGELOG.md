@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 - 2026-12-23
 
+- Homebrew installs ohmen: `brew install ooyeku/olang/ohmen`.
 - There is an archive for Linux on x86-64, as a preview.
 - On Linux, the System view shows the whole name of a process with a `/` in it, such as `ksoftirqd/0`. It showed only `0`.
 - ohmen runs from source on the released olang 1.1.3 again. The versions of orm, codec, fetch and mcp in olang.lock stopped it at the start with "Failed to parse module". After a pull, run `otc install`.
