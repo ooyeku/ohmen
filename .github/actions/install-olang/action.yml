@@ -1,0 +1,24 @@
+name: Install olang
+description: Installs the olang that olang.toml names, and the libraries in olang.lock
+
+runs:
+  using: composite
+  steps:
+    - name: Install olang
+      shell: bash
+      env:
+        # The installer, at one commit. It checks the release's signature and the download's checksum.
+        INSTALLER: https://raw.githubusercontent.com/open-lang/olang/6b76fd9a3f89f0079c2b7421a5f0cd524c8e361a/install.sh
+        OLANG_REQUIRE_SIGNATURE: "1"
+      run: |
+        version=$(sed -n 's/^olang = "\(.*\)"$/\1/p' olang.toml)
+        curl -fsSL --retry 3 "$INSTALLER" -o "$RUNNER_TEMP/install-olang.sh"
+        sh "$RUNNER_TEMP/install-olang.sh" --version "v$version" --dir "$RUNNER_TEMP/olang/bin" --no-modify-path --yes
+        echo "$RUNNER_TEMP/olang/bin" >> "$GITHUB_PATH"
+
+    - name: Fetch orm, codec, fetch and mcp
+      shell: bash
+      run: |
+        olang --version
+        otc install
+        git diff --exit-code olang.lock
