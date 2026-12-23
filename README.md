@@ -15,12 +15,18 @@ It draws from a local cache, so the last data shows in about 0.3 seconds, with o
 
 ## Install
 
+**Homebrew**, on a Mac with Apple silicon or on Linux (x86-64, a preview):
+
+```bash
+brew install ooyeku/olang/ohmen
+```
+
 **The archive** (macOS on Apple silicon) needs nothing installed. The `ohmen` inside carries the olang runtime and all of its code:
 
 ```bash
-tar -xzf ohmen-0.3.1-macos-arm64.tar.gz
+tar -xzf ohmen-0.3.2-macos-arm64.tar.gz
 mkdir -p ~/.local/bin
-mv ohmen-0.3.1-macos-arm64/ohmen ~/.local/bin/
+mv ohmen-0.3.2-macos-arm64/ohmen ~/.local/bin/
 ohmen
 ```
 
@@ -30,7 +36,7 @@ ohmen
 xattr -d com.apple.quarantine ~/.local/bin/ohmen
 ```
 
-**The archive for Linux** (x86-64) is a preview, as olang is on Linux. It is `ohmen-<version>-linux-x64.tar.gz` on the [releases page](https://github.com/ooyeku/ohmen/releases), from the first release after 0.3.1, and needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, Fedora 29). In the folder it was downloaded to:
+**The archive for Linux** (x86-64) is a preview, as olang is on Linux. It is `ohmen-<version>-linux-x64.tar.gz` on the [releases page](https://github.com/ooyeku/ohmen/releases), and needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, Fedora 29). In the folder it was downloaded to:
 
 ```bash
 tar -xzf ohmen-*-linux-x64.tar.gz
@@ -142,7 +148,8 @@ vendor/     Heddle, copied in at one commit (vendor/README.md)
 tools/      verify.sh; turn_bench.ol, what a key costs;
             live_screens.ol, the real screen from a terminal;
             dist.sh, the archive; release_notes.sh, a version's part
-            of the changelog; vendor_heddle.sh, a new Heddle;
+            of the changelog; homebrew_formula.sh, its Homebrew
+            formula; vendor_heddle.sh, a new Heddle;
             self_contained.sh, that only orm, codec, fetch and mcp come
             from outside the repo
 ```
@@ -151,7 +158,7 @@ tools/      verify.sh; turn_bench.ol, what a key costs;
 
 On GitHub, every pull request and every push to `main` runs the same checks on macOS and Linux, except the bench, whose baseline is one Mac's.
 
-To release, set the version in `VERSION`, `olang.toml` and `core/version.ol`, give it a heading in `CHANGELOG.md`, merge that, and push a tag such as `v0.3.2`. GitHub runs the checks and drafts a release with both archives and their checksums. Nobody else sees the draft until you publish it.
+To release, set the version in `VERSION`, `olang.toml` and `core/version.ol`, give it a heading in `CHANGELOG.md`, merge that, and push a tag such as `v0.3.2`. GitHub runs the checks and drafts a release with both archives and their checksums. Nobody else sees the draft until you publish it. Then `tools/homebrew_formula.sh` writes the formula for the [tap](https://github.com/ooyeku/homebrew-olang).
 
 ## License
 
