@@ -217,8 +217,9 @@ share fn pick_choice(model: Model, index: Int) -> (Model, [Map]) = {
 }
 
 /// A line of those picked dropped: Backspace on an empty box, or a click.
-share fn drop_picked(model: Model, index: Int) -> (Model, [Map]) = {
+share fn drop_picked(model: Model, clicked: Int | ()) -> (Model, [Map]) = {
     let setup = model.setup
+    let index = clicked ?? setup.picked_at
     let without = (values, place) => take(values, place) + skip(values, place + 1)
     let left = max(0, min(index, picked_count(setup) - 2))
     if setup.step == STOCKS_STEP => return with_setup(model, { stocks: without(setup.stocks, index), picked_at: left, problem: "" })

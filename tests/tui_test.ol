@@ -1652,6 +1652,20 @@ test "set up again it starts from your settings, asks before writing and keeps t
     })
 }
 
+test "ohmen setup starts when a city, clocks and stocks are picked already" {
+    let settings = "[markets]\nwatchlist = [\"SAP\", \"CRM\"]\n\n[weather]\nplace = \"Berlin\"\nlatitude = 52.5\nlongitude = 13.4\n\n[[clocks]]\nlabel = \"Berlin\"\nzone = \"Europe/Berlin\"\n\n[[clocks]]\nlabel = \"Tokyo\"\nzone = \"Asia/Tokyo\"\n"
+    let boot = { ...TEST_BOOT, config: unwrap(config_from_text(settings)), meta: #{ "tour_seen": true }, setup: "again" }
+    for size in [(80, 24), (150, 45)] {
+        let opened = drive(ohmen_program(boot), #{ "size": size, "effects": STUBS }) |> settle()
+        assert_eq((focused(opened), opened.model().setup.home.name, opened.model().setup.is_first), ("setup:box", "Berlin", false))
+        let clocks = (screen) => map(screen.model().setup.clocks, (clock) => clock.label)
+        assert_eq((clocks(opened), clocks(opened |> press("down") |> press("backspace"))), (["Tokyo"], []))
+        // a blank typed is the box's to delete
+        let blank = opened |> press("space") |> press("backspace")
+        assert_eq((blank.model().setup.box.value, blank.model().setup.home.name), ("", "Berlin"))
+    }
+}
+
 test "the setup says what a search did not find, has room for three clocks and is found by name" {
     let opened = started((80, 24)) |> press(":") |> type("setup") |> press("enter")
     let nowhere = opened |> type("Xyzzy") |> searched()
