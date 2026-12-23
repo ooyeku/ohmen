@@ -30,6 +30,15 @@ ohmen
 xattr -d com.apple.quarantine ~/.local/bin/ohmen
 ```
 
+**The archive for Linux** (x86-64) is a preview, as olang is on Linux. It is `ohmen-<version>-linux-x64.tar.gz` on the [releases page](https://github.com/ooyeku/ohmen/releases), from the first release after 0.3.1, and needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, Fedora 29). In the folder it was downloaded to:
+
+```bash
+tar -xzf ohmen-*-linux-x64.tar.gz
+mkdir -p ~/.local/bin
+mv ohmen-*-linux-x64/ohmen ~/.local/bin/
+ohmen
+```
+
 **The source** needs olang 1.1.3 or newer (`olang --version`). Copy or clone the repository, then in its folder:
 
 ```bash
@@ -37,7 +46,7 @@ otc install      # fetches orm, codec, fetch and mcp, once
 olang main.ol
 ```
 
-`tools/dist.sh` makes the archive for the machine it runs on, in `dist/`. It checks the archive by unpacking it in a temporary folder and running it there with olang off PATH. Run it on each platform you want an archive for.
+`tools/dist.sh` makes the archive for the machine it runs on, in `dist/`. It checks the archive by unpacking it in a temporary folder and running it there with olang off PATH. Run it on each platform you want an archive for. GitHub runs it on macOS and Linux for every pull request, and keeps the archives with the run for a week.
 
 ## First run
 
@@ -132,12 +141,17 @@ tests/      core and fetchers against fixtures; the TUI driven headless
 vendor/     Heddle, copied in at one commit (vendor/README.md)
 tools/      verify.sh; turn_bench.ol, what a key costs;
             live_screens.ol, the real screen from a terminal;
-            dist.sh, the archive; vendor_heddle.sh, a new Heddle;
+            dist.sh, the archive; release_notes.sh, a version's part
+            of the changelog; vendor_heddle.sh, a new Heddle;
             self_contained.sh, that only orm, codec, fetch and mcp come
             from outside the repo
 ```
 
 `tools/verify.sh` runs `tools/self_contained.sh` (every module a run loads is inside the repo or in orm, codec, fetch or mcp, at the commits in `olang.lock`), `olang check .`, `olang test` and `tools/turn_bench.ol`, which fails when a key costs more than twice its baseline in `tools/turn_bench_baseline.json`. The tests never touch the network. The fetchers get a `get` that answers from `tests/fixtures/`. The TUI tests drive the program headless with Heddle's test driver, sweep it across terminal sizes and run Heddle's key-table fuzzer over it. One test feeds the bytes ohmen writes to olang's terminal emulator and checks the screen matches the frame after every action, through resizes. `tools/live_screens.ol` runs ohmen in a real pseudo-terminal and saves what the terminal shows (`docs/screens/live`).
+
+On GitHub, every pull request and every push to `main` runs the same checks on macOS and Linux, except the bench, whose baseline is one Mac's.
+
+To release, set the version in `VERSION`, `olang.toml` and `core/version.ol`, give it a heading in `CHANGELOG.md`, merge that, and push a tag such as `v0.3.2`. GitHub runs the checks and drafts a release with both archives and their checksums. Nobody else sees the draft until you publish it.
 
 ## License
 
