@@ -29,10 +29,11 @@ if [ -n "$outside_lock" ]; then
     exit 1
 fi
 
-# the run opens a store: one of its own, never yours
+# the run opens a store: one of its own, never yours. main.ol loads the
+# dashboard only to draw it, so tui/app.ol is run by itself
 SCRATCH_HOME="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH_HOME"' EXIT
-loaded=$({ OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace main.ol --version; OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace main.ol mcp help; } 2>&1 >/dev/null | grep ' use ' | sed -E 's/^.*: (.*) \([^)]*\)$/\1/')
+loaded=$({ OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace main.ol --version; OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace main.ol mcp help; OHMEN_HOME="$SCRATCH_HOME" "$OLANG" run --trace tui/app.ol; } 2>&1 >/dev/null | grep ' use ' | sed -E 's/^.*: (.*) \([^)]*\)$/\1/')
 if [ -z "$loaded" ]; then
     echo "self_contained: the trace named no modules; olang's --trace output may have changed" >&2
     exit 1

@@ -106,6 +106,16 @@ fn reachable_modules(start: String) -> [String] = {
     seen
 }
 
+// An agent keeps `ohmen mcp` running as long as it is open itself, and
+// the dashboard's screens take over 200 MB.
+test "ohmen mcp and the commands do not load the dashboard's screens" {
+    for start in ["main.ol", "agents/command.ol"] {
+        let loaded = reachable_modules(start)
+        assert(contains(loaded, "cli/boot.ol"), `${start} no longer reaches cli/boot.ol`)
+        assert(!contains(loaded, "tui/app.ol") && !contains(loaded, "tui/view.ol"), `${start} loads the dashboard's screens`)
+    }
+}
+
 let CLOCK_READS = "time\\.(now|now_ms|monotonic|today)\\("
 
 test "the view reads the clock nowhere but in a task: what it shows comes from the model" {
