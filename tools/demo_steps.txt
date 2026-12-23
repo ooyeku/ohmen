@@ -1,0 +1,50 @@
+# The README's demo, for tools/record_demo.ol. The news moves: before a new
+# recording, look at the list and set how many times `key j` goes down to a story.
+hidden 15000
+key 0
+caption Your notes, to-dos, markets and news in one terminal, from a local cache
+wait 4000
+caption Hacker News: a note on a story
+key 4
+wait 1200
+key j
+key j
+key j
+key j
+key j
+wait 700
+key n
+wait 900
+type Read the comments tonight
+wait 1000
+key \e
+wait 700
+caption Its comments, in the reader
+key \r
+wait 1800
+key n
+wait 900
+key n
+wait 1500
+key \e
+caption A watchlist, and a page for each symbol
+key 3
+wait 1500
+key \r
+wait 3000
+key ,
+key ,
+key ,
+key ,
+key ,
+key ,
+wait 1800
+key \e
+wait 300
+caption An AI agent connects over MCP and adds a to-do
+key 2
+wait 1500
+agent add_todo {"text": "call the bank fri !high #admin"}
+wait 5500
+caption You set what agents may see, and whether they may write. They can't delete.
+wait 4000

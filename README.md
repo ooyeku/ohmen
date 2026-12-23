@@ -9,7 +9,7 @@
 
 A terminal dashboard I keep open all day: Hacker News, my feeds, the day's headlines, a market watchlist and my to-dos on one screen, with a reader for articles and comment threads.
 
-![Today: the brief, with to-dos, market moves, headlines and Hacker News](docs/screens/today-120x36.png)
+![A demo: the day's brief, a note on a Hacker News story, its comments, the S&P 500's chart, and an AI agent adding a to-do](docs/demo.gif)
 
 It draws from a local cache, so the last data shows in about 0.3 seconds, with or without a network. It needs no account. It's written in [olang](https://github.com/open-lang/olang) on the Heddle TUI framework, which is copied into `vendor/heddle`, keeps its data through [orm](https://github.com/open-lang/orm), and uses [codec](https://github.com/open-lang/codec), [fetch](https://github.com/open-lang/fetch) and [mcp](https://github.com/open-lang/mcp) for its settings, its requests and AI agents.
 
@@ -80,6 +80,8 @@ The line under the clock has every view and its number.
 | `7` | Topics: words and industries you follow, and what you saved |
 | `8` | System: CPU, memory, network, disks and processes |
 
+![Today: the brief, with to-dos, market moves, headlines and Hacker News](docs/screens/today-120x36.png)
+
 `ctrl+n` writes a note over whatever is on screen: a title, `Enter`, the text. It is saved as you type, and `Esc` goes back to where you were. `N` opens the Notebook from anywhere. `n` on a story, a symbol or a topic writes a note about it, and `:note <address>` writes one about any web page.
 
 ![The Notebook: the notes by when they were last edited, and the one selected beside them](docs/screens/notebook-120x36.png)
@@ -147,6 +149,7 @@ tests/      core and fetchers against fixtures; the TUI driven headless
 vendor/     Heddle, copied in at one commit (vendor/README.md)
 tools/      verify.sh; turn_bench.ol, what a key costs;
             live_screens.ol, the real screen from a terminal;
+            record_demo.ol, the demo above, from demo_steps.txt;
             dist.sh, the archive; release_notes.sh, a version's part
             of the changelog; homebrew_formula.sh, its Homebrew
             formula; vendor_heddle.sh, a new Heddle;
