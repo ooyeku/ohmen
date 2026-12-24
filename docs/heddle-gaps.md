@@ -1,6 +1,6 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.0 (cc0a97a, copied into vendor/heddle) and olang 1.1.3. The olang fixes below (OL-731 to OL-741) are done in olang but not yet in a release, so ohmen keeps its workarounds for them until one ships.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.0 (83a644a, copied into vendor/heddle) and olang 1.2.0. Most of the olang fixes below (OL-731 to OL-741) are not in 1.2.0, so ohmen keeps its workarounds for them until a release has them.
 
 ## Heddle: open
 
@@ -90,7 +90,7 @@ Against c291947 (13ced63) in the same session, alternating. ohmen's key bench, m
 
 ## olang: fixed, not yet released
 
-ohmen can use each of these once an olang release has them.
+ohmen can use each of these once an olang release has them. Tried on 1.2.0: only the `Connection` type (OL-739) and the arity error for `str.pad_start(text, 5)` (part of OL-731) are in it.
 
 - **`http.get` didn't decode gzip** (OL-733). ohmen asks for compressed bodies there.
 - **`db.execute` refused a PRAGMA that answers rows** (OL-734). The WAL PRAGMA goes through `execute`.
@@ -104,7 +104,5 @@ ohmen can use each of these once an olang release has them.
 ## olang: still open
 
 **Record shapes, list elements and tuple elements are not checked when the program runs.** A shape accepts any record, `-> [Int]` accepts `[1.5]`, and `[(String, Any)]` accepts `[(1, ())]`. Only top-level scalars and a Result's payload are enforced. 1.1.3's `olang check` didn't catch the two wrong shapes typing found in ohmen either (`Place.words`, `Model.command`); OL-738 on the branch catches a record where a scalar is promised.
-
-**A function type's arity is not checked.** A two-parameter lambda passes where `(Int) -> Int` is declared.
 
 **`spawn(() => f(x))` runs nothing.** Written as a call with a lambda it neither raises nor runs `f`; `spawn f(x)` does. `olang check` passes both.

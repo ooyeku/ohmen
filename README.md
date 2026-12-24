@@ -45,7 +45,7 @@ mv ohmen-*-linux-x64/ohmen ~/.local/bin/
 ohmen
 ```
 
-**The source** needs olang 1.1.3 or newer (`olang --version`). Copy or clone the repository, then in its folder:
+**The source** needs olang 1.2.0 or newer (`olang --version`). Copy or clone the repository, then in its folder:
 
 ```bash
 otc install      # fetches orm, codec, fetch and mcp, once
