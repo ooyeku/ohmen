@@ -24,9 +24,9 @@ brew install ooyeku/olang/ohmen
 **The archive** (macOS on Apple silicon) needs nothing installed. The `ohmen` inside carries the olang runtime and all of its code:
 
 ```bash
-tar -xzf ohmen-0.3.2-macos-arm64.tar.gz
+tar -xzf ohmen-0.3.3-macos-arm64.tar.gz
 mkdir -p ~/.local/bin
-mv ohmen-0.3.2-macos-arm64/ohmen ~/.local/bin/
+mv ohmen-0.3.3-macos-arm64/ohmen ~/.local/bin/
 ohmen
 ```
 
