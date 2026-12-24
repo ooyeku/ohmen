@@ -90,7 +90,7 @@ Against c291947 (13ced63) in the same session, alternating. ohmen's key bench, m
 
 ## olang: fixed, not yet released
 
-ohmen can use each of these once an olang release has them. Tried on 1.2.0: only the `Connection` type (OL-739) and the arity error for `str.pad_start(text, 5)` (part of OL-731) are in it.
+ohmen can use each of these once an olang release has them. Tried on 1.2.0: the `Connection` type (OL-739), a top-level value that calls a function defined below it (OL-736) and the arity error for `str.pad_start(text, 5)` (part of OL-731) are in it. The rest are not, and their issues are open again.
 
 - **`http.get` didn't decode gzip** (OL-733). ohmen asks for compressed bodies there.
 - **`db.execute` refused a PRAGMA that answers rows** (OL-734). The WAL PRAGMA goes through `execute`.
