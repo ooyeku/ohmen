@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 - 2026-12-24
 
 - Running ohmen from source needs olang 1.2.0. After a pull, install olang 1.2.0 and run `otc install`. Homebrew and the archives carry their own olang and need nothing.
 

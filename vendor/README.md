@@ -9,8 +9,8 @@ https://github.com/open-lang at the commits in `olang.lock`, and
 
 ## Where the copy came from
 
-Repository: Heddle, the library's own git repository (the 0.2.0 release)
-Commit: 83a644a18d3f13f7ab29211de38bf035ff370e2b
+Repository: Heddle, the library's own git repository (version 0.2.1)
+Commit: 0c343da92848243e19c21cd8e62d7894b71c1270
 
 It is `index.ol`, `test.ol`, `lib/`, `olang.toml`, `olang.lock` and
 `LICENSE` (MIT) at that commit, nothing else. Heddle's tests, docs,

@@ -1,6 +1,6 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.0 (83a644a, copied into vendor/heddle) and olang 1.2.0. Most of the olang fixes below (OL-731 to OL-741) are not in 1.2.0, so ohmen keeps its workarounds for them until a release has them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.1 (0c343da, copied into vendor/heddle) and olang 1.2.0. Most of the olang fixes below (OL-731 to OL-741) are not in 1.2.0, so ohmen keeps its workarounds for them until a release has them.
 
 ## Heddle: open
 
