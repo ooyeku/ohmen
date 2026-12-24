@@ -199,7 +199,7 @@ test "what is saved keeps its text, and is loaded before anything newer" {
 
 // ── the notebook ────────────────────────────────────────────────────
 
-fn notes_home(name) = fs.join([os.temp_dir(), `ohmen_notes_${name}_${time.now_ms()}`])
+fn notes_home(name) = fs.join([os.temp_dir(), `ohmen_notes_${name}_${os.pid()}_${time.now_ms()}`])
 
 test "a note's file reads back as the note, with another program's lines kept" {
     let plain = new_note({ title: "Groceries", body: "- milk\n\n- bread\n" })
