@@ -139,6 +139,7 @@ test "a busy or unreachable server is asked once more, and the reason is plain" 
     }
     assert_eq((unwrap(get_from([Ok(answered(503, "busy")), Ok(answered(200, "here"))])("https://a.example/x", #{ "if-none-match": "1" }))).body, "here")
     assert_eq((len(cell.get(waits)), cell.get(asked)[0].headers["user-agent"], cell.get(asked)[1].headers["if-none-match"]), (1, USER_AGENT, "1"))
+    assert(all(cell.get(asked), (request) => request.headers["accept-encoding"] == "gzip"), "each request asks for gzip")
     let unreached = NetworkError("error sending request for url (https://a.example/x): dns error: failed to lookup address")
     assert_eq(get_from([Err(unreached), Err(unreached)])("https://a.example/x", #{}), Err("no connection"))
     assert_eq(get_from([Err(Timeout(10000)), Err(Timeout(10000))])("https://a.example/x", #{}), Err("timed out"))

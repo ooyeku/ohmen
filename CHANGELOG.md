@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-25
+
+- News, feeds and quotes download compressed when the server can send them that way.
+- Running ohmen from source needs olang 1.2.2. After a pull, install olang 1.2.2 and run `otc install`. Homebrew and the archives carry their own olang and need nothing.
+
 ## 0.3.3 - 2026-12-24
 
 - Running ohmen from source needs olang 1.2.0. After a pull, install olang 1.2.0 and run `otc install`. Homebrew and the archives carry their own olang and need nothing.

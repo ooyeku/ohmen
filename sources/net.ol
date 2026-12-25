@@ -22,9 +22,10 @@ share let REQUEST_TIMEOUT_MS = 10000
 let RETRY = { max_retries: 1, base_ms: 400, max_ms: 2000 }
 
 /// A `get` that sends its requests through `transport`, with ohmen's user
-/// agent, its timeout and one retry; `sleep` waits before that.
+/// agent, its timeout and one retry; `sleep` waits before that. It asks for
+/// gzip, which olang's HTTP client unpacks (since 1.2.1).
 share fn getter(transport: Any, sleep: Any = time.sleep) -> (String, Map) -> Result<Response, String> = {
-    let client = new_client({ headers: #{ "user-agent": USER_AGENT }, timeout_ms: REQUEST_TIMEOUT_MS, transport: transport, sleep: sleep }) |> with_retry(RETRY)
+    let client = new_client({ headers: #{ "user-agent": USER_AGENT, "accept-encoding": "gzip" }, timeout_ms: REQUEST_TIMEOUT_MS, transport: transport, sleep: sleep }) |> with_retry(RETRY)
     (url, headers) => match send(client, { ...get_request(url), headers: headers }) {
         Ok(response) => Ok({ status: response.status, body: show(response.body), headers: response.headers }),
         Err(why) => Err(words_of(why)),

@@ -52,7 +52,7 @@ fn run_for_agent(rest: [String]) -> () = {
 if first(arguments) == "mcp" => run_for_agent(skip(arguments, 1))
 
 // Loaded before the store is read: olang 1.1.3 took over 45 seconds to
-// load the screens after it (OL-803). 1.2.0 takes about 0.2 seconds, but
+// load the screens after it (OL-803). 1.2.0 and later take about 0.2 seconds, but
 // the cause isn't known, so the order stays.
 let WANTS_DASHBOARD = !HAS_NO_SCREEN && (len(arguments) == 0 || arguments == ["setup"])
 let dashboard_program = if WANTS_DASHBOARD => load_dashboard() else => ()

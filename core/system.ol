@@ -121,7 +121,7 @@ share fn area_rows(values: [Float | ()], rows: Int, top: Float, downward: Bool) 
     map(0..rows, (row) => {
         let line = map(0..cells, (cell) => {
             let left = heights[cell * 2]
-            let right = if cell * 2 + 1 < len(heights) => heights[cell * 2 + 1] else => 0
+            let right = heights[cell * 2 + 1] ?? 0
             let bits = fold(0..4, 0, (sum_bits, dot) => {
                 // the dot's depth from the graph's top, and its height from the bottom
                 let depth = row * 4 + dot
@@ -364,7 +364,7 @@ share fn parse_proc_stat(text: String) -> CpuTicks = {
     let ticks_of = (words) => {
         let numbers = map(skip(words, 1), to_int)
         let total = sum(numbers)
-        let idle = numbers[3] + (if len(numbers) > 4 => numbers[4] else => 0)
+        let idle = numbers[3] + (numbers[4] ?? 0)
         (total - idle, total)
     }
     let machine = first(filter(lines, (words) => words[0] == "cpu"))

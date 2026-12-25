@@ -1,6 +1,6 @@
 # Heddle and olang gaps found building ohmen
 
-Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.2.1 (0c343da, copied into vendor/heddle) and olang 1.2.0. Most of the olang fixes below (OL-731 to OL-741) are not in 1.2.0, so ohmen keeps its workarounds for them until a release has them.
+Gaps ohmen ran into, and where each stands. ohmen runs on Heddle 0.3.0 (a8a9494, copied into vendor/heddle) and olang 1.2.2, which has every olang fix below (OL-731 to OL-741).
 
 ## Heddle: open
 
@@ -88,21 +88,20 @@ Against c291947 (13ced63) in the same session, alternating. ohmen's key bench, m
 
 **A program can't ask for a full repaint.** There is no effect for it. ohmen no longer needs one.
 
-## olang: fixed, not yet released
+## olang: fixed in 1.2.0 and 1.2.1
 
-ohmen can use each of these once an olang release has them. Tried on 1.2.0: the `Connection` type (OL-739), a top-level value that calls a function defined below it (OL-736) and the arity error for `str.pad_start(text, 5)` (part of OL-731) are in it. The rest are not, and their issues are open again.
-
-- **`http.get` didn't decode gzip** (OL-733). ohmen asks for compressed bodies there.
-- **`db.execute` refused a PRAGMA that answers rows** (OL-734). The WAL PRAGMA goes through `execute`.
-- **`xs[i] ?? fallback` raised past the end** (OL-735). Two index guards are `??` now.
-- **No type for a database handle** (OL-739). The store's functions take a `Connection`.
+- **`http.get` didn't decode gzip** (OL-733). ohmen asks for compressed bodies since 0.4.0.
+- **`db.execute` refused a PRAGMA that answers rows** (OL-734). The WAL PRAGMA goes through `execute` since 0.4.0.
+- **`xs[i] ?? fallback` raised past the end** (OL-735). Two index guards in core/system.ol are `??` since 0.4.0.
+- **No type for a database handle** (OL-739). `Connection` works. The store's functions still take `Any`.
 - **A misspelt type name was found only when the program ran** (OL-741). `olang check` names it.
-- **Top-level values weren't hoisted** (OL-736). A comment about it in core/providers/quotes.ol is gone.
+- **Top-level values weren't hoisted** (OL-736). They are now.
 - **`olang check` missed arity errors on stdlib calls**, such as `str.pad_start(text, 5)`, and `len` of a map (OL-731).
 - **Two modules with the same last name collided** (OL-732). `use sources.hn as name` works now. ohmen keeps `sources/hacker_news.ol`, which is the plainer name anyway.
+- **`olang check` missed wrong shapes** in a record literal, a list or a tuple (OL-737, OL-738). It reports them now.
 
 ## olang: still open
 
-**Record shapes, list elements and tuple elements are not checked when the program runs.** A shape accepts any record, `-> [Int]` accepts `[1.5]`, and `[(String, Any)]` accepts `[(1, ())]`. Only top-level scalars and a Result's payload are enforced. 1.1.3's `olang check` didn't catch the two wrong shapes typing found in ohmen either (`Place.words`, `Model.command`); OL-738 on the branch catches a record where a scalar is promised.
+**Record shapes, list elements and tuple elements are not checked when the program runs.** A shape accepts any record, `-> [Int]` accepts `[1.5]`, and `[(String, Any)]` accepts `[(1, ())]`. Only top-level scalars and a Result's payload are enforced. 1.1.3's `olang check` didn't catch the two wrong shapes typing found in ohmen either (`Place.words`, `Model.command`); 1.2.1's catches a record where a scalar is promised (OL-738).
 
 **`spawn(() => f(x))` runs nothing.** Written as a call with a lambda it neither raises nor runs `f`; `spawn f(x)` does. `olang check` passes both.

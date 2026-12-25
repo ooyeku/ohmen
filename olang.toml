@@ -1,12 +1,12 @@
 [package]
 name = "ohmen"
-version = "0.3.3"
+version = "0.4.0"
 authors = []
 license = "MIT"
-olang = "1.2.0"
+olang = "1.2.2"
 
 [dependencies]
-# Heddle copied in at 0c343da: see vendor/README.md.
+# Heddle copied in at a8a9494: see vendor/README.md.
 heddle = { path = "vendor/heddle" }
 orm = { github = "open-lang/orm", branch = "main" }
 codec = { github = "open-lang/codec", branch = "main" }

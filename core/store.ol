@@ -137,7 +137,7 @@ share fn data_folder() -> String = {
 share fn open_store(path: String) -> Result<Any, String> = {
     if path != ":memory:" => { fs.create_dir_all(fs.dirname(path))? }
     let connection = db.open(path)?
-    if path != ":memory:" => { db.query(connection, "PRAGMA journal_mode=WAL")? }
+    if path != ":memory:" => { db.execute(connection, "PRAGMA journal_mode = WAL")? }
     db.migrate(connection, MIGRATIONS)?
     ensure_search_index(connection)
     Ok(connection)
